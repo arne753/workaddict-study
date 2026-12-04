@@ -26,6 +26,6 @@ function subscribe(listener: () => void) {
 const noop = () => () => {}
 
 /** Current time, updating every second while `active`. */
-export function useNow(active = true): number {
-  return useSyncExternalStore(active ? subscribe : noop, () => (active ? now : 0))
+export function useNow(active = true, resolutionMs = 1000): number {
+  return useSyncExternalStore(active ? subscribe : noop, () => (active ? Math.floor(now / resolutionMs) * resolutionMs : 0))
 }

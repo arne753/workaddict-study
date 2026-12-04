@@ -85,12 +85,12 @@ const help: Resources['help'] = {
       leader: {
         term: 'Teamleitung',
         short:
-          'Darf alles: Projekte, Rollen, die Team-Zeitzone und die Einträge anderer Mitglieder verwalten.',
+          'Verwaltet Projekte und Lerngruppen, die Team-Zeitzone und Einträge anderer Mitglieder. Nur Owner vergeben Rollen.',
       },
       editor: {
         term: 'Bearbeiter',
         short:
-          'Darf Projekte und Labels verwalten, „Team jetzt“ sehen und Zeiten anderer Mitglieder bearbeiten oder stoppen.',
+          'Eine bestehende Rolle mit denselben Rechten wie Mitarbeiter in der Studienversion.',
       },
       worker: {
         term: 'Mitarbeiter',
@@ -107,7 +107,7 @@ const help: Resources['help'] = {
       'team-now': {
         term: 'Team jetzt',
         short:
-          'Zeigt Bearbeitern und der Teamleitung, wer gerade erfasst und wie viel alle heute erfasst haben.',
+          'Zeigt allen Mitgliedern, wer gerade erfasst und wie viel alle heute erfasst haben.',
       },
       'issue-link': {
         term: 'Issue-Link',
@@ -228,7 +228,7 @@ const help: Resources['help'] = {
     team: 'Team einladen',
     ai: 'KI-Assistent verbinden (optional)',
     projectWorker:
-      'Projekte und Labels legen Bearbeiter und die Teamleitung an. So funktioniert es',
+      'Projekte und Labels legt die Teamleitung an. So funktioniert es',
     open: 'Öffnen',
   },
   settings: {

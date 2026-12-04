@@ -49,6 +49,19 @@ export interface Tag {
   archived: boolean
 }
 
+export interface StudyGroup {
+  id: string
+  name: string
+  members: string[]
+  projectIds: string[]
+}
+
+export interface StudyAssignments {
+  groups: StudyGroup[]
+  sharedProjectIds: string[]
+  direct: { login: string; projectIds: string[] }[]
+}
+
 export interface Workspace {
   projects: Project[]
   tags: Tag[]
@@ -56,6 +69,7 @@ export interface Workspace {
   timeZone?: string
   /** Record which AI assistant created an entry (`TimeEntry.addedVia`); absent means off. */
   markAiEntries?: boolean
+  study?: StudyAssignments
 }
 
 export interface Member {

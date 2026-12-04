@@ -11,6 +11,8 @@ export interface GitHubClientOptions {
 export class GitHubClient {
   private readonly token: string
   private readonly fetchFn: typeof fetch
+  private readonly conditionalCache = new Map<string, { etag: string; data: unknown }>()
+  private limitedUntil?: Date
   /**
    * OAuth scopes of the token from the last response (`X-OAuth-Scopes`, which GitHub exposes
    * via CORS). Classic tokens list their scopes; null when the header was absent.
@@ -22,7 +24,11 @@ export class GitHubClient {
     this.fetchFn = opts.fetchFn ?? ((...args) => fetch(...args))
   }
 
-  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async request<T>(method: string, path: string, body?: unknown, conditional = false): Promise<T> {
+    if (this.limitedUntil && this.limitedUntil.getTime() > Date.now()) {
+      throw new StorageError('rateLimit', undefined, { resetAt: this.limitedUntil })
+    }
+    const cached = conditional ? this.conditionalCache.get(path) : undefined
     let res: Response
     try {
       res = await this.fetchFn(`${GITHUB_API}${path}`, {
@@ -33,6 +39,7 @@ export class GitHubClient {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${this.token}`,
           'X-GitHub-Api-Version': '2022-11-28',
+          ...(cached ? { 'If-None-Match': cached.etag } : {}),
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -43,16 +50,29 @@ export class GitHubClient {
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false
       throw new StorageError(offline ? 'offline' : 'network', String(e))
     }
+    if (res.status === 304 && cached) return cached.data as T
     const scopes = res.headers.get('x-oauth-scopes')
     this.scopes = scopes === null ? null : scopes.split(',').map((s) => s.trim()).filter(Boolean)
     if (res.ok) {
-      return (res.status === 204 ? undefined : await res.json()) as T
+      const data = (res.status === 204 ? undefined : await res.json()) as T
+      if (conditional) {
+        const etag = res.headers.get('etag')
+        if (etag) this.conditionalCache.set(path, { etag, data })
+        else this.conditionalCache.delete(path)
+      }
+      return data
     }
-    throw await toStorageError(res)
+    const error = await toStorageError(res)
+    if (error.kind === 'rateLimit') this.limitedUntil = error.resetAt ?? new Date(Date.now() + 60_000)
+    throw error
   }
 
   get<T>(path: string) {
     return this.request<T>('GET', path)
+  }
+
+  getConditional<T>(path: string) {
+    return this.request<T>('GET', path, undefined, true)
   }
 }
 
@@ -67,7 +87,7 @@ async function toStorageError(res: Response): Promise<StorageError> {
   const status = res.status
   const remaining = res.headers.get('x-ratelimit-remaining')
   const retryAfter = res.headers.get('retry-after')
-  if ((status === 403 || status === 429) && (remaining === '0' || retryAfter)) {
+  if (status === 429 || (status === 403 && (remaining === '0' || retryAfter || /rate limit/i.test(message)))) {
     const reset = res.headers.get('x-ratelimit-reset')
     const resetAt = retryAfter
       ? new Date(Date.now() + Number(retryAfter) * 1000)

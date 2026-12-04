@@ -1,5 +1,6 @@
 import { newId } from '../domain/ids'
 import { accessFor, can, isRole, type Action } from '../domain/permissions'
+import { isProjectAllowed } from '../domain/study'
 import { monthKey, monthKeysInRange } from '../domain/month'
 import { durationMs, formatHM, MAX_ENTRY_MS } from '../domain/time'
 import { dateKey } from '../domain/zoned'
@@ -85,6 +86,7 @@ function viaClient(store: FileStore, client: string): FileStore {
   const via = (message: string) => `${message} (via ${client})`
   return {
     listFiles: () => store.listFiles(),
+    listTimerFiles: () => store.listTimerFiles?.() ?? store.listFiles(),
     read: (path, snapshot) => store.read(path, snapshot),
     write: (path, fn, message) => store.write(path, fn, via(message)),
     writeMany: (files, message, prepare) => store.writeMany(files, via(message), prepare),
@@ -209,6 +211,7 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async init(): Promise<void> {
+    await this.identity.verifyWorkspace?.()
     const meta = await this.readFile(PATHS.meta, metaCodec)
     if (meta && meta.schemaVersion > SCHEMA_VERSION) {
       this.readOnly = true
@@ -356,6 +359,17 @@ export class RepoAdapter implements StorageAdapter {
       throw new StorageError('invalid', 'Entry must end after it starts')
     }
     const isUpdate = previousStart !== undefined
+    if (entry.projectId !== null) {
+      const workspace = await this.getWorkspace()
+      if (!isProjectAllowed(workspace, entry.login, entry.projectId)) {
+        const existing = isUpdate ? await this.readFile(
+          PATHS.entries(entry.login, monthKey(previousStart)), entriesCodec,
+        ) : null
+        if (!existing?.some((item) => item.id === entry.id && item.projectId === entry.projectId)) {
+          throw new StorageError('projectNotAssigned')
+        }
+      }
+    }
     const { addedBy, addedVia } = await this.entryMarks(entry, previousStart)
     const saved: TimeEntry = { ...entry, addedBy, addedVia, updatedAt: new Date().toISOString() }
     if (!addedBy) delete saved.addedBy
@@ -383,11 +397,15 @@ export class RepoAdapter implements StorageAdapter {
   async saveEntries(entries: TimeEntry[]): Promise<TimeEntry[]> {
     if (entries.length === 0) return []
     const me = await this.assertWritable()
+    const workspace = await this.getWorkspace()
     // Check every entry before writing anything.
     for (const e of entries) {
       await this.entryActor(e.login)
       if (durationMs(e.start, e.end) <= 0) {
         throw new StorageError('invalid', 'Entry must end after it starts')
+      }
+      if (!isProjectAllowed(workspace, e.login, e.projectId)) {
+        throw new StorageError('projectNotAssigned')
       }
     }
     const now = new Date().toISOString()
@@ -495,11 +513,12 @@ export class RepoAdapter implements StorageAdapter {
 
   async getTimer(): Promise<RunningTimer | null> {
     const me = await this.getCurrentUser()
-    return this.readFile(PATHS.timer(me.login), timerCodec)
+    const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
+    return this.readFile(PATHS.timer(me.login), timerCodec, files)
   }
 
   async listTimers(): Promise<RunningTimer[]> {
-    const files = await this.store.listFiles()
+    const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
     const paths = [...files.keys()].filter(isTimerPath)
     const timers = await Promise.all(paths.map((p) => this.readFile(p, timerCodec, files)))
     return timers.filter((t): t is RunningTimer => t !== null)
@@ -510,6 +529,9 @@ export class RepoAdapter implements StorageAdapter {
     now: Date = new Date(),
   ): Promise<{ timer: RunningTimer; stopped: TimeEntry | null }> {
     const me = await this.assertWritable()
+    if (fields.projectId !== null && !isProjectAllowed(await this.getWorkspace(), me.login, fields.projectId)) {
+      throw new StorageError('projectNotAssigned')
+    }
     const stopped = await this.stopTimer(now)
     const timer: RunningTimer = {
       id: newId(),
@@ -523,70 +545,67 @@ export class RepoAdapter implements StorageAdapter {
     await this.writeFile(
       PATHS.timer(me.login),
       timerCodec,
-      () => timer,
+      (current) => {
+        if (current) throw new StorageError('conflict')
+        return timer
+      },
       `timer: start ${quote(timer.description)} (${me.login})`,
     )
     return { timer, stopped }
   }
 
-  async updateTimer(patch: TimerPatch): Promise<RunningTimer | null> {
+  async updateTimer(patch: TimerPatch, expectedId?: string): Promise<RunningTimer | null> {
     const me = await this.assertWritable()
+    const projectAllowed = patch.projectId == null ||
+      isProjectAllowed(await this.getWorkspace(), me.login, patch.projectId)
     return this.writeFile(
       PATHS.timer(me.login),
       timerCodec,
-      (cur) => (cur ? { ...cur, ...patch } : null),
+      (cur) => {
+        if (!cur) return null
+        if (expectedId !== undefined && cur.id !== expectedId) throw new StorageError('conflict')
+        if (!projectAllowed && cur.projectId !== patch.projectId) throw new StorageError('projectNotAssigned')
+        return { ...cur, ...patch }
+      },
       `timer: update (${me.login})`,
     )
   }
 
-  /**
-   * Idempotent stop: (1) write the entry using the timer id, (2) clear the timer.
-   * If (2) failed previously, a retry finds the entry already present and only clears.
-   */
   async stopTimer(end: Date = new Date(), target?: TimerTarget): Promise<TimeEntry | null> {
     const { login, by } = await this.timerActor(target)
+    const timerPath = PATHS.timer(login)
     this.store.invalidate()
-    const timer = await this.readFile(PATHS.timer(login), timerCodec)
-    if (!timer || (target && timer.id !== target.timerId)) return null
-
-    const startMs = new Date(timer.start).getTime()
-    const endIso = new Date(Math.max(end.getTime(), startMs + 1000)).toISOString()
-    const nowIso = new Date().toISOString()
-    const entry: TimeEntry = {
-      id: timer.id,
-      login,
-      start: timer.start,
-      end: endIso,
-      description: timer.description,
-      projectId: timer.projectId,
-      tagIds: timer.tagIds,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      ...(timer.issueRef ? { issueRef: timer.issueRef } : {}),
-      ...(by ? { stoppedBy: by } : {}),
-    }
-    const suffix = by ? ` (${login}, by ${by})` : ` (${login})`
-    let saved = entry
-    await this.writeFile(
-      PATHS.entries(login, monthKey(entry.start)),
-      entriesCodec,
-      (cur) => {
-        const existing = (cur ?? []).find((e) => e.id === entry.id)
-        if (existing) {
-          saved = existing
-          return cur ?? []
+    const initial = await this.readFile(timerPath, timerCodec, await (this.store.listTimerFiles?.() ?? this.store.listFiles()))
+    if (!initial || (target && initial.id !== target.timerId)) return null
+    const writes = new Map<string, unknown>()
+    let saved: TimeEntry | null = null
+    await this.store.writeMany(writes, `timer: stop (${login}${by ? `, by ${by}` : ''})`, async (snapshot) => {
+      writes.clear()
+      saved = null
+      const files = await snapshot()
+      const timer = await this.readFile(timerPath, timerCodec, files)
+      if (!timer || timer.id !== initial.id) return
+      const path = PATHS.entries(login, monthKey(timer.start))
+      const raw = await this.store.read<unknown>(path, files)
+      const decoded = entriesCodec.decode(raw ?? [], path)
+      if (decoded.unreadable) throw new StorageError('corruptData', undefined, { path })
+      const existing = decoded.value.find((entry) => entry.id === timer.id)
+      if (existing) {
+        saved = existing
+      } else {
+        const now = new Date().toISOString()
+        const entry: TimeEntry = {
+          ...timer,
+          end: new Date(Math.max(end.getTime(), new Date(timer.start).getTime() + 1000)).toISOString(),
+          createdAt: now,
+          updatedAt: now,
+          ...(by ? { stoppedBy: by } : {}),
         }
-        return [...(cur ?? []), entry]
-      },
-      `timer: stop ${formatHM(durationMs(entry.start, entry.end))} ${quote(entry.description)}${suffix}`,
-    )
-    await this.writeFile(
-      PATHS.timer(login),
-      timerCodec,
-      // Only clear the timer we stopped, never a newer one started elsewhere meanwhile.
-      (cur) => (cur && cur.id !== timer.id ? cur : null),
-      `timer: clear${suffix}`,
-    )
+        writes.set(path, entriesCodec.encode([...decoded.value, entry], decoded.rest))
+        saved = entry
+      }
+      writes.set(timerPath, null)
+    })
     return saved
   }
 

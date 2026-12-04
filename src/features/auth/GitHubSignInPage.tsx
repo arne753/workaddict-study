@@ -106,7 +106,7 @@ function useReachable(token: string | undefined): Loaded {
           client.get<{ login: string }>('/user'),
           listAppRepositories(token),
         ])
-        if (live) setState({ token, loaded: { kind: 'ready', login: user.login, repos } })
+        if (live) setState({ token, loaded: { kind: 'ready', login: user.login, repos: repos.filter((repo) => repo.private === true) } })
       } catch {
         if (live) setState({ token, loaded: { kind: 'error' } })
       }

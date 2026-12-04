@@ -16,6 +16,7 @@ const ALL: LoginError[] = [
   'personalRepoNotAccessible',
   'repoNotFound',
   'noPushAccess',
+  'publicRepo',
   'offline',
   'rateLimit',
   'unknown',

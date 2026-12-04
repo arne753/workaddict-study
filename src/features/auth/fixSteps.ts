@@ -14,6 +14,7 @@ const LOGIN_ERRORS: readonly LoginError[] = [
   'appNotInstalled',
   'loginFailed',
   'noPushAccess',
+  'publicRepo',
   'offline',
   'rateLimit',
   'unknown',
@@ -174,6 +175,8 @@ export function fixSteps(t: TFunction, error: LoginError, ctx: FixContext): FixS
     case 'noPushAccess':
       if (app) return [{ text: t('fix.steps.appNoPush', { repo: full ?? '…' }) }]
       return [{ text: t('fix.steps.readOnlyToken'), link: newToken }]
+    case 'publicRepo':
+      return [{ text: t('login.errors.publicRepo', { repo: full ?? '…' }) }]
     case 'offline':
       return [{ text: t('fix.steps.offline') }]
     case 'rateLimit':

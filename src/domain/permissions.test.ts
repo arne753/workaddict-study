@@ -3,16 +3,16 @@ import { accessFor, can, effectiveRole, parseRoles, type Action } from './permis
 import type { Access, Role } from './types'
 
 const matrix: [Action, Record<Role, boolean>][] = [
-  ['editOthersEntries', { worker: false, editor: true, leader: true }],
-  ['manageWorkspace', { worker: false, editor: true, leader: true }],
+  ['editOthersEntries', { worker: false, editor: false, leader: true }],
+  ['manageWorkspace', { worker: false, editor: false, leader: true }],
   ['import', { worker: false, editor: false, leader: true }],
   ['reassignEntries', { worker: false, editor: false, leader: true }],
   ['shiftEntries', { worker: false, editor: false, leader: true }],
   ['setTeamTimeZone', { worker: false, editor: false, leader: true }],
   ['setAiMarking', { worker: false, editor: false, leader: true }],
-  ['viewLiveActivity', { worker: false, editor: true, leader: true }],
-  ['stopOthersTimer', { worker: false, editor: true, leader: true }],
-  ['filterByMember', { worker: false, editor: false, leader: true }],
+  ['viewLiveActivity', { worker: true, editor: true, leader: true }],
+  ['stopOthersTimer', { worker: false, editor: false, leader: true }],
+  ['filterByMember', { worker: true, editor: true, leader: true }],
   ['assignRoles', { worker: false, editor: false, leader: false }],
 ]
 

@@ -113,7 +113,7 @@ export function EntryEditModal({
           onChange={(e) => setFields({ ...fields, description: e.target.value })}
         />
         <div className="row wrap">
-          <GroupPickers value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
+          <GroupPickers logins={[entry.login]} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
           <IssueField
             value={fields.issueRef}
             projectId={fields.projectId}

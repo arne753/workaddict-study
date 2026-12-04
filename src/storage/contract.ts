@@ -121,9 +121,12 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
       expect((await alice.listAllEntries())[0]).toMatchObject({ description: 'Work' })
     })
 
-    it("lets an editor change another member's entry in that member's file", async () => {
+    it("lets a team leader, but not an editor, change another member's entry", async () => {
       await alice.setRole('bob', 'editor')
       const e = await alice.saveEntry(entry('alice', '2026-09-21T08:00:00Z', '2026-09-21T10:00:00Z'))
+      await expect(bob.saveEntry({ ...e, description: 'Denied' }, e.start)).rejects.toMatchObject({ kind: 'forbiddenRole' })
+      await expect(bob.deleteEntry(e)).rejects.toMatchObject({ kind: 'forbiddenRole' })
+      await alice.setRole('bob', 'leader')
       await bob.saveEntry({ ...e, description: 'Edited', start: '2026-08-21T08:00:00Z', end: '2026-08-21T09:00:00Z' }, e.start)
       const all = await alice.listAllEntries()
       expect(all).toHaveLength(1)
@@ -225,9 +228,13 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
         expect(await bob.listAllEntries()).toEqual([e])
       })
 
-      it('lets an editor discard a member timer', async () => {
+      it('lets a team leader, but not an editor, discard a member timer', async () => {
         await alice.setRole('bob', 'editor')
         const { timer } = await running(alice)
+        const target = { login: 'alice', timerId: timer.id }
+        await expect(bob.stopTimer(new Date(), target)).rejects.toMatchObject({ kind: 'forbiddenRole' })
+        await expect(bob.discardTimer(target)).rejects.toMatchObject({ kind: 'forbiddenRole' })
+        await alice.setRole('bob', 'leader')
         expect(await bob.discardTimer({ login: 'alice', timerId: timer.id })).toBe(true)
         expect(await alice.getTimer()).toBeNull()
         expect(await alice.listAllEntries()).toHaveLength(0)
@@ -379,8 +386,10 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
       })
     })
 
-    it('keeps workspace changes from several members', async () => {
+    it('keeps workspace changes from several leaders and rejects editors', async () => {
       await alice.setRole('bob', 'editor')
+      await expect(bob.updateWorkspace((ws) => ws, 'not allowed')).rejects.toMatchObject({ kind: 'forbiddenRole' })
+      await alice.setRole('bob', 'leader')
       await alice.updateWorkspace(
         (ws) => ({ ...ws, projects: [...ws.projects, { id: 'p1', name: 'A', color: '#000', archived: false }] }),
         'add project A',
@@ -395,6 +404,34 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
     it('lists members including the current user', async () => {
       const logins = (await alice.listMembers()).map((m) => m.login)
       expect(logins).toContain('alice')
+    })
+
+    it('validates new selections but retains historical projects and in-flight work', async () => {
+      const historical = await bob.saveEntry(entry('bob', '2026-09-21T08:00:00Z', '2026-09-21T09:00:00Z', { projectId: 'old' }))
+      const fields = { projectId: 'old', description: 'Existing session', tagIds: [] }
+      const { timer } = await bob.startTimer(fields, new Date('2026-09-21T09:00:00Z'))
+      const projects = ['old', 'group-only', 'direct', 'shared', 'other'].map((id) => ({ id, name: id, color: '#123456', archived: false }))
+      await alice.updateWorkspace((workspace) => ({
+        ...workspace, projects,
+        study: {
+          sharedProjectIds: ['shared'],
+          direct: [{ login: 'bob', projectIds: ['direct'] }],
+          groups: [{ id: 'group', name: 'Engineering', members: ['bob'], projectIds: ['group-only'] }],
+        },
+      }), 'configure study groups')
+      expect((await bob.getWorkspace()).study?.groups[0]?.members).toEqual(['bob'])
+      await expect(bob.startTimer({ ...fields, projectId: 'other' })).rejects.toMatchObject({ kind: 'projectNotAssigned' })
+      await expect(bob.updateTimer({ projectId: 'other' }, timer.id)).rejects.toMatchObject({ kind: 'projectNotAssigned' })
+      expect(await bob.updateTimer({ description: 'Still studying' }, timer.id)).toMatchObject({ projectId: 'old' })
+      expect(await bob.stopTimer(new Date('2026-09-21T10:00:00Z'))).toMatchObject({ projectId: 'old', description: 'Still studying' })
+      expect(await bob.saveEntry({ ...historical, description: 'Edited history' }, historical.start)).toMatchObject({ projectId: 'old' })
+      await expect(bob.saveEntry({ ...historical, id: 'new' }, historical.start)).rejects.toMatchObject({ kind: 'projectNotAssigned' })
+      for (const projectId of ['shared', 'direct', 'group-only']) {
+        const { timer: next } = await bob.startTimer({ ...fields, projectId })
+        expect(next.projectId).toBe(projectId)
+        await bob.discardTimer()
+      }
+      expect(await alice.listAllEntries()).toHaveLength(2)
     })
 
     it('exports a complete backup', async () => {
@@ -509,8 +546,7 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
 
       it('keeps the zone when projects change or data is imported', async () => {
         await alice.setTeamTimeZone('Europe/Vienna')
-        await alice.setRole('bob', 'editor')
-        await bob.updateWorkspace(() => ({ projects: [], tags: [], timeZone: 'UTC' }), 'rename')
+        await alice.updateWorkspace(() => ({ projects: [], tags: [], timeZone: 'UTC' }), 'rename')
         expect((await alice.getWorkspace()).timeZone).toBe('Europe/Vienna')
         await alice.importData(
           { workspace: { projects: [], tags: [] }, entries: [] },

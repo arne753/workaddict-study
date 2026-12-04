@@ -84,11 +84,11 @@ const help = {
       leader: {
         term: 'Team leader',
         short:
-          'May do everything: manage projects, roles, the team time zone and other members’ entries.',
+          'Manages projects and groups, the team time zone and other members’ entries. Only owners assign roles.',
       },
       editor: {
         term: 'Editor',
-        short: 'May manage projects and tags, see Team now and edit or stop other members’ times.',
+        short: 'A legacy role with the same permissions as Worker in the study edition.',
       },
       worker: {
         term: 'Worker',
@@ -105,7 +105,7 @@ const help = {
       'team-now': {
         term: 'Team now',
         short:
-          'Shows editors and team leaders who is tracking right now and how much everyone tracked today.',
+          'Shows all members who is tracking right now and how much everyone tracked today.',
       },
       'issue-link': {
         term: 'Issue link',
@@ -221,7 +221,7 @@ const help = {
     tag: 'Create a tag',
     team: 'Invite your team',
     ai: 'Connect an AI assistant (optional)',
-    projectWorker: 'Editors and team leaders create projects and tags. How it works',
+    projectWorker: 'Team leaders create projects and tags. How it works',
     open: 'Open',
   },
   settings: {

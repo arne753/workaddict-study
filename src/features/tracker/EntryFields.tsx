@@ -10,6 +10,8 @@ import {
   type TimeFormat,
 } from '../../domain/time'
 import { useI18n } from '../../i18n'
+import { useSessionData } from '../auth/AuthContext'
+import { assignedProjectIds } from '../../domain/study'
 import { useAccess, useWorkspace } from '../data/hooks'
 import { useWorkspaceActions } from '../data/workspaceActions'
 import { useErrorToast } from '../data/useErrorText'
@@ -43,17 +45,24 @@ export function GroupPickers({
   value,
   onChange,
   disabled,
+  logins,
 }: {
   value: Pick<WorkFields, 'projectId' | 'tagIds'>
   onChange: (patch: Partial<WorkFields>) => void
   disabled?: boolean
+  logins?: string[]
 }) {
   const ws = useWorkspace().data
+  const { user } = useSessionData()
   const onCreate = useCreateTag()
+  const assignments = ws?.study && (logins?.length ? logins : [user.login]).map((login) => assignedProjectIds(ws, login))
+  const projects = (ws?.projects ?? []).filter((project) =>
+    project.id === value.projectId || !assignments || assignments.every((ids) => ids.has(project.id)),
+  )
   return (
     <>
       <ProjectPicker
-        projects={ws?.projects ?? []}
+        projects={projects}
         value={value.projectId}
         onChange={(projectId) => onChange({ projectId })}
         disabled={disabled}

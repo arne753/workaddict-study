@@ -1,4 +1,5 @@
 import {
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -20,6 +21,7 @@ import type {
   Workspace,
 } from '../../domain/types'
 import type { StorageAdapter, TimerFields, TimerPatch, TimerTarget } from '../../storage'
+import { StorageError } from '../../storage/errors'
 
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
 import { useSessionData } from '../auth/AuthContext'
@@ -32,17 +34,24 @@ export const keys = {
   entriesRange: (r: DateRange) => ['entries', r.from.toISOString(), r.to.toISOString()] as const,
   entriesAll: ['entries', 'all'] as const,
   timers: ['timers'] as const,
+  timerSync: ['timer-sync'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
 }
 
-export const TIMER_POLL_MS = 30_000
+export const TIMER_POLL_MS = 8_000
+const HISTORY_POLL_MS = 30_000
+
+export function livePollInterval(failureCount: number, error: unknown, interval: number) {
+  const reset = error instanceof StorageError ? error.resetAt?.getTime() : undefined
+  return Math.max(interval * 2 ** Math.min(failureCount, 4), (reset ?? 0) - Date.now())
+}
 
 // ---- queries ---------------------------------------------------------------
 
 export function useWorkspace() {
   const { adapter } = useSessionData()
-  return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace() })
+  return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace(), refetchInterval: 60_000 })
 }
 
 export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
@@ -64,7 +73,8 @@ export function useEntries(range: DateRange, { enabled = true }: { enabled?: boo
     placeholderData: (prev) => prev,
     // Pick up entries created on other devices (e.g. a timer stopped elsewhere). Cheap: one head
     // request when nothing changed; unchanged files are served from the blob-SHA cache.
-    refetchInterval: TIMER_POLL_MS,
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS),
+    retry: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   })
@@ -83,9 +93,16 @@ const allEntriesQuery = (adapter: StorageAdapter) => ({
 })
 
 /** Every entry of every member. `enabled: false` only reads what is already cached. */
-export function useAllEntries({ enabled = true }: { enabled?: boolean } = {}) {
+export function useAllEntries({ enabled = true, live = false }: { enabled?: boolean; live?: boolean } = {}) {
   const { adapter } = useSessionData()
-  return useQuery({ ...allEntriesQuery(adapter), enabled })
+  return useQuery({
+    ...allEntriesQuery(adapter), enabled,
+    refetchInterval: live
+      ? (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS)
+      : false,
+    refetchIntervalInBackground: false,
+    retry: live ? false : undefined,
+  })
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */
@@ -103,13 +120,28 @@ export function useHasAllEntries() {
 /** All running timers; polled while the page is visible and refreshed on focus. */
 export function useTimers() {
   const { adapter } = useSessionData()
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.timers,
-    queryFn: () => adapter.listTimers(),
-    refetchInterval: TIMER_POLL_MS,
+    queryFn: async () => {
+      const timers = await adapter.listTimers()
+      qc.setQueryData(keys.timerSync, Date.now())
+      const current = new Map(timers.map((timer) => [timer.login, timer.id]))
+      const previous = qc.getQueryData<RunningTimer[]>(keys.timers)
+      if (previous?.some((timer) => timer.id !== 'pending' && current.get(timer.login) !== timer.id)) {
+        void qc.invalidateQueries({ queryKey: keys.entries })
+      }
+      return timers
+    },
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, TIMER_POLL_MS),
+    retry: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   })
+}
+
+export function useLastTimerSync() {
+  return useQuery<number>({ queryKey: keys.timerSync, queryFn: skipToken, enabled: false }).data
 }
 
 export function useMyTimer(): RunningTimer | null {
@@ -266,11 +298,11 @@ export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
   })
 }
 
-export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
+export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>, expectedId?: string) {
   const { adapter, user } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (end?: Date) => adapter.stopTimer(end ?? new Date()),
+    mutationFn: (end?: Date) => adapter.stopTimer(end ?? new Date(), expectedId ? { login: user.login, timerId: expectedId } : undefined),
     onMutate: async () => {
       const snap = await snapshot(qc, keys.timers)
       replaceTimer(qc, user.login, null)
@@ -291,15 +323,15 @@ export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
   })
 }
 
-export function useUpdateTimer() {
+export function useUpdateTimer(expectedId?: string) {
   const { adapter, user } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (patch: TimerPatch) => adapter.updateTimer(patch),
+    mutationFn: (patch: TimerPatch) => adapter.updateTimer(patch, expectedId),
     onMutate: async (patch) => {
       const snap = await snapshot(qc, keys.timers)
       qc.setQueryData<RunningTimer[]>(keys.timers, (old) =>
-        old?.map((t) => (t.login === user.login ? { ...t, ...patch } : t)),
+        old?.map((t) => (t.login === user.login && (!expectedId || t.id === expectedId) ? { ...t, ...patch } : t)),
       )
       return snap
     },
@@ -426,7 +458,7 @@ export function useAccess() {
   const { data } = useQuery({
     queryKey: keys.access,
     queryFn: () => adapter.getAccess(),
-    refetchInterval: TIMER_POLL_MS,
+    refetchInterval: HISTORY_POLL_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   })

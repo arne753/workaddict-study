@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Member, TimeEntry } from '../../domain/types'
 import '../../i18n'
@@ -49,19 +49,17 @@ describe('member filter', () => {
   it('lets a team leader show only one member’s entries', async () => {
     await renderWithSession(<TrackerPage />, setup(alice))
     const picker = await screen.findByRole('button', { name: 'Show one member' })
-    expect(await screen.findByText('Planning')).toBeTruthy()
+    const descriptions = () => [...document.querySelectorAll('.entry-desc')].map((node) => node.textContent)
+    await waitFor(() => expect(descriptions()).toContain('Planning'))
 
     fireEvent.click(picker)
-    fireEvent.click(await screen.findByRole('option', { name: 'bob' }))
-    expect(await screen.findByText('Bugfix')).toBeTruthy()
-    expect(screen.queryByText('Planning')).toBeNull()
-    expect(screen.queryByText('Review')).toBeNull()
+    fireEvent.click(await within(screen.getByRole('listbox')).findByRole('option', { name: 'bob' }))
+    await waitFor(() => expect(descriptions()).toEqual(['Bugfix']))
     expect(screen.getByRole('button', { name: 'Me' }).getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByRole('button', { name: 'Show one member: bob' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Everyone' }))
-    expect(await screen.findByText('Review')).toBeTruthy()
-    expect(screen.getByText('Planning')).toBeTruthy()
+    await waitFor(() => expect(descriptions()).toEqual(expect.arrayContaining(['Review', 'Planning'])))
     expect(screen.getByRole('button', { name: 'Show one member' })).toBeTruthy()
   })
 
@@ -69,19 +67,19 @@ describe('member filter', () => {
     await renderWithSession(<TrackerPage />, setup(alice))
     fireEvent.click(await screen.findByRole('button', { name: 'Show one member' }))
     await screen.findByRole('option', { name: 'carol' })
-    const options = screen.getAllByRole('option')
+    const options = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(options.map((o) => o.querySelector('.segment-name')?.textContent)).toEqual([
       'bob',
       'carol',
     ])
   })
 
-  it('is hidden from editors and workers', async () => {
+  it('lets editors and workers filter the entry list by member', async () => {
     for (const me of [carol, bob]) {
       const { unmount } = await renderWithSession(<TrackerPage />, setup(me))
-      await screen.findByRole('heading', { name: 'Tracker' })
-      await act(async () => {})
-      expect(screen.queryByRole('button', { name: 'Show one member' })).toBeNull()
+      fireEvent.click(await screen.findByRole('button', { name: 'Show one member' }))
+      fireEvent.click(await within(screen.getByRole('listbox')).findByRole('option', { name: 'alice' }))
+      await waitFor(() => expect([...document.querySelectorAll('.entry-desc')].map((node) => node.textContent)).toEqual(['Planning']))
       unmount()
     }
   })

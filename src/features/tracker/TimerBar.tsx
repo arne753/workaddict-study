@@ -43,7 +43,7 @@ function TimerStart({ timer }: { timer: RunningTimer }) {
   const { adapter } = useSessionData()
   const onError = useErrorToast()
   const errorText = useErrorText()
-  const update = useUpdateTimer()
+  const update = useUpdateTimer(timer.id)
   const [editing, setEditing] = useState(false)
   const start = new Date(timer.start)
 
@@ -82,21 +82,17 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
   const confirm = useConfirm()
   const onError = useErrorToast()
   const { stopTimer, busy } = useTimerActions()
-  const update = useUpdateTimer()
+  const update = useUpdateTimer(timer.id)
   const discard = useDiscardTimer({ onError })
   const now = useNow()
   const pending = timer.id === 'pending'
-  const [desc, setDesc] = useState(timer.description)
-  const [remoteDesc, setRemoteDesc] = useState(timer.description)
+  const [draft, setDraft] = useState<string | null>(null)
+  const desc = draft ?? timer.description
   const [issue, setIssue] = useState(timer.issueRef)
   const [remoteIssue, setRemoteIssue] = useState(timer.issueRef)
   const resolveIssue = useResolveIssue(timer.projectId)
 
   // Follow remote changes (other device) to the description and issue.
-  if (timer.description !== remoteDesc) {
-    setRemoteDesc(timer.description)
-    setDesc(timer.description)
-  }
   if (timer.issueRef !== remoteIssue) {
     setRemoteIssue(timer.issueRef)
     setIssue(timer.issueRef)
@@ -109,31 +105,42 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
     return ref !== timer.issueRef ? { issueRef: ref } : null
   }
 
-  const saveDesc = () => {
-    if (desc !== timer.description && !pending) update.mutate({ description: desc }, { onError })
+  const saveDesc = async () => {
+    if (desc === timer.description || pending || update.isPending) return
+    try {
+      await update.mutateAsync({ description: desc })
+      setDraft(null)
+    } catch (error) {
+      onError(error)
+    }
   }
 
   const saveIssue = () => {
     const patch = issuePatch()
-    if (patch && !pending) update.mutate(patch, { onError })
+    if (patch && !pending && !update.isPending) update.mutate(patch, { onError })
   }
 
   return (
     <>
       <div className="timer-main">
-        <input
-          className="input desc-input"
-          placeholder={t('timer.placeholder')}
-          aria-label={t('timer.placeholder')}
-          value={desc}
-          onChange={(e) => setDesc(e.target.value)}
-          onBlur={saveDesc}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        />
+        <div className="row wrap study-description">
+          <input
+            className="input desc-input"
+            placeholder={t('timer.placeholder')}
+            aria-label={t('timer.placeholder')}
+            value={desc}
+            disabled={pending || update.isPending}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') void saveDesc() }}
+          />
+          <button type="button" className="btn" disabled={pending || update.isPending || desc === timer.description} onClick={() => void saveDesc()}>
+            {t('study.saveDescription')}
+          </button>
+        </div>
         <div className="timer-meta">
           <GroupPickers
             value={timer}
-            disabled={pending}
+            disabled={pending || update.isPending}
             onChange={(patch) => update.mutate(patch, { onError })}
           />
           <span onBlur={saveIssue}>
@@ -141,7 +148,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
               value={issue}
               projectId={timer.projectId}
               onChange={setIssue}
-              disabled={pending}
+              disabled={pending || update.isPending}
             />
           </span>
         </div>
@@ -184,7 +191,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
               }
               stopTimer()
             }}
-            disabled={busy || pending}
+            disabled={busy || pending || update.isPending}
           >
             <Icon name="stop" size={16} filled />
             {t('timer.stop')}
@@ -369,7 +376,7 @@ function ManualEntryView({
   const many = forLogins.length > 1
   const save = useSaveEntry()
   const saveMany = useSaveEntries()
-  const update = useUpdateTimer()
+  const update = useUpdateTimer(timer?.id)
   const { stopTimerAt, busy } = useTimerActions()
   // The running timer's span as of opening the form; the end stays fixed while editing.
   const [span] = useState(() => timer && { start: new Date(timer.start), end: new Date() })
@@ -470,7 +477,7 @@ function ManualEntryView({
           onChange={(e) => setFields({ ...fields, description: e.target.value })}
         />
         <div className="timer-meta">
-          <GroupPickers value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
+          <GroupPickers logins={forLogins} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
           <IssueField
             value={fields.issueRef}
             projectId={fields.projectId}
@@ -551,7 +558,7 @@ export function TimerBar() {
   const { user } = useSessionData()
   const { timer: ownTimer } = useTimerActions()
   const onError = useErrorToast()
-  const update = useUpdateTimer()
+  const update = useUpdateTimer(ownTimer?.id)
   const [mode, setMode] = usePref('entryMode')
   const [draft, setDraft] = useState<WorkFields>(EMPTY)
   const resolveIssue = useResolveIssue(draft.projectId)

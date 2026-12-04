@@ -8,6 +8,7 @@ import {
   type Role,
   type RolesFile,
   type RunningTimer,
+  type StudyAssignments,
   type Tag,
   type TimeEntry,
   type TrackerMeta,
@@ -158,11 +159,21 @@ function isTag(v: unknown): v is Tag {
   return isObject(v) && isNonEmptyString(v.id) && isString(v.name) && typeof v.archived === 'boolean'
 }
 
+function isStudyAssignments(value: unknown): value is StudyAssignments {
+  return isObject(value) && isStringArray(value.sharedProjectIds) &&
+    Array.isArray(value.groups) && value.groups.every((group: unknown) =>
+      isObject(group) && isNonEmptyString(group.id) && isNonEmptyString(group.name) &&
+      Array.isArray(group.members) && group.members.every(isLogin) && isStringArray(group.projectIds),
+    ) && Array.isArray(value.direct) && value.direct.every((assignment: unknown) =>
+      isObject(assignment) && isLogin(assignment.login) && isStringArray(assignment.projectIds),
+    )
+}
+
 export const workspaceCodec: Codec<Workspace, WorkspaceRest> = {
   decode(raw) {
     const empty = { value: EMPTY_WORKSPACE, rest: { projects: [], tags: [], other: {} } }
     if (!isObject(raw)) return { ...empty, issues: 0, unreadable: true }
-    const { projects = [], tags = [], timeZone, markAiEntries, ...other } = raw
+    const { projects = [], tags = [], timeZone, markAiEntries, study, ...other } = raw
     if (!Array.isArray(projects) || !Array.isArray(tags)) return { ...empty, issues: 0, unreadable: true }
     const p = split(projects, isProjectShape)
     const t = split(tags, isTag)
@@ -184,12 +195,14 @@ export const workspaceCodec: Codec<Workspace, WorkspaceRest> = {
     })
     const zoneOk = isValidZone(timeZone)
     const markOk = typeof markAiEntries === 'boolean'
+    const studyOk = isStudyAssignments(study)
     return {
       value: {
         projects: fixed,
         tags: t.ok,
         ...(zoneOk ? { timeZone } : {}),
         ...(markAiEntries === true ? { markAiEntries } : {}),
+        ...(studyOk ? { study } : {}),
       },
       rest: {
         projects: p.bad,
@@ -198,6 +211,7 @@ export const workspaceCodec: Codec<Workspace, WorkspaceRest> = {
           ...other,
           ...(zoneOk || timeZone === undefined ? {} : { timeZone }),
           ...(markOk || markAiEntries === undefined ? {} : { markAiEntries }),
+          ...(studyOk || study === undefined ? {} : { study }),
         },
       },
       issues:
@@ -205,7 +219,8 @@ export const workspaceCodec: Codec<Workspace, WorkspaceRest> = {
         t.bad.length +
         repaired +
         (zoneOk || timeZone === undefined ? 0 : 1) +
-        (markOk || markAiEntries === undefined ? 0 : 1),
+        (markOk || markAiEntries === undefined ? 0 : 1) +
+        (studyOk || study === undefined ? 0 : 1),
       unreadable: false,
     }
   },
@@ -215,6 +230,7 @@ export const workspaceCodec: Codec<Workspace, WorkspaceRest> = {
     tags: [...value.tags, ...rest.tags],
     ...(value.timeZone ? { timeZone: value.timeZone } : {}),
     ...(value.markAiEntries ? { markAiEntries: true } : {}),
+    ...(value.study ? { study: value.study } : {}),
   }),
 }
 

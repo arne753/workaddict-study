@@ -12,6 +12,7 @@ import {
   type InlineTimeField,
 } from '../../domain/time'
 import type { TimeEntry } from '../../domain/types'
+import { isProjectAllowed } from '../../domain/study'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useDeleteEntry, useLookups, useSaveEntry } from '../data/hooks'
@@ -80,6 +81,7 @@ function EntryRow({
   const access = useAccess()
   const editable =
     !adapter.readOnly && (entry.login === user.login || access.can('editOthersEntries'))
+  const canContinue = !workspace || isProjectAllowed(workspace, user.login, entry.projectId)
   const tags = entry.tagIds.map(tag).filter((x) => x !== undefined)
   const via = aiClientLabel(entry.addedVia)
 
@@ -165,8 +167,8 @@ function EntryRow({
         <div className="entry-actions">
           <TipButton
             className="btn btn-icon"
-            tip={t('entries.continue')}
-            disabled={busy || adapter.readOnly}
+            tip={t(canContinue ? 'entries.continue' : 'errors.projectNotAssigned')}
+            disabled={busy || adapter.readOnly || !canContinue}
             onClick={() =>
               startTimer({
                 description: entry.description,
@@ -206,7 +208,7 @@ function EntryRow({
         {editable ? (
           <>
             <InlineProject
-              projects={workspace?.projects ?? []}
+              projects={workspace?.projects.filter((item) => item.id === entry.projectId || isProjectAllowed(workspace, entry.login, item.id)) ?? []}
               value={entry.projectId}
               onSave={(projectId) => void saveFields({ projectId })}
             />

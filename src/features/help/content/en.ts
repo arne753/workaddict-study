@@ -16,7 +16,7 @@ const en: HelpContent = {
         heading: 'Manual entries',
         blocks: [
           'Switch the timer bar to “Manual” to add a time afterwards: date, start and end, or start and duration. An entry may run past midnight.',
-          { note: 'Editors and team leaders can also add an entry for another member.' },
+          { note: 'Team leaders can also add an entry for another member.' },
         ],
       },
       {
@@ -153,9 +153,9 @@ const en: HelpContent = {
         blocks: [
           {
             list: [
-              'Worker: tracks their own time, uses existing projects and tags.',
-              'Editor: also creates and changes projects and tags, sees Team now, edits, adds and stops other members’ times.',
-              'Team leader: also assigns roles, sets the team time zone, imports from Clockify and shifts or moves entries.',
+              'Worker: tracks and edits their own time, uses assigned projects, and can view the entire team’s activity and reports.',
+              'Editor: retained for compatibility; has the same permissions as a Worker in the study edition.',
+              'Team leader: also manages projects and groups, changes other members’ entries and timers, and manages workspace settings and imports. Only a repository owner may assign roles.',
             ],
           },
           'A member without an assigned role is a worker.',
@@ -181,7 +181,7 @@ const en: HelpContent = {
   },
   'work-groups': {
     summary:
-      'Projects say what you work on, tags add keywords. Editors and team leaders manage them on the Projects & tags page.',
+      'Projects say what you work on, tags add keywords. Team leaders manage projects, study groups and tags on the Projects & Groups page.',
     sections: [
       {
         heading: 'Projects',
@@ -209,19 +209,19 @@ const en: HelpContent = {
   },
   'team-now': {
     summary:
-      'Team now shows editors and team leaders who is tracking right now and how much everyone tracked today.',
+      'Team now shows all members who is tracking right now and how much everyone tracked today.',
     sections: [
       {
         heading: 'What you see',
         blocks: [
-          'Members with a running timer come first, with description, project, tags and elapsed time. Below are the others with their total for today and when their last entry ended.',
+          'See current and latest activities, with descriptions, projects and elapsed times. Use the filters to compare members’ totals over a selected period.',
           'A timer running longer than 10 hours or since before midnight is marked as running too long.',
         ],
       },
       {
         heading: 'Stopping or discarding a timer',
         blocks: [
-          'Stopping saves the timer as an entry with an end time you choose. Discarding removes it without an entry. The member is told who stopped their timer.',
+          'Only team leaders may stop or discard another member’s timer. Stopping saves the timer with an end time you choose. The member is told who stopped their timer.',
         ],
       },
       {
@@ -232,7 +232,7 @@ const en: HelpContent = {
         heading: 'Good to know',
         blocks: [
           {
-            note: 'Only the app hides Team now from workers. Every member can read running timers in the data repository on GitHub.',
+            note: 'To share a message without stopping, edit your description and select Save description. Changes appear in Team now on the next successful sync.',
           },
         ],
       },

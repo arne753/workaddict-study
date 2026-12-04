@@ -23,7 +23,7 @@ describe('German terminology', () => {
     )
     expect(offenders).toEqual([])
     expect(de.stats.byTag).toBe('Nach Label')
-    expect(de.nav.workGroups).toBe('Projekte & Labels')
+    expect(de.nav.workGroups).toBe('Projekte & Gruppen')
   })
 
   it('uses one word each for owner, team leader and user', () => {

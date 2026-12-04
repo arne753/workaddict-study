@@ -16,16 +16,16 @@ export type Action =
 const RANK: Record<Role, number> = { worker: 0, editor: 1, leader: 2 }
 
 const MIN_ROLE: Record<Exclude<Action, 'assignRoles'>, Role> = {
-  editOthersEntries: 'editor',
-  manageWorkspace: 'editor',
+  editOthersEntries: 'leader',
+  manageWorkspace: 'leader',
   import: 'leader',
   reassignEntries: 'leader',
   shiftEntries: 'leader',
   setTeamTimeZone: 'leader',
   setAiMarking: 'leader',
-  viewLiveActivity: 'editor',
-  stopOthersTimer: 'editor',
-  filterByMember: 'leader',
+  viewLiveActivity: 'worker',
+  stopOthersTimer: 'leader',
+  filterByMember: 'worker',
 }
 
 export function isRole(value: unknown): value is Role {

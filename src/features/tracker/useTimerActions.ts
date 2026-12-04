@@ -19,7 +19,7 @@ export function useTimerActions() {
   const stop = useStopTimer({
     onSuccess: (entry) => toast.info(entry ? t('timer.saved') : t('timer.alreadyStopped')),
     onError,
-  })
+  }, timer?.id)
 
   const startTimer = useCallback((fields: TimerFields) => start.mutate(fields), [start])
   const stopTimer = useCallback(() => stop.mutate(undefined), [stop])

@@ -17,7 +17,7 @@ const de: HelpContent = {
         blocks: [
           'Schalte die Timer-Leiste auf „Manuell“, um eine Zeit nachträglich einzutragen: Datum, Beginn und Ende oder Beginn und Dauer. Ein Eintrag darf über Mitternacht gehen.',
           {
-            note: 'Bearbeiter und die Teamleitung können auch für ein anderes Mitglied eintragen.',
+            note: 'Die Teamleitung kann auch für ein anderes Mitglied eintragen.',
           },
         ],
       },
@@ -166,9 +166,9 @@ const de: HelpContent = {
         blocks: [
           {
             list: [
-              'Mitarbeiter: erfasst die eigene Zeit und nutzt vorhandene Projekte und Labels.',
-              'Bearbeiter: legt außerdem Projekte und Labels an und ändert sie, sieht „Team jetzt“ und bearbeitet, ergänzt und stoppt Zeiten anderer Mitglieder.',
-              'Teamleitung: vergibt außerdem Rollen, legt die Team-Zeitzone fest, importiert aus Clockify und verschiebt oder ordnet Einträge neu zu.',
+              'Mitarbeiter: erfasst und bearbeitet die eigene Zeit, nutzt zugewiesene Projekte und kann die Aktivitäten und Berichte des ganzen Teams sehen.',
+              'Bearbeiter: bleibt aus Kompatibilitätsgründen erhalten und hat dieselben Rechte wie Mitarbeiter.',
+              'Teamleitung: verwaltet zusätzlich Projekte, Lerngruppen, fremde Einträge, Timer und Einstellungen. Nur Repository-Owner können Rollen vergeben.',
             ],
           },
           'Ein Mitglied ohne zugewiesene Rolle ist Mitarbeiter.',
@@ -203,7 +203,7 @@ const de: HelpContent = {
   },
   'work-groups': {
     summary:
-      'Projekte sagen, woran du arbeitest, Labels ergänzen Stichworte. Bearbeiter und die Teamleitung verwalten sie auf der Seite Projekte & Labels.',
+      'Projekte sagen, woran du arbeitest, Labels ergänzen Stichworte. Die Teamleitung verwaltet Projekte, Lerngruppen und Labels auf der Seite Projekte & Gruppen.',
     sections: [
       {
         heading: 'Projekte',
@@ -231,19 +231,19 @@ const de: HelpContent = {
   },
   'team-now': {
     summary:
-      '„Team jetzt“ zeigt Bearbeitern und der Teamleitung, wer gerade erfasst und wie viel alle heute erfasst haben.',
+      '„Team jetzt“ zeigt allen Mitgliedern, wer gerade erfasst und wie viel alle heute erfasst haben.',
     sections: [
       {
         heading: 'Was du siehst',
         blocks: [
-          'Mitglieder mit laufendem Timer stehen oben, mit Beschreibung, Projekt, Labels und Laufzeit. Darunter die anderen mit ihrer Summe für heute und dem Ende ihres letzten Eintrags.',
+          'Du siehst aktuelle und letzte Aktivitäten mit Beschreibung, Projekt und Laufzeit. Vergleiche mit den Filtern die Summen verschiedener Mitglieder für einen Zeitraum.',
           'Ein Timer, der länger als 10 Stunden oder seit vor Mitternacht läuft, wird als zu lang laufend markiert.',
         ],
       },
       {
         heading: 'Timer stoppen oder verwerfen',
         blocks: [
-          'Stoppen speichert den Timer als Eintrag mit einer Endzeit, die du wählst. Verwerfen entfernt ihn ohne Eintrag. Das Mitglied erfährt, wer seinen Timer gestoppt hat.',
+          'Nur die Teamleitung darf fremde Timer stoppen oder verwerfen. Ein gestoppter Timer wird mit der gewählten Endzeit gespeichert. Das Mitglied erfährt, wer den Timer gestoppt hat.',
         ],
       },
       {
@@ -254,7 +254,7 @@ const de: HelpContent = {
         heading: 'Gut zu wissen',
         blocks: [
           {
-            note: 'Nur die App blendet „Team jetzt“ für Mitarbeiter aus. Jedes Mitglied kann laufende Timer im Daten-Repository auf GitHub lesen.',
+            note: 'Um beim laufenden Timer eine Nachricht zu teilen, ändere die Beschreibung und wähle Beschreibung speichern. Sie erscheint bei der nächsten Synchronisierung.',
           },
         ],
       },

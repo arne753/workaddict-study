@@ -379,7 +379,7 @@ describe('first steps', () => {
   it('ticks itself off and is role-aware', async () => {
     await renderApp(alice, { entries: [entry('alice', 0)], projects: true })
     const card = await screen.findByRole('region', { name: 'First steps' })
-    expect(within(card).getByText('2 of 4 done')).toBeInTheDocument()
+    expect(await within(card).findByText('3 of 4 done')).toBeInTheDocument()
     expect(within(card).getByText('Track your first time').closest('li')).toHaveClass('is-done')
     expect(within(card).getByText('Create a project').closest('li')).toHaveClass('is-done')
     expect(within(card).getByText('Invite your team')).toBeInTheDocument()
@@ -391,7 +391,7 @@ describe('first steps', () => {
     expect(within(card).queryByText('Create a project')).toBeNull()
     expect(within(card).queryByText('Invite your team')).toBeNull()
     expect(
-      within(card).getByRole('link', { name: /Editors and team leaders create projects/ }),
+      within(card).getByRole('link', { name: /Team leaders create projects/ }),
     ).toHaveAttribute('href', '/help/work-groups')
   })
 
@@ -425,7 +425,7 @@ describe('empty states', () => {
 
   it('tells workers who creates projects, without a create action', async () => {
     await renderApp(bob, { path: '/groups' })
-    expect((await screen.findAllByText(/Editors and team leaders create them\./)).length).toBe(2)
+    expect((await screen.findAllByText(/Team leaders create them\./)).length).toBe(2)
     expect(screen.queryByPlaceholderText(/New project/i)).toBeNull()
   })
 

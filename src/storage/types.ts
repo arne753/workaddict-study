@@ -59,7 +59,7 @@ export interface StorageAdapter {
     fields: TimerFields,
     now?: Date,
   ): Promise<{ timer: RunningTimer; stopped: TimeEntry | null }>
-  updateTimer(patch: TimerPatch): Promise<RunningTimer | null>
+  updateTimer(patch: TimerPatch, expectedId?: string): Promise<RunningTimer | null>
   /**
    * Stops the running timer. Returns null if no timer is running (e.g. stopped elsewhere).
    * With `target`, stops that member's timer (editors and team leaders for other members) and
@@ -135,6 +135,7 @@ export interface ImportData {
 export interface FileStore {
   /** Snapshot of all file paths → content version (blob SHA). */
   listFiles(): Promise<Map<string, string>>
+  listTimerFiles?(): Promise<Map<string, string>>
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>
   /**
@@ -150,7 +151,7 @@ export interface FileStore {
   writeMany(
     files: Map<string, unknown>,
     message: string,
-    prepare?: () => Promise<string[] | void>,
+    prepare?: (snapshot: () => Promise<Map<string, string>>) => Promise<string[] | void>,
   ): Promise<void>
   /** Drops any cached snapshot so the next read sees the latest remote state. */
   invalidate(): void
@@ -162,6 +163,7 @@ export interface Collaborator extends Member {
 }
 
 export interface Identity {
+  verifyWorkspace?(): Promise<void>
   getCurrentUser(): Promise<Member>
   /** Team members, or null if they cannot be listed with the current credentials. */
   listCollaborators(): Promise<Collaborator[] | null>

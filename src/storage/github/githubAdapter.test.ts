@@ -49,6 +49,48 @@ runAdapterContract('github (fake API)', async () => {
 })
 
 describe('GitHub adapter specifics', () => {
+  it('refuses to open a public data repository before reading or writing its contents', async () => {
+    const gh = fake()
+    gh.privateRepo = false
+    await expect(checkLogin({ token: 'tok-a', repo: `${gh.owner}/${gh.repo}` }, gh.fetch)).resolves.toMatchObject({ ok: false, error: 'publicRepo' })
+    await expect(adapterFor(gh, 'tok-a').init()).rejects.toMatchObject({ kind: 'publicRepo' })
+    expect(gh.count(`GET /repos/${gh.owner}/${gh.repo}/git/`)).toBe(0)
+    expect(gh.commits).toBe(0)
+  })
+
+  it('polls timer metadata and changed blobs without fetching the historical tree', async () => {
+    const gh = fake()
+    const writer = adapterFor(gh, 'tok-a')
+    const viewer = adapterFor(gh, 'tok-b')
+    await writer.init()
+    await viewer.init()
+    await writer.startTimer({ description: 'First', projectId: null, tagIds: [] })
+    expect(await viewer.listTimers()).toMatchObject([{ description: 'First' }])
+    await writer.updateTimer({ description: 'Updated', projectId: 'physics' })
+    gh.log.length = 0
+    expect(await viewer.listTimers()).toMatchObject([{ description: 'Updated', projectId: 'physics' }])
+    expect(gh.count(`GET /repos/${gh.owner}/${gh.repo}/git/trees/`)).toBe(0)
+    expect(gh.count(`GET /repos/${gh.owner}/${gh.repo}/contents/timers`)).toBe(1)
+    expect(gh.count(`GET /repos/${gh.owner}/${gh.repo}/git/blobs/`)).toBe(1)
+    await writer.stopTimer()
+    expect(await viewer.listTimers()).toEqual([])
+    expect(await viewer.listAllEntries()).toMatchObject([{ description: 'Updated', projectId: 'physics' }])
+  })
+
+  it('re-reads a concurrent description edit and saves it in the atomic stop', async () => {
+    const gh = fake()
+    const writer = adapterFor(gh, 'tok-a')
+    await writer.init()
+    const { timer } = await writer.startTimer({ description: 'Draft', projectId: null, tagIds: [] })
+    gh.beforeRefUpdate = () => {
+      gh.beforeRefUpdate = null
+      gh.putRaw('timers/alice.json', JSON.stringify({ ...timer, description: 'Concurrent revision' }))
+    }
+    expect(await writer.stopTimer()).toMatchObject({ id: timer.id, description: 'Concurrent revision' })
+    expect(await writer.listAllEntries()).toHaveLength(1)
+    expect(await writer.getTimer()).toBeNull()
+  })
+
   it('initializes an empty repository (409 on the head request)', async () => {
     const gh = fake()
     await adapterFor(gh, 'tok-a').init()
@@ -175,7 +217,9 @@ describe('GitHub adapter specifics', () => {
     const messages: string[] = []
     const orig = gh.fetch
     gh.fetch = async (input, init) => {
-      if (init?.method === 'PUT') messages.push(JSON.parse(String(init.body)).message)
+      if (init?.method === 'PUT' || (init?.method === 'POST' && String(input).endsWith('/git/commits'))) {
+        messages.push(JSON.parse(String(init.body)).message)
+      }
       return orig(input, init)
     }
     const a = adapterFor(gh, 'tok-a')
@@ -193,8 +237,8 @@ describe('GitHub adapter specifics', () => {
     })
     expect(messages.at(-1)).toBe('entry: add 2:00 "Fix login" (alice)')
 
-    await a.setRole('bob', 'editor')
-    expect(messages.at(-1)).toBe('role: set bob to editor (alice)')
+    await a.setRole('bob', 'leader')
+    expect(messages.at(-1)).toBe('role: set bob to leader (alice)')
 
     const b = adapterFor(gh, 'tok-b')
     const alices = (await b.listAllEntries())[0]!
@@ -202,17 +246,14 @@ describe('GitHub adapter specifics', () => {
     expect(messages.at(-1)).toBe('entry: delete "Fix login" for alice (bob)')
     await b.saveEntry({ ...alices, id: '2', description: 'Missed call' })
     expect(messages.at(-1)).toBe('entry: add 2:00 "Missed call" for alice (bob)')
-    expect(gh.json('roles.json')).toEqual({ roles: { bob: 'editor' } })
+    expect(gh.json('roles.json')).toEqual({ roles: { bob: 'leader' } })
 
     const { timer } = await a.startTimer(
       { description: 'Support', projectId: null, tagIds: [] },
       new Date('2026-09-21T09:00:00Z'),
     )
     await b.stopTimer(new Date('2026-09-21T17:00:00Z'), { login: 'alice', timerId: timer.id })
-    expect(messages.slice(-2)).toEqual([
-      'timer: stop 8:00 "Support" (alice, by bob)',
-      'timer: clear (alice, by bob)',
-    ])
+    expect(messages.at(-1)).toBe('timer: stop (alice, by bob)')
     const next = await a.startTimer({ description: '', projectId: null, tagIds: [] })
     await b.discardTimer({ login: 'alice', timerId: next.timer.id })
     expect(messages.at(-1)).toBe('timer: discard (alice, by bob)')

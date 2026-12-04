@@ -12,6 +12,7 @@ export class FakeGitHub {
   accounts: Record<string, 'User' | 'Organization'> = {}
   collaboratorsForbidden = false
   push = true
+  privateRepo = true
   /** Logins with admin permission on the repository (owners). */
   admins = new Set<string>()
   log: string[] = []
@@ -86,7 +87,7 @@ export class FakeGitHub {
         full_name: `${this.owner}/${this.repo}`,
         owner: { login: this.owner, type: this.accounts[this.owner] ?? 'Organization' },
         default_branch: 'main',
-        private: true,
+        private: this.privateRepo,
         permissions: { push: this.push, pull: true, admin: this.admins.has(login) },
       })
     }
@@ -128,6 +129,12 @@ export class FakeGitHub {
       const text = this.blobs.get(sub.slice('/git/blobs/'.length))
       if (text === undefined) return res(404, { message: 'Not Found' })
       return res(200, { content: encodeBase64(text), encoding: 'base64' })
+    }
+    if (sub === '/contents/timers' && method === 'GET') {
+      const timers = [...this.files].filter(([path]) => /^timers\/[^/]+$/.test(path))
+      return timers.length ? res(200, timers.map(([path, file]) => ({
+        path, type: 'file', sha: file.sha, size: new TextEncoder().encode(file.text).length,
+      }))) : res(404, { message: 'Not Found' })
     }
     if (sub === '/git/ref/heads/main' && method === 'GET') {
       if (this.files.size === 0) return res(409, { message: 'Git Repository is empty.' })

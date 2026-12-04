@@ -113,7 +113,7 @@ describe('AI entry marking', () => {
       isStorageError(e, 'forbiddenRole'),
     )
     await app.setMarkAiEntries(true)
-    await editor.updateWorkspace(
+    await app.updateWorkspace(
       (ws) => ({ ...ws, markAiEntries: false, projects: [] }),
       'try to turn marking off',
     )

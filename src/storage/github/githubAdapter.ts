@@ -31,6 +31,7 @@ const ADMIN_TTL_MS = 60_000
 
 export class GitHubIdentity implements Identity {
   private admin: { value: boolean; at: number } | null = null
+  private metadata: { at: number; repo: GitHubRepoInfo } | null = null
   private login: string | null = null
 
   constructor(
@@ -42,6 +43,18 @@ export class GitHubIdentity implements Identity {
 
   private get base() {
     return `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`
+  }
+
+  async verifyWorkspace(): Promise<void> {
+    await this.repoInfo()
+  }
+
+  private async repoInfo(): Promise<GitHubRepoInfo> {
+    if (this.metadata && this.now() - this.metadata.at < ADMIN_TTL_MS) return this.metadata.repo
+    const repo = await this.client.get<GitHubRepoInfo>(this.base)
+    if (repo.private !== true) throw new StorageError('publicRepo')
+    this.metadata = { at: this.now(), repo }
+    return repo
   }
 
   async getCurrentUser(): Promise<Member> {
@@ -74,7 +87,7 @@ export class GitHubIdentity implements Identity {
     if (this.admin && this.now() - this.admin.at < ADMIN_TTL_MS) return this.admin.value
     const [login, repo] = await Promise.all([
       this.myLogin(),
-      this.client.get<GitHubRepoInfo>(this.base),
+      this.repoInfo(),
     ])
     const value = isAdminOf(this.owner, login, repo.permissions)
     this.admin = { value, at: this.now() }
@@ -144,6 +157,7 @@ export type LoginError =
   | 'appNotInstalled'
   | 'loginFailed'
   | 'noPushAccess'
+  | 'publicRepo'
   | 'offline'
   | 'rateLimit'
   | 'unknown'
@@ -221,6 +235,7 @@ export async function checkLogin(
       throw e
     }
     const ownerType = ownerTypeOf(repo.owner)
+    if (repo.private !== true) return { ok: false, error: 'publicRepo', user, ownerType }
     if (!repo.permissions?.push) return { ok: false, error: 'noPushAccess', user, ownerType }
     return { ok: true, user, repo, ownerType, scopes: client.scopes }
   } catch (e) {

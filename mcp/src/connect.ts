@@ -46,6 +46,7 @@ const LOGIN_ERRORS: Record<LoginError, string> = {
     'The Workaddict GitHub App cannot see this repository: an owner has to install it for the repository, or you have no access yet',
   loginFailed: 'Signing in with GitHub failed',
   noPushAccess: 'You have no write access to the data repository',
+  publicRepo: 'WORKADDICT_REPO must be a private data repository',
   offline: 'GitHub cannot be reached (offline?)',
   rateLimit: 'GitHub rate limit reached, try again later',
   unknown: 'Signing in to GitHub failed',

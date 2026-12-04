@@ -11,6 +11,8 @@ export type StorageErrorKind =
   | 'notOwner' // tried to modify another member's timer
   | 'forbiddenRole' // the user's role does not allow this change
   | 'invalid' // validation failed
+  | 'projectNotAssigned'
+  | 'publicRepo'
   | 'notEmpty' // import attempted into a repository that already has data
   | 'corruptData' // a data file is not valid JSON of the expected shape, or too large
   | 'unknown'

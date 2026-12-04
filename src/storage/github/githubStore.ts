@@ -9,6 +9,13 @@ interface TreeResponse {
   truncated: boolean
 }
 
+interface DirectoryItem {
+  path: string
+  type: string
+  sha: string
+  size?: number
+}
+
 interface BlobResponse {
   content: string
   encoding: string
@@ -97,6 +104,8 @@ export class GitHubFileStore implements FileStore {
   private treeFetchedAt = 0
   /** Head commit and file list of the last fetched tree, reused while the head is unchanged. */
   private snapshot: { commit: string; files: Map<string, string> } | null = null
+  private timerSnapshot: { commit: string; files: Map<string, string> } | null = null
+  private head: { at: number; pending: Promise<string | null> } | null = null
   private readonly base: string
   private readonly treeTtlMs: number
   private readonly sleep: (ms: number) => Promise<void>
@@ -111,6 +120,7 @@ export class GitHubFileStore implements FileStore {
 
   invalidate(): void {
     this.tree = null
+    this.head = null
     // Forget the head too: right after a write the ref may still report the old commit.
     this.snapshot = null
   }
@@ -127,27 +137,69 @@ export class GitHubFileStore implements FileStore {
     return this.tree
   }
 
-  private async fetchTree(): Promise<Map<string, string>> {
-    let commit: string
+  private latestHead(): Promise<string | null> {
+    if (this.head && Date.now() - this.head.at < this.treeTtlMs) return this.head.pending
+    const pending = this.fetchHead()
+    this.head = { at: Date.now(), pending }
+    void pending.catch(() => {
+      if (this.head?.pending === pending) this.head = null
+    })
+    return pending
+  }
+
+  private async fetchHead(): Promise<string | null> {
     try {
-      const ref = await this.opts.client.get<RefResponse>(
+      const ref = await this.opts.client.getConditional<RefResponse>(
         `${this.base}/git/ref/heads/${encodeURIComponent(this.opts.branch)}`,
       )
-      commit = ref.object.sha
+      return ref.object.sha
     } catch (e) {
       // An empty repository (409) or a missing branch (404) simply has no files yet.
-      if (isStorageError(e, 'conflict') || isStorageError(e, 'notFound')) return new Map()
+      if (isStorageError(e, 'conflict') || isStorageError(e, 'notFound')) return null
       throw e
     }
+  }
+
+  private async fetchTree(commit?: string): Promise<Map<string, string>> {
+    const sha = commit ?? await this.latestHead()
+    if (!sha) return new Map()
+    return this.treeAt(sha)
+  }
+
+  private async treeAt(commit: string): Promise<Map<string, string>> {
     if (this.snapshot?.commit === commit) return this.snapshot.files
     // By commit SHA, not branch name, so the list matches the head just checked.
     const res = await this.opts.client.get<TreeResponse>(
       `${this.base}/git/trees/${commit}?recursive=1`,
     )
+    if (res.truncated) throw new StorageError('invalid', 'Repository tree exceeds GitHub listing limits')
     const blobs = res.tree.filter((t) => t.type === 'blob')
     for (const t of blobs) if (t.size !== undefined) this.sizes.set(t.sha, t.size)
     const files = new Map(blobs.map((t) => [t.path, t.sha]))
     this.snapshot = { commit, files }
+    return files
+  }
+
+  async listTimerFiles(): Promise<Map<string, string>> {
+    const commit = await this.latestHead()
+    if (!commit) return new Map()
+    if (this.timerSnapshot?.commit === commit) return this.timerSnapshot.files
+    const path = `${this.base}/contents/timers?ref=${encodeURIComponent(commit)}`
+    let files: Map<string, string>
+    try {
+      const items = await this.opts.client.get<DirectoryItem[]>(path)
+      if (!Array.isArray(items) || items.length >= 1000) {
+        files = new Map([...(await this.treeAt(commit))].filter(([name]) => name.startsWith('timers/')))
+      } else {
+        const blobs = items.filter((item) => item.type === 'file')
+        for (const item of blobs) if (item.size !== undefined) this.sizes.set(item.sha, item.size)
+        files = new Map(blobs.map((item) => [item.path, item.sha]))
+      }
+    } catch (error) {
+      if (!isStorageError(error, 'notFound')) throw error
+      files = new Map()
+    }
+    this.timerSnapshot = { commit, files }
     return files
   }
 
@@ -178,7 +230,7 @@ export class GitHubFileStore implements FileStore {
       const currentText = sha ? await this.readText(sha, path) : null
       const next = fn(currentText === null ? null : parseJson<T>(currentText, path))
       const nextText = `${JSON.stringify(next, null, 2)}\n`
-      if (currentText === nextText) return next // nothing changed: skip an empty commit
+      if (currentText === nextText || (currentText === null && next === null)) return next
 
       try {
         const res = await this.opts.client.request<PutResponse>(
@@ -186,11 +238,7 @@ export class GitHubFileStore implements FileStore {
           `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,
           { message, content: encodeBase64(nextText), ...(sha ? { sha } : {}) },
         )
-        // Updates the cached file list in place so reads within the TTL see the new SHA. The
-        // remembered head is dropped, so the next refresh fetches a fresh tree; do not rely on
-        // this mutation elsewhere.
-        files.set(path, res.content.sha)
-        this.snapshot = null
+        this.invalidate()
         await this.opts.cache.set(res.content.sha, nextText)
         return next
       } catch (e) {
@@ -212,16 +260,14 @@ export class GitHubFileStore implements FileStore {
   async writeMany(
     files: Map<string, unknown>,
     message: string,
-    prepare?: () => Promise<string[] | void>,
+    prepare?: Parameters<FileStore['writeMany']>[2],
   ): Promise<void> {
-    const texts = [...files].map(([path, data]) => ({
-      path,
-      text: `${JSON.stringify(data, null, 2)}\n`,
-    }))
     const branch = encodeURIComponent(this.opts.branch)
     for (let attempt = 0; ; attempt++) {
-      const deletes = ((await prepare?.()) ?? []).filter((p) => !files.has(p))
       const ref = await this.opts.client.get<RefResponse>(`${this.base}/git/ref/heads/${branch}`)
+      const deletes = ((await prepare?.(() => this.treeAt(ref.object.sha))) ?? []).filter((p) => !files.has(p))
+      const texts = [...files].map(([path, data]) => ({ path, text: `${JSON.stringify(data, null, 2)}\n` }))
+      if (!texts.length && !deletes.length) return
       const parent = await this.opts.client.get<CommitResponse>(
         `${this.base}/git/commits/${ref.object.sha}`,
       )

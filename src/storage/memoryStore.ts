@@ -1,4 +1,5 @@
 import type { Member } from '../domain/types'
+import { StorageError } from './errors'
 import { RepoAdapter } from './repoAdapter'
 import type { Collaborator, FileStore, Identity } from './types'
 
@@ -25,7 +26,8 @@ export class MemoryFileStore implements FileStore {
   }
 
   async write<T>(path: string, fn: (current: T | null) => T): Promise<T> {
-    const next = fn(await this.read<T>(path))
+    const current = this.files.get(path)
+    const next = fn(current ? JSON.parse(current.json) as T : null)
     this.put(path, next)
     return JSON.parse(JSON.stringify(next)) as T
   }
@@ -33,11 +35,17 @@ export class MemoryFileStore implements FileStore {
   async writeMany(
     files: Map<string, unknown>,
     _message: string,
-    prepare?: () => Promise<string[] | void>,
+    prepare?: Parameters<FileStore['writeMany']>[2],
   ): Promise<void> {
-    const deletes = (await prepare?.()) ?? []
-    for (const path of deletes) this.files.delete(path)
-    for (const [path, data] of files) this.put(path, data)
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const version = this.counter
+      const deletes = (await prepare?.(() => this.listFiles())) ?? []
+      if (version !== this.counter) continue
+      for (const path of deletes) if (this.files.delete(path)) this.counter++
+      for (const [path, data] of files) this.put(path, data)
+      return
+    }
+    throw new StorageError('conflict')
   }
 
   invalidate(): void {}
