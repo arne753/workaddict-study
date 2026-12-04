@@ -25,6 +25,7 @@ Replace the study group's Clockify workflow with an independently maintained Wor
 - `npm run build`, `npm run typecheck -w mcp`, `npm run build -w mcp`, and `npx tsc -p login-helper/tsconfig.json` passed. `npm run lint` passed with 20 Fast Refresh warnings and no errors. `npm audit --omit=dev --audit-level=high` reported no production advisories after updating the transitive PDF export sanitizer.
 - Automated coverage includes independent synthetic sessions with separate caches, automatic timer start/update/stop propagation, late concurrent description commits, retry throttling, assignment restrictions and history retention, public repository rejection, and midnight/DST reports. Hosted browser smoke: synthetic timer start, description edit, stop and latest activity; calendar entry details and month view; report display; Projects & Groups; and Dashboard without horizontal overflow at mobile width. Real GitHub App sign-in and cross-account private GitHub writes remain unverified.
 - Source milestones: `3e7ad38` (permissions, data guard and live tracking), `a7c7273` (group management, calendar and reporting), `6ae749f` (deployment and handoff). No pull request was used for initial publication to the new standalone repository.
+- Inherited CI auto-merged [Dependabot PR #1](https://github.com/arne753/workaddict-study/pull/1) after initial publication. The follow-up retained Git history, restored the locally verified dependency set, and removed the automatic merge job. Future dependency changes require review.
 
 ## Limitations, owner actions and review
 
