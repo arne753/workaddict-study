@@ -623,6 +623,18 @@ const en = {
       installLink: 'Install it here: {{link}}',
     },
     signInAgain: 'Sign in with GitHub again',
+    issueCode: 'Diagnostic code:',
+    issueAdvice: {
+      restart: 'Start a fresh sign-in from Workaddict Study and finish it in the same tab, using the intended GitHub account. Do not reopen an old callback link.',
+      browser: 'Open the HTTPS Study site in a regular browser tab with site storage allowed, then start sign-in again.',
+      callback: 'Open the Workaddict Study deployment directly. Ask the deployment owner to verify that the GitHub App callback and the Worker allowlist match the full site URL, including the final slash.',
+      appSettings: 'Ask the deployment owner to check the Study GitHub App settings and confirm that the Worker uses the same Client ID and its matching client secret. Share only the diagnostic code.',
+      verifyEmail: 'Verify your email address in GitHub settings, then sign in again.',
+      repositoryAccess: 'Accept the GitHub collaborator invitation and ask the owner to confirm the Study App installation includes the intended private repository.',
+      rateLimit: 'GitHub is rate limiting requests. Wait before trying again.',
+      githubApi: 'GitHub issued a sign-in, but the app could not check your account or repositories. Try again; if it persists, share only the diagnostic code with the deployment owner.',
+      helper: 'Try a fresh sign-in. If it still fails, share only the diagnostic code so the deployment owner can check the Worker’s GitHub connection and allowed Pages origin.',
+    },
     renewWrongAccount: 'You signed in as {{login}}. Switch to {{expectedLogin}} on GitHub, then sign in again to renew this workspace.',
     pickAnother: 'Choose another repository',
     listFailed: 'Your GitHub sign-in could not list the repositories. Sign in with GitHub again.',
@@ -683,7 +695,7 @@ const en = {
       appInstallOwn:
         'The repository is in your own account. Install the Workaddict app and select {{repo}} under “Only select repositories”, then try again.',
       appInvalidToken:
-        'This GitHub sign-in expired or was revoked. Sign in with GitHub again using the same account.',
+        'GitHub no longer accepts this authorization. Sign in with GitHub again using the same account.',
       appNoPush: 'You can read {{repo}}, but not write to it. Ask an owner for Write access.',
       loginFailed:
         'The sign-in with GitHub was interrupted, or the login service did not answer. Try again, or sign in with a token instead.',

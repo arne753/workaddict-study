@@ -18,7 +18,7 @@ import {
 } from './githubSignIn'
 import { PublicHeader } from './PublicHeader'
 import { RepoPicker } from './RepoPicker'
-import type { SignInFrom } from './signInAttempt'
+import { githubApiIssue, oauthAdvice, type OAuthIssue } from './oauthIssues'
 import { addsWorkspace, useSignIn } from './useSignIn'
 
 /** "Sign in with GitHub": leaves for GitHub's authorization page (design D2). */
@@ -53,6 +53,7 @@ export function GitHubSignInButton({
       </button>
       {failed && (
         <p className="small ob-invalid" role="alert">
+          <code>oauth_start_failed</code>{' '}
           {t('github.startFailed')}
         </p>
       )}
@@ -77,11 +78,10 @@ function backPathFor(context: GitHubSignInContext | undefined, signedIn: boolean
   }
 }
 
-/** The fix page for a GitHub sign-in that failed before a token existed. */
-function loginFailedPath(context: GitHubSignInContext | undefined): string {
-  const from: SignInFrom = context?.from ?? 'start'
-  const repo = context?.repoHint ? `&repo=${context.repoHint}` : ''
-  return `/fix?e=loginFailed&from=${from}${repo}`
+function loginFailedPath(context: GitHubSignInContext | undefined, reason: OAuthIssue): string {
+  const query = new URLSearchParams({ e: 'loginFailed', from: context?.from ?? 'start', reason })
+  if (context?.repoHint) query.set('repo', context.repoHint)
+  return `/fix?${query}`
 }
 
 /** Workspaces that already exist are not offered again (one workspace per repository). */
@@ -90,7 +90,9 @@ function unadded(repos: ReachableRepo[], data: VaultData | null): ReachableRepo[
 }
 
 type Loaded =
-  { kind: 'loading' } | { kind: 'ready'; login: string; repos: ReachableRepo[] } | { kind: 'error' }
+  | { kind: 'loading' }
+  | { kind: 'ready'; login: string; repos: ReachableRepo[] }
+  | { kind: 'error'; reason: OAuthIssue }
 
 /** The repositories and the GitHub login for an app token. */
 function useReachable(token: string | undefined): Loaded {
@@ -101,15 +103,19 @@ function useReachable(token: string | undefined): Loaded {
     if (!token) return
     let live = true
     void (async () => {
+      let stage: 'identity' | 'repositories' = 'identity'
       try {
         const client = new GitHubClient({ token })
-        const [user, repos] = await Promise.all([
-          client.get<{ login: string }>('/user'),
-          listAppRepositories(token),
-        ])
-        if (live) setState({ token, loaded: { kind: 'ready', login: user.login, repos: repos.filter((repo) => repo.private === true) } })
-      } catch {
-        if (live) setState({ token, loaded: { kind: 'error' } })
+        const user = await client.get<{ login: string }>('/user')
+        if (!user?.login || typeof user.login !== 'string') throw new Error('Missing GitHub login')
+        if (!live) return
+        stage = 'repositories'
+        const repos = await listAppRepositories(token)
+        if (live) {
+          setState({ token, loaded: { kind: 'ready', login: user.login, repos: repos.filter((repo) => repo.private === true) } })
+        }
+      } catch (error) {
+        if (live) setState({ token, loaded: { kind: 'error', reason: githubApiIssue(error, stage) } })
       }
     })()
     return () => {
@@ -143,7 +149,7 @@ export function GitHubSignInPage() {
           state: { github: 'denied' },
         })
       else if (result.kind === 'failed')
-        navigate(loginFailedPath(result.context), { replace: true })
+        navigate(loginFailedPath(result.context, result.reason), { replace: true })
       // `restarted`: the browser is on its way to GitHub.
     })
     return () => {
@@ -160,7 +166,7 @@ export function GitHubSignInPage() {
   if (!token || loaded.kind === 'loading') {
     body = <Spinner label={t(token ? 'github.loadingRepos' : 'github.finishing')} />
   } else if (loaded.kind === 'error') {
-    return <Navigate to={loginFailedPath(context)} replace />
+    return <Navigate to={loginFailedPath(context, loaded.reason)} replace />
   } else if (context?.from === 'profile') {
     body = <ReplaceWithApp token={token.token} login={loaded.login} context={context} />
   } else {
@@ -257,7 +263,8 @@ export function AppRepoList({ token, preselect }: { token: string; preselect?: s
   if (loaded.kind === 'error') {
     return (
       <div className="card task-card stack">
-        <p>{t('github.listFailed')}</p>
+        <p>{t(`github.issueAdvice.${oauthAdvice(loaded.reason)}`)}</p>
+        <p className="muted small">{t('github.issueCode')} <code>{loaded.reason}</code></p>
         <GitHubSignInButton context={{ from: 'add' }} label={t('github.signInAgain')} />
       </div>
     )

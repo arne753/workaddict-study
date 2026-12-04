@@ -54,7 +54,7 @@ const en: HelpContent = {
           'If “Sign in with GitHub” is available, authorize this deployment’s GitHub App and choose the private data repository. You don’t create or share a token. If the button is missing, ask your deployment owner to configure it.',
           'The app only reaches repositories where an owner installed the Workaddict app and you have access. If your repository is missing from the list, an owner has to install the app for it; the app gives you a ready-made message.',
           {
-            note: 'Workaddict Study uses expiring GitHub sign-ins. If GitHub rejects yours, choose “Sign in with GitHub again” on the saved workspace, or sign in again if it was not saved. To end the authorization everywhere, revoke the app under GitHub → Settings → Applications → Authorized GitHub Apps.',
+            note: 'The hosted Study deployment has no scheduled GitHub sign-in expiry. Choose “Stay signed in on this device” on a trusted device to keep the workspace after closing the tab. If GitHub revokes the authorization, sign in again with the same account. To revoke access everywhere, go to GitHub → Settings → Applications → Authorized GitHub Apps.',
           },
         ],
       },

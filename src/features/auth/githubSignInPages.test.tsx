@@ -28,7 +28,12 @@ interface Repo {
  * GitHub, the login helper and GitHub's public API for one app user (`alice`, token `ghu_alice`)
  * whose token reaches `repos`. Anything else answers 404.
  */
-function stubNetwork(repos: Repo[], opts: { ids?: Record<string, number> } = {}) {
+function stubNetwork(repos: Repo[], opts: {
+  ids?: Record<string, number>
+  helperError?: string
+  userStatus?: number
+  installationsStatus?: number
+} = {}) {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
@@ -38,7 +43,9 @@ function stubNetwork(repos: Repo[], opts: { ids?: Record<string, number> } = {})
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     calls.push(`${init?.method ?? 'GET'} ${url.origin}${url.pathname}`)
-    if (url.origin === 'https://workaddict-login.b-lehner1.workers.dev') return json({ access_token: 'ghu_alice' })
+    if (url.origin === 'https://workaddict-login.b-lehner1.workers.dev') {
+      return opts.helperError ? json({ error: opts.helperError }, 400) : json({ access_token: 'ghu_alice' })
+    }
     const path = decodeURIComponent(url.pathname)
     const auth = new Headers(init?.headers).get('Authorization')
     if (path.startsWith('/users/')) {
@@ -49,8 +56,12 @@ function stubNetwork(repos: Repo[], opts: { ids?: Record<string, number> } = {})
         : json({ message: 'Not Found' }, 404)
     }
     if (auth !== 'Bearer ghu_alice') return json({ message: 'Bad credentials' }, 401)
-    if (path === '/user') return json({ login: 'alice', avatar_url: 'https://avatars/alice' })
+    if (path === '/user') {
+      if (opts.userStatus) return json({ message: 'API error' }, opts.userStatus)
+      return json({ login: 'alice', avatar_url: 'https://avatars/alice' })
+    }
     if (path === '/user/installations') {
+      if (opts.installationsStatus) return json({ message: 'API error' }, opts.installationsStatus)
       const owners = [...new Set(repos.map((r) => r.full_name.split('/')[0]!))]
       return json({
         total_count: owners.length,
@@ -194,12 +205,34 @@ describe('sign-in page', () => {
     expect(
       await screen.findByRole('heading', { name: 'Signing in with GitHub did not work.' }),
     ).toBeInTheDocument()
+    expect(screen.getByText('oauth_state_mismatch')).toBeInTheDocument()
     expect(calls.filter((c) => c.includes('workaddict-login.b-lehner1.workers.dev'))).toEqual([])
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in with a token instead' })).toHaveAttribute(
       'href',
       '/login',
     )
+  })
+
+  it('shows an allowed Worker code and actionable advice without calling the GitHub API', async () => {
+    const { calls } = stubNetwork([], { helperError: 'incorrect_client_credentials' })
+    await returnFromGitHub({ from: 'start' })
+    renderAt('/github')
+    expect(await screen.findByText('incorrect_client_credentials')).toBeVisible()
+    expect(screen.getByText(/Ask the deployment owner to check the Study GitHub App settings/)).toBeVisible()
+    expect(calls.filter((call) => call.startsWith('GET '))).toEqual([])
+  })
+
+  it.each([
+    [{ userStatus: 500 }, 'github_identity_failed'],
+    [{ userStatus: 401 }, 'github_token_rejected'],
+    [{ installationsStatus: 403 }, 'github_repositories_denied'],
+  ] as const)('reports sanitized post-exchange GitHub API failures (%o)', async (opts, code) => {
+    stubNetwork([], opts)
+    await returnFromGitHub({ from: 'start' })
+    renderAt('/github')
+    expect(await screen.findByText(code)).toBeVisible()
+    expect(screen.queryByText('API error')).toBeNull()
   })
 })
 
@@ -367,7 +400,7 @@ describe('fix page for GitHub sign-ins', () => {
     stubNetwork([])
     failedAttempt('acme/time-data', 'invalidToken')
     renderAt('/fix?e=invalidToken&repo=acme/time-data&from=start')
-    expect(screen.getByText(/This GitHub sign-in expired or was revoked/)).toBeVisible()
+    expect(screen.getByText(/GitHub no longer accepts this authorization/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Sign in with GitHub again' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Create a new token/ })).toBeNull()
   })

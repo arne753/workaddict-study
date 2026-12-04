@@ -17,7 +17,7 @@ Sign in to GitHub as `arne753`. Open [your GitHub Apps](https://github.com/setti
 | GitHub App name | `Workaddict Study by arne753` (if taken, use a unique variant and copy its actual slug) |
 | Homepage URL | `https://arne753.github.io/workaddict-study/` |
 | Callback URL | `https://arne753.github.io/workaddict-study/` |
-| Expire user authorization tokens | On |
+| Expire user authorization tokens | **Off** (intentional for this deployment) |
 | Request user authorization (OAuth) during installation | On |
 | Device Flow, Webhook Active | Off |
 | Setup URL / redirect on update | Blank / off |
@@ -39,7 +39,7 @@ Set-Location login-helper
 npx --yes wrangler@4.169.1 login --scopes account:read user:read workers:write
 npx --yes wrangler@4.169.1 whoami
 $clientId = Read-Host 'Paste the public GitHub App Client ID (not the secret)'
-npx --yes wrangler@4.169.1 deploy --config wrangler.study.toml --var "CLIENT_ID:$clientId"
+npx --yes wrangler@4.169.1 deploy --config wrangler.study.toml --keep-vars --var "CLIENT_ID:$clientId"
 npx --yes wrangler@4.169.1 secret put CLIENT_SECRET --config wrangler.study.toml
 Set-Location ..
 ```
@@ -56,7 +56,7 @@ In the browser opened by **login**, choose the account and approve Wrangler. At 
    | `VITE_GITHUB_APP_SLUG` | Actual GitHub App slug, e.g. `workaddict-study-by-arne753` |
    | `VITE_LOGIN_HELPER_URL` | Exact Worker HTTPS origin from Wrangler, without a path |
 
-2. Open [Deploy to GitHub Pages](https://github.com/arne753/workaddict-study/actions/workflows/deploy.yml), click **Run workflow**, select **main**, click **Run workflow** again, and wait for both jobs to go green. From the source root, verify deployed CSP and Worker boundary without sending a token or valid code:
+2. Open [Deploy to GitHub Pages](https://github.com/arne753/workaddict-study/actions/workflows/deploy.yml), click **Run workflow**, select **main**, click **Run workflow** again, and wait for both jobs to go green. From the source root, verify deployed CSP, Worker CORS, and GitHub's rejection of a deliberately invalid authorization code. This uses no token or valid code and does not prove user sign-in:
 
    ```powershell
    $workerUrl = Read-Host 'Paste the Worker HTTPS origin shown by Wrangler'
@@ -65,7 +65,9 @@ In the browser opened by **login**, choose the account and approve Wrangler. At 
 
 3. Return to [your GitHub Apps](https://github.com/settings/apps) → **Edit** the Study App → **Install App** → **Install** beside `arne753`. Choose **Only select repositories** → `workaddict-study-sandbox` → **Install**. If already installed, use [Installed GitHub Apps](https://github.com/settings/installations) → **Configure** → **Repository access** and verify **only the sandbox** is selected before saving. Do not select **All repositories** or the original data repository. Complete the authorization if GitHub prompts. If your callback runs before the installation is finished, open the Study site again and choose **Sign in with GitHub**.
 
-**Session after eight hours:** keep **Expire user authorization tokens** on. No refresh token is forwarded or stored. On rejection, users pick **Sign in with GitHub again** for the saved workspace (or restart sign-in if unsaved), using the same GitHub account. Usually the existing GitHub browser session means they do not have to type a password again. A GitHub `401` closes the active local session; it does not stop or delete a timer already written to GitHub. Reauthorize before the next write, and check the active timer before starting a new one. Use the [Authorized GitHub Apps](https://github.com/settings/apps/authorizations) **Revoke** action if a device or credential is compromised. Leave AI tools off during acceptance and normal setup.
+**Persistent sign-in:** the Study App intentionally has **Expire user authorization tokens** off. Check **Stay signed in on this device** on a trusted device to keep the workspace after closing the tab; the access token is stored in the encrypted vault, and no refresh token is forwarded or stored. If GitHub rejects the authorization, choose **Sign in with GitHub again** for a saved workspace (or restart sign-in if unsaved) with the same GitHub account. A GitHub `401` closes the active local session; it does not stop or delete a timer already written to GitHub. Reauthorize before the next write and check for a running timer. Use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations) → **Revoke** promptly if a device or credential is compromised. Leave AI tools off during acceptance and normal setup.
+
+**Sign-in failures:** start a new sign-in from the Study site in the same tab, not from an old callback link. Share only the displayed diagnostic code with the deployment owner. Check the [reviewer log](REVIEW.md) for the confirmed compatibility fix. Do not copy callback URLs, credentials, or raw network traces into reports.
 
 ## Prove two-account synchronization on the sandbox
 

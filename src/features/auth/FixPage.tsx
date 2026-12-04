@@ -9,10 +9,11 @@ import { ownerPageLink } from '../onboarding/githubLinks'
 import { appOwnerMessage, ownerMessage } from '../onboarding/messages'
 import { joinTarget } from '../onboarding/names'
 import { GitHubLink, TokenChecklist } from '../onboarding/parts'
-import { fixSteps, needsOwner, parseLoginError, setupStepFor } from './fixSteps'
+import { fixSteps, needsOwner, parseLoginError, setupStepFor, type FixStep } from './fixSteps'
 import { useAuth } from './AuthContext'
 import { GitHubSignInButton } from './GitHubSignInPage'
 import { PublicHeader } from './PublicHeader'
+import { oauthAdvice, parseOAuthIssue } from './oauthIssues'
 import { tokenKind } from './session'
 import { signInAttempt, type SignInFrom } from './signInAttempt'
 import { tokenPathFor, useSignIn } from './useSignIn'
@@ -33,6 +34,7 @@ export function FixPage() {
   const { t, time } = useI18n()
   const [params] = useSearchParams()
   const error = parseLoginError(params.get('e'))
+  const reason = error === 'loginFailed' ? parseOAuthIssue(params.get('reason')) : undefined
   const rawRepo = (params.get('repo') ?? '').trim()
   const target = joinTarget(rawRepo)
   const from = parseFrom(params.get('from'))
@@ -59,7 +61,7 @@ export function FixPage() {
   const member = attempt?.failure.user?.login
   const ownAccount = !!member && member.toLowerCase() === target?.owner.toLowerCase()
   const installHref = useAppInstallLink(error === 'appNotInstalled' ? target?.owner : undefined)
-  const steps = fixSteps(t, error, {
+  const steps: FixStep[] = reason ? [{ text: t(`github.issueAdvice.${oauthAdvice(reason)}`) }] : fixSteps(t, error, {
     owner: target?.owner,
     repo: target?.repo,
     token: kind,
@@ -135,6 +137,7 @@ export function FixPage() {
         <div className="stack" style={{ gap: 6 }}>
           <span className="fix-eyebrow">{t('fix.title')}</span>
           <h1>{title}</h1>
+          {reason && <p className="muted small">{t('github.issueCode')} <code>{reason}</code></p>}
           {steps.length > 1 && <p className="muted">{t('fix.intro')}</p>}
         </div>
 
@@ -186,7 +189,11 @@ export function FixPage() {
         <div className="row fix-actions">
           {error === 'loginFailed' ? (
             <>
-              <GitHubSignInButton context={githubContext} label={t('fix.retry')} />
+              {from === 'profile' && target ? (
+                <Link to={change} className="btn btn-primary btn-lg">{t('github.signInAgain')}</Link>
+              ) : (
+                <GitHubSignInButton context={githubContext} label={t('fix.retry')} />
+              )}
               <Link
                 to={tokenPathFor(from, target ? repoParam : undefined)}
                 state={{ tokenForm: true }}

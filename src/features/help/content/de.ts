@@ -66,7 +66,7 @@ const de: HelpContent = {
           'Wenn „Mit GitHub anmelden“ verfügbar ist, autorisiere die GitHub-App dieser Installation und wähle das private Daten-Repository. Du erstellst oder teilst kein Token. Fehlt der Button, bitte den Betreiber um die Einrichtung.',
           'Die App erreicht nur Repositories, für die ein Owner die Workaddict-App installiert hat und auf die du Zugriff hast. Fehlt dein Repository in der Liste, muss ein Owner die App dafür installieren; die App gibt dir eine fertige Nachricht.',
           {
-            note: 'Die GitHub-Anmeldung für Workaddict Study läuft ab. Wähle dann „Erneut mit GitHub anmelden“ beim gespeicherten Arbeitsbereich oder melde dich erneut an, wenn er nicht gespeichert war. Unter GitHub → Settings → Applications → Authorized GitHub Apps kannst du die App für alle Geräte widerrufen.',
+            note: 'Die GitHub-Anmeldung der gehosteten Study-Installation hat kein festes Ablaufdatum. Wähle auf einem vertrauenswürdigen Gerät „Auf diesem Gerät angemeldet bleiben“, um den Arbeitsbereich nach dem Schließen des Tabs zu behalten. Wird die Autorisierung widerrufen, melde dich erneut mit demselben Konto an. Unter GitHub → Settings → Applications → Authorized GitHub Apps kannst du die App für alle Geräte widerrufen.',
           },
         ],
       },

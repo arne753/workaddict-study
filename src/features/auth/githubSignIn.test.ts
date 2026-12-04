@@ -80,7 +80,7 @@ describe('GitHub sign-in', () => {
     await begin()
     const fetchFn = helper({ access_token: 'ghu_abc' })
     const result = await completeGitHubSignIn({ code: 'c0de', state: 'forged' }, { fetchFn })
-    expect(result.kind).toBe('failed')
+    expect(result).toMatchObject({ kind: 'failed', reason: 'oauth_state_mismatch' })
     expect(fetchFn).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
   })
@@ -89,6 +89,7 @@ describe('GitHub sign-in', () => {
     const fetchFn = helper({ access_token: 'ghu_abc' })
     expect(await completeGitHubSignIn({ code: 'c0de', state: 'x' }, { fetchFn })).toEqual({
       kind: 'failed',
+      reason: 'oauth_attempt_missing',
     })
     expect(fetchFn).not.toHaveBeenCalled()
   })
@@ -97,7 +98,7 @@ describe('GitHub sign-in', () => {
     const { state } = await begin()
     const fetchFn = helper({ access_token: 'ghu_abc' })
     const result = await completeGitHubSignIn({ code: 'c0de', state }, { fetchFn, href: 'https://arne753.github.io/elsewhere/' })
-    expect(result.kind).toBe('failed')
+    expect(result).toMatchObject({ kind: 'failed', reason: 'oauth_callback_mismatch' })
     expect(fetchFn).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
   })
@@ -107,7 +108,7 @@ describe('GitHub sign-in', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60 * 1000)
     const fetchFn = helper({ access_token: 'ghu_abc' })
     try {
-      expect(await completeGitHubSignIn({ code: 'c0de', state }, { fetchFn, href: HREF })).toEqual({ kind: 'failed' })
+      expect(await completeGitHubSignIn({ code: 'c0de', state }, { fetchFn, href: HREF })).toMatchObject({ kind: 'failed', reason: 'oauth_attempt_missing' })
       expect(fetchFn).not.toHaveBeenCalled()
       expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
     } finally {
@@ -127,7 +128,9 @@ describe('GitHub sign-in', () => {
   it('reports a helper error as failed', async () => {
     const { state } = await begin()
     const fetchFn = helper({ error: 'bad_verification_code' }, 400)
-    expect((await completeGitHubSignIn({ code: 'c', state }, { fetchFn, href: HREF })).kind).toBe('failed')
+    expect(await completeGitHubSignIn({ code: 'c', state }, { fetchFn, href: HREF })).toMatchObject({
+      kind: 'failed', reason: 'bad_verification_code',
+    })
     expect(fetchFn).toHaveBeenCalledOnce()
     const down = vi.fn<typeof fetch>(async () => {
       throw new TypeError('network')
@@ -135,6 +138,15 @@ describe('GitHub sign-in', () => {
     await expect(exchangeCode('c', 'v', 'https://workaddict.me/', down)).rejects.toBeInstanceOf(
       LoginHelperError,
     )
+  })
+
+  it('discards unknown worker error strings and refuses unusable response bodies', async () => {
+    await expect(exchangeCode('c', 'v', CALLBACK, helper({ error: 'arbitrary_private_value' }, 502)))
+      .rejects.toMatchObject({ reason: 'login_helper_rejected', message: 'login_helper_rejected' })
+    for (const body of [null, [], { access_token: '' }]) {
+      await expect(exchangeCode('c', 'v', CALLBACK, helper(body)))
+        .rejects.toMatchObject({ reason: 'login_helper_invalid_response' })
+    }
   })
 
   it('never uses the code from an app installation and starts a fresh sign-in', async () => {

@@ -1,4 +1,5 @@
 import { githubApp } from '../../config/github'
+import { helperIssue, type OAuthIssue } from './oauthIssues'
 import type { SignInFrom } from './signInAttempt'
 
 /**
@@ -46,7 +47,7 @@ export type GitHubSignInResult =
   /** The user cancelled on GitHub. */
   | { kind: 'denied'; context?: GitHubSignInContext }
   /** State mismatch, an unusable answer, or the login helper failed. */
-  | { kind: 'failed'; context?: GitHubSignInContext }
+  | { kind: 'failed'; reason: OAuthIssue; context?: GitHubSignInContext }
   /** Returned from installing the app: a fresh sign-in was started instead (design D4). */
   | { kind: 'restarted' }
 
@@ -173,7 +174,14 @@ export function consumeGitHubCallback(): CallbackParams | null {
 }
 
 /** Thrown when the login helper cannot be reached or refuses the code. */
-export class LoginHelperError extends Error {}
+export class LoginHelperError extends Error {
+  readonly reason: OAuthIssue
+
+  constructor(reason: OAuthIssue) {
+    super(reason)
+    this.reason = reason
+  }
+}
 
 /** Trades the code for a token through the login helper (design D2 step 3). */
 export async function exchangeCode(
@@ -194,19 +202,21 @@ export async function exchangeCode(
       body: JSON.stringify({ code, code_verifier: verifier, redirect_uri: redirect }),
     })
   } catch {
-    throw new LoginHelperError('unreachable')
+    throw new LoginHelperError('login_helper_unreachable')
   }
-  let body: { access_token?: unknown; error?: unknown }
+  let data: unknown
   try {
-    body = (await res.json()) as typeof body
+    data = await res.json()
   } catch {
-    throw new LoginHelperError(`status ${res.status}`)
+    throw new LoginHelperError('login_helper_invalid_response')
   }
-  if (!res.ok || typeof body.access_token !== 'string' || !body.access_token) {
-    const reason = typeof body.error === 'string' ? body.error : `status ${res.status}`
-    // Only the error code (e.g. `bad_verification_code`), never the code or a token.
-    if (import.meta.env.DEV) console.warn(`[github-sign-in] login helper: ${reason}`)
-    throw new LoginHelperError(reason)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new LoginHelperError('login_helper_invalid_response')
+  }
+  const body = data as { access_token?: unknown; error?: unknown }
+  if (!res.ok) throw new LoginHelperError(helperIssue(body.error))
+  if (typeof body.access_token !== 'string' || !body.access_token) {
+    throw new LoginHelperError('login_helper_invalid_response')
   }
   return body.access_token
 }
@@ -222,24 +232,30 @@ export async function completeGitHubSignIn(
   const pending = readPending()
   clearPending()
   const context = pending ? contextOf(pending) : undefined
+  const fail = (reason: OAuthIssue): GitHubSignInResult => ({ kind: 'failed', reason, context })
 
   if (params.error) {
     return params.error === 'access_denied'
       ? { kind: 'denied', context }
-      : { kind: 'failed', context }
+      : fail(params.error === 'redirect_uri_mismatch' ? 'redirect_uri_mismatch' : 'oauth_authorization_failed')
   }
   const matches = !!pending && !!params.state && params.state === pending.state
   if (!matches) {
     // Back from installing the app: that code has neither our challenge nor our state, so it is
     // never used. A normal sign-in returns at once, because the user has just authorized.
-    if (params.setupAction && params.code) {
+    if ((params.setupAction === 'install' || params.setupAction === 'update') && params.code) {
       const go = deps.go ?? ((url: string) => window.location.assign(url))
-      go(await prepareGitHubSignIn(context ?? { from: 'start' }, deps.href))
-      return { kind: 'restarted' }
+      try {
+        go(await prepareGitHubSignIn(context ?? { from: 'start' }, deps.href))
+        return { kind: 'restarted' }
+      } catch {
+        return fail('oauth_start_failed')
+      }
     }
-    return { kind: 'failed', context }
+    return fail(pending ? 'oauth_state_mismatch' : 'oauth_attempt_missing')
   }
-  if (!params.code || redirectUri(deps.href) !== pending.redirect) return { kind: 'failed', context }
+  if (!params.code) return fail('oauth_code_missing')
+  if (redirectUri(deps.href) !== pending.redirect) return fail('oauth_callback_mismatch')
   try {
     const token = await exchangeCode(
       params.code,
@@ -248,8 +264,8 @@ export async function completeGitHubSignIn(
       deps.fetchFn,
     )
     return { kind: 'token', token, context: contextOf(pending) }
-  } catch {
-    return { kind: 'failed', context }
+  } catch (error) {
+    return fail(error instanceof LoginHelperError ? error.reason : 'login_helper_unreachable')
   }
 }
 

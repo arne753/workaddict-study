@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Live OAuth fix — 2026-12-04
+
+- Fixed a Cloudflare compatibility error that stopped the hosted Worker before it contacted GitHub. Outbound exchange now uses manual redirect handling and rejects redirects without forwarding the credentials.
+- Added allowlisted sign-in diagnostic codes and actionable advice for OAuth state, callback, exchange and GitHub API errors. The deployed smoke now checks that GitHub rejects an inert authorization code through the live Worker.
+- Documented the owner's persistent sign-in policy: no scheduled expiry and no stored refresh tokens. Real App-user sign-in and cross-account sandbox acceptance remain to be verified.
+
 ## Production readiness follow-up — 2026-12-04
 
 - Prepared a verified-private synthetic GitHub workspace and a two-account acceptance runbook; the original repository was not accessed or changed. Real GitHub App sign-in and cross-account live writes are still pending.

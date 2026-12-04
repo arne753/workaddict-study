@@ -30,7 +30,7 @@ async function verify() {
     ...(worker ? [worker.origin] : []),
     'https://*.clockify.me',
   ])
-  assert.match(html, /<meta name="referrer" content="no-referrer"/i)
+  assert.ok(/<meta name="referrer" content="no-referrer"/i.test(html), 'Missing no-referrer policy')
   console.log('PASS: Pages HTTP 200, CSP and callback referrer policy')
 
   if (!worker) return
@@ -70,9 +70,29 @@ async function verify() {
     assert.equal(rejected.status, 400, 'Non-exact Pages callback')
     assert.equal(rejected.headers.get('Access-Control-Allow-Origin'), pages.origin)
     assert.equal(rejected.headers.get('Cache-Control'), 'no-store')
-    assert.deepEqual(await rejected.json(), { error: 'invalid_request' })
+    assert.ok((await rejected.json())?.error === 'invalid_request', 'Worker did not reject the callback')
   }
-  console.log('PASS: deployed Worker CORS, invalid callback and no-store checks (no OAuth exchange)')
+  console.log('PASS: deployed Worker CORS, invalid callback and no-store checks')
+
+  const providerCheck = await post({ ...notARealCode, code: '00000000000000000000', redirect_uri: pages.href })
+  let result
+  try {
+    result = (await providerCheck.json())?.error
+  } catch {
+    throw new Error(`Worker exchange did not return JSON (HTTP ${providerCheck.status})`)
+  }
+  const known = new Set([
+    'bad_code_challenge_verifier', 'bad_verification_code', 'github_exchange_rejected',
+    'github_http_error', 'github_invalid_response', 'github_transport_error',
+    'github_unavailable', 'github_unexpected_redirect', 'incorrect_client_credentials',
+    'invalid_request', 'not_configured', 'redirect_uri_mismatch',
+  ])
+  if (providerCheck.status !== 400 || result !== 'bad_verification_code') {
+    throw new Error(`Expected GitHub to reject the inert code (HTTP ${providerCheck.status}, ${known.has(result) ? result : 'unknown response'})`)
+  }
+  assert.equal(providerCheck.headers.get('Cache-Control'), 'no-store')
+  assert.equal(providerCheck.headers.get('Access-Control-Allow-Origin'), pages.origin)
+  console.log('PASS: Worker reached GitHub, which rejected the inert code; no user authorization tested')
 }
 
 await verify().catch((error) => {

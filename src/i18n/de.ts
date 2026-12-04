@@ -653,6 +653,18 @@ const de: Resources = {
       installLink: 'Hier installieren: {{link}}',
     },
     signInAgain: 'Erneut mit GitHub anmelden',
+    issueCode: 'Diagnosecode:',
+    issueAdvice: {
+      restart: 'Starte die Anmeldung in Workaddict Study neu und beende sie im selben Tab mit dem richtigen GitHub-Konto. Öffne keinen alten Rückkehrlink.',
+      browser: 'Öffne die HTTPS-Adresse von Workaddict Study in einem normalen Browser-Tab mit aktiviertem Website-Speicher und starte die Anmeldung neu.',
+      callback: 'Öffne Workaddict Study direkt. Bitte den Betreiber zu prüfen, ob der GitHub-App-Callback und die Worker-Freigabe exakt mit der vollständigen Website-Adresse samt Schrägstrich übereinstimmen.',
+      appSettings: 'Bitte den Betreiber, die Einstellungen der Study-GitHub-App und die zugehörige Client-ID und das Client-Geheimnis im Worker zu prüfen. Teile nur den Diagnosecode.',
+      verifyEmail: 'Bestätige deine E-Mail-Adresse in den GitHub-Einstellungen und melde dich erneut an.',
+      repositoryAccess: 'Nimm die GitHub-Einladung an und bitte den Owner zu prüfen, ob das vorgesehene private Repository für die Study-App freigegeben ist.',
+      rateLimit: 'GitHub begrenzt derzeit die Anfragen. Warte etwas, bevor du es erneut versuchst.',
+      githubApi: 'Die Anmeldung bei GitHub hat geklappt, aber die App konnte dein Konto oder deine Repositorys nicht prüfen. Versuch es erneut und teile bei Wiederholung nur den Diagnosecode.',
+      helper: 'Starte eine neue Anmeldung. Wenn es erneut fehlschlägt, teile dem Betreiber nur den Diagnosecode. Er kann die GitHub-Verbindung des Workers und die freigegebene Pages-Adresse prüfen.',
+    },
     renewWrongAccount: 'Du bist als {{login}} angemeldet. Wechsle auf GitHub zu {{expectedLogin}} und melde dich erneut an, um diesen Arbeitsbereich wieder zu öffnen.',
     pickAnother: 'Anderes Repository wählen',
     listFailed:
@@ -714,7 +726,7 @@ const de: Resources = {
       appInstallOwn:
         'Das Repository liegt in deinem eigenen Konto. Installiere die Workaddict-App, wähle unter „Only select repositories“ {{repo}} aus und versuche es dann erneut.',
       appInvalidToken:
-        'Diese GitHub-Anmeldung ist abgelaufen oder wurde widerrufen. Melde dich erneut mit demselben GitHub-Konto an.',
+        'GitHub akzeptiert diese Autorisierung nicht mehr. Melde dich erneut mit demselben GitHub-Konto an.',
       appNoPush:
         'Du kannst {{repo}} lesen, aber nicht schreiben. Bitte einen Owner um Write-Zugriff.',
       loginFailed:

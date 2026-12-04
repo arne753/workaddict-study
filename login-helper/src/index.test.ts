@@ -71,7 +71,7 @@ describe('login helper', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://github.com/login/oauth/access_token')
-    expect(init.redirect).toBe('error')
+    expect(init.redirect).toBe('manual')
     expect((init.headers as Record<string, string>).Accept).toBe('application/json')
     expect(JSON.parse(init.body as string)).toEqual({
       client_id: env.CLIENT_ID,
@@ -97,7 +97,31 @@ describe('login helper', () => {
     fetchMock.mockRejectedValue(new TypeError('network'))
     const res = await worker.fetch(post(valid), env)
     expect(res.status).toBe(502)
-    expect(await res.json()).toEqual({ error: 'github_unavailable' })
+    expect(await res.json()).toEqual({ error: 'github_transport_error' })
+  })
+
+  it('distinguishes upstream HTTP, unexpected redirects and invalid JSON safely', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(TOKEN, {
+      status: 403, headers: { 'Content-Type': 'text/html' },
+    }))
+    fetchMock.mockResolvedValueOnce(new Response(null, {
+      status: 302, headers: { Location: `https://example.test/?secret=${TOKEN}` },
+    }))
+    fetchMock.mockResolvedValueOnce(new Response(TOKEN))
+    for (const error of ['github_http_error', 'github_unexpected_redirect', 'github_invalid_response']) {
+      const res = await worker.fetch(post(valid), env)
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error })
+    }
+    expect(JSON.stringify(logs)).not.toContain(TOKEN)
+  })
+
+  it('retains a known GitHub error on non-success HTTP and drops unrecognized values', async () => {
+    githubAnswers({ error: 'bad_verification_code', error_description: TOKEN }, 422)
+    expect(await (await worker.fetch(post(valid), env)).json()).toEqual({ error: 'bad_verification_code' })
+    githubAnswers({ error: 'unrecognized_sensitive_value' }, 401)
+    expect(await (await worker.fetch(post(valid), env)).json()).toEqual({ error: 'github_exchange_rejected' })
+    expect(JSON.stringify(logs)).not.toMatch(/unrecognized_sensitive_value|ghu_secret/)
   })
 
   it('does not contact GitHub if the redirect allowlist or secret is missing', async () => {
@@ -205,6 +229,8 @@ describe('login helper', () => {
     for (const secret of [CODE, VERIFIER, TOKEN, env.CLIENT_SECRET, 'redirect_uri']) {
       expect(text).not.toContain(secret)
     }
-    expect(logs[0]).toEqual([JSON.stringify({ status: 200, origin: APP })])
+    expect(logs[0]).toEqual([JSON.stringify({
+      status: 200, origin: APP, githubStatus: 200, githubFormat: 'json', result: 'token_issued',
+    })])
   })
 })
