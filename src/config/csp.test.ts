@@ -1,5 +1,11 @@
 import { buildCsp } from './csp'
-import { githubAppConfig, loginHelperOrigin } from './githubApp'
+import { githubAppConfig } from './githubApp'
+
+const config = {
+  VITE_GITHUB_APP_CLIENT_ID: 'Iv23-test',
+  VITE_GITHUB_APP_SLUG: 'workaddict-study-test',
+  VITE_LOGIN_HELPER_URL: 'https://study-login.example.test/',
+}
 
 const BEFORE =
   "default-src 'self'; script-src 'self'; style-src 'self'; " +
@@ -10,25 +16,29 @@ const BEFORE =
 
 describe('Content Security Policy', () => {
   it('adds only the login helper origin to connect-src', () => {
-    const csp = buildCsp(loginHelperOrigin(githubAppConfig({})))
+    const csp = buildCsp(githubAppConfig(config).loginHelperUrl)
     expect(csp).toBe(
       BEFORE.replace(
         'connect-src https://api.github.com',
-        'connect-src https://api.github.com https://workaddict-login.b-lehner1.workers.dev',
+        'connect-src https://api.github.com https://study-login.example.test',
       ),
     )
   })
 
-  it('uses the configured helper origin, without its path', () => {
-    const csp = buildCsp(
-      loginHelperOrigin(githubAppConfig({ VITE_LOGIN_HELPER_URL: 'http://localhost:8787/x/' })),
-    )
-    expect(csp).toContain('connect-src https://api.github.com http://localhost:8787 https://')
+  it('allows a loopback helper in development', () => {
+    const app = githubAppConfig({ ...config, VITE_LOGIN_HELPER_URL: 'http://localhost:8787/' })
+    expect(app.loginHelperUrl).toBe('http://localhost:8787')
   })
 
-  it('stays as before in a build without a GitHub App', () => {
-    expect(buildCsp(loginHelperOrigin(githubAppConfig({ VITE_GITHUB_APP_CLIENT_ID: '' })))).toBe(
-      BEFORE,
-    )
+  it('does not use any OAuth service without explicit, complete configuration', () => {
+    for (const env of [{}, { ...config, VITE_GITHUB_APP_SLUG: '' }, { ...config, VITE_LOGIN_HELPER_URL: '' }]) {
+      const app = githubAppConfig(env)
+      expect(app.clientId).toBe('')
+      expect(buildCsp(app.loginHelperUrl)).toBe(BEFORE)
+    }
+  })
+
+  it.each(['https://study-login.example.test/token', 'https://study-login.example.test/?a=b', 'http://study-login.example.test', 'https://user:pass@study-login.example.test', 'data:text/plain,worker'])('rejects invalid helper URL %s', (url) => {
+    expect(githubAppConfig({ ...config, VITE_LOGIN_HELPER_URL: url }).clientId).toBe('')
   })
 })

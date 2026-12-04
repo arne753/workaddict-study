@@ -589,7 +589,7 @@ describe('setup wizard', () => {
     expect(screen.queryByText(/Organization page/)).toBeNull()
   })
 
-  it('sets up a team on a personal account with collaborators and classic tokens', () => {
+  it('links the collaborator invitation and recommends the App over a broad token', () => {
     startWizard(/A team on my account/, 'ben', 'Your GitHub username')
     expect(screen.getByText('Step 3 of 7')).toBeInTheDocument()
     doneNext()
@@ -607,7 +607,7 @@ describe('setup wizard', () => {
     const message = (screen.getByRole('textbox', { name: 'Copy message' }) as HTMLTextAreaElement)
       .value
     expect(message).toContain('https://github.com/ben/time-data/invitations')
-    expect(message).toMatch(/classic GitHub token/)
+    expect(message).toMatch(/ask the owner to set up GitHub App sign-in/)
   })
 
   it('keeps the entered name when switching paths', () => {

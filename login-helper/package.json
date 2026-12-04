@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Exchanges a GitHub authorization code for a Workaddict sign-in. No runtime dependencies.",
   "scripts": {
-    "dev": "npx wrangler@4 dev",
-    "deploy": "npx wrangler@4 deploy",
-    "tail": "npx wrangler@4 tail",
+    "dev": "npx wrangler@4 dev --config wrangler.study.toml",
+    "deploy": "npx wrangler@4 deploy --config wrangler.study.toml",
+    "tail": "npx wrangler@4 tail --config wrangler.study.toml",
     "typecheck": "tsc -p tsconfig.json",
     "test": "cd .. && vitest run login-helper"
   }

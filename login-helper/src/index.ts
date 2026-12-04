@@ -7,16 +7,16 @@ export interface Env {
   CLIENT_ID: string
   /** Client secret, set with `wrangler secret put CLIENT_SECRET`; never in the repository. */
   CLIENT_SECRET: string
-  /** Comma-separated app origins, e.g. `https://workaddict.me,http://localhost:5173`. */
+  /** Comma-separated app origins. */
   ALLOWED_ORIGINS: string
-  ALLOWED_REDIRECT_URIS?: string
+  ALLOWED_REDIRECT_URIS: string
 }
 
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token'
 const MAX_BODY = 4096
 
 function allowedOrigins(env: Env): string[] {
-  return env.ALLOWED_ORIGINS.split(',')
+  return (env.ALLOWED_ORIGINS ?? '').split(',')
     .map((o) => o.trim())
     .filter(Boolean)
 }
@@ -67,14 +67,18 @@ async function exchange(request: Request, env: Env, origin: string): Promise<Res
     return json({ error: 'invalid_request' }, 400, cors)
   }
   if (redirectOrigin !== origin) return json({ error: 'invalid_request' }, 400, cors)
-  if (env.ALLOWED_REDIRECT_URIS && !env.ALLOWED_REDIRECT_URIS.split(',').map((uri) => uri.trim()).includes(redirect_uri)) {
+  if (!env.ALLOWED_REDIRECT_URIS?.split(',').some((uri) => uri.trim() === redirect_uri)) {
     return json({ error: 'invalid_request' }, 400, cors)
+  }
+  if (!env.CLIENT_ID?.trim() || !env.CLIENT_SECRET?.trim()) {
+    return json({ error: 'not_configured' }, 503, cors)
   }
 
   let answer: Record<string, unknown>
   try {
     const res = await fetch(GITHUB_TOKEN_URL, {
       method: 'POST',
+      redirect: 'error',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         client_id: env.CLIENT_ID,
@@ -86,7 +90,11 @@ async function exchange(request: Request, env: Env, origin: string): Promise<Res
       }),
     })
     if (!res.ok) return json({ error: 'github_unavailable' }, 502, cors)
-    answer = (await res.json()) as Record<string, unknown>
+    const data: unknown = await res.json()
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return json({ error: 'github_unavailable' }, 502, cors)
+    }
+    answer = data as Record<string, unknown>
   } catch {
     return json({ error: 'github_unavailable' }, 502, cors)
   }
@@ -96,7 +104,7 @@ async function exchange(request: Request, env: Env, origin: string): Promise<Res
     const error = /^[a-z_]{1,64}$/.test(answer.error) ? answer.error : 'unknown_error'
     return json({ error }, 400, cors)
   }
-  if (typeof answer.access_token !== 'string') {
+  if (typeof answer.access_token !== 'string' || !answer.access_token) {
     return json({ error: 'github_unavailable' }, 502, cors)
   }
   return json(
@@ -134,7 +142,7 @@ export default {
     console.log(
       JSON.stringify({
         status: response.status,
-        origin: (request.headers.get('Origin') ?? '-').slice(0, 200),
+        origin: response.headers.get('Access-Control-Allow-Origin') ?? '-',
       }),
     )
     return response

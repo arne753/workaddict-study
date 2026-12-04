@@ -130,7 +130,7 @@ const de: Resources = {
       'Die Einrichtung führt dich durch das Anlegen des Repositorys und das Verbinden auf GitHub. Workaddict legt selbst keine Repositories an; dein aktueller Arbeitsbereich bleibt angemeldet.',
     newStart: 'Einrichtung starten',
     inviteLabel: 'Einladungslink',
-    invitePlaceholder: 'https://workaddict.me/#/join?repo=…',
+    invitePlaceholder: 'https://arne753.github.io/workaddict-study/#/join?repo=…',
     inviteOpen: 'Einladung öffnen',
     inviteInvalid: 'Das ist weder ein Einladungslink noch ein Repository in der Form owner/name.',
     back: 'Zurück',
@@ -311,7 +311,7 @@ const de: Resources = {
       orgInvitation: 'E-Mail von GitHub oder Organisationsseite → Join',
       repoInvitations: 'E-Mail von GitHub oder Repository-Seite → Accept invitation',
       repo: 'github.com/{{repo}}',
-      appInstall: 'github.com/apps/workaddict → Install (oder Configure)',
+      appInstall: 'GitHub-App dieser Installation → Install (oder Configure)',
       repoAccess: 'Repository → Settings → Collaborators and teams',
       classicToken:
         'Profilbild → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)',
@@ -349,17 +349,17 @@ const de: Resources = {
     },
     inviteMsg: {
       intro:
-        'Hallo! Wir erfassen unsere Zeiten mit Workaddict. Unsere Daten liegen im GitHub-Repository {{repo}}. So bist du dabei:',
+        'Hallo! Wir erfassen unsere Zeiten mit Workaddict Study. Unsere Daten liegen im privaten GitHub-Repository {{repo}}. So bist du dabei:',
       accept:
         'Nimm die Einladung in die GitHub-Organisation {{org}} an (E-Mail von GitHub oder hier: {{link}}).',
       open: 'Öffne dann diesen Link und folge den Schritten: {{link}}',
       openApp:
         'Öffne dann diesen Link und melde dich mit deinem GitHub-Konto an (du brauchst kein Token): {{link}}',
-      ai: 'Freiwillig: Ein KI-Assistent wie Claude Code kann deine Zeiten für dich eintragen. Einschalten unter Einstellungen → KI-Assistenten (Beta).',
+      ai: 'Ein KI-Assistent ist nicht nötig. Optionale KI-Werkzeuge sind standardmäßig aus.',
       approval: 'Sag mir Bescheid, wenn du dein Token erstellt hast, damit ich es freigeben kann.',
       acceptRepo:
         'Nimm die Einladung zum GitHub-Repository {{repo}} an (E-Mail von GitHub oder hier: {{link}}).',
-      classic: 'Dafür brauchst du ein klassisches GitHub-Token; der Link erklärt, warum und wie.',
+      classic: 'Ist kein auf dieses Repository beschränktes Token verfügbar, bitte den Owner um die GitHub-App-Anmeldung, statt ein Token mit umfassenden Rechten zu erstellen.',
     },
     setup: {
       title: 'Team einrichten',
@@ -653,6 +653,7 @@ const de: Resources = {
       installLink: 'Hier installieren: {{link}}',
     },
     signInAgain: 'Erneut mit GitHub anmelden',
+    renewWrongAccount: 'Du bist als {{login}} angemeldet. Wechsle auf GitHub zu {{expectedLogin}} und melde dich erneut an, um diesen Arbeitsbereich wieder zu öffnen.',
     pickAnother: 'Anderes Repository wählen',
     listFailed:
       'Mit deiner GitHub-Anmeldung ließen sich die Repositories nicht abrufen. Melde dich erneut mit GitHub an.',
@@ -713,7 +714,7 @@ const de: Resources = {
       appInstallOwn:
         'Das Repository liegt in deinem eigenen Konto. Installiere die Workaddict-App, wähle unter „Only select repositories“ {{repo}} aus und versuche es dann erneut.',
       appInvalidToken:
-        'GitHub akzeptiert deine Anmeldung nicht mehr, zum Beispiel weil die Workaddict-App unter GitHub → Settings → Applications entfernt wurde. Melde dich erneut mit GitHub an.',
+        'Diese GitHub-Anmeldung ist abgelaufen oder wurde widerrufen. Melde dich erneut mit demselben GitHub-Konto an.',
       appNoPush:
         'Du kannst {{repo}} lesen, aber nicht schreiben. Bitte einen Owner um Write-Zugriff.',
       loginFailed:
@@ -736,6 +737,7 @@ const de: Resources = {
       'Daten-Repository {{repo}}. Melde dich auf GitHub als {{org}} an und füge das Mitglied hinzu.',
     back: 'Workaddict öffnen',
     broken: 'Dieser Link ist fehlerhaft. Bitte das Mitglied, die Nachricht erneut zu kopieren.',
+    appNotConfigured: 'Für diese Workaddict-Study-Installation ist die GitHub-App-Anmeldung nicht eingerichtet. Bitte zuerst den Betreiber um die Einrichtung.',
     pendingTitle: 'Token freigeben',
     pendingText:
       'Organisationen verlangen standardmäßig, dass Owner neue Tokens freigeben. Öffne die offenen Anfragen, wähle die Anfrage des Mitglieds und klicke auf Approve.',
@@ -871,7 +873,10 @@ const de: Resources = {
     syncError: 'Synchronisierung unterbrochen. Die letzten verfügbaren Daten werden angezeigt; erneuter Versuch folgt automatisch.',
     lastSync: 'Letzte Timer-Synchronisierung: {{time}}',
     invalidDates: 'Wähle einen gültigen Zeitraum. Der Standardzeitraum wird angezeigt.',
-    assignmentHint: 'Mitglieder sehen weiterhin alle Aktivitäten. Bestehende Projekte sind zunächst für alle freigegeben. Ändere Projekte für alle, um ein Fach auf bestimmte Lerngruppen oder Mitglieder zu beschränken.',
+    assignmentHint: 'Mitglieder sehen weiterhin alle Aktivitäten. Bestehende Projekte sind zunächst für alle freigegeben. Wähle mehrere in einer Lerngruppe aus und entferne sie beim Speichern aus Projekte für alle.',
+    unshare_one: '{{count}} ausgewähltes Projekt aus Projekte für alle entfernen',
+    unshare_other: '{{count}} ausgewählte Projekte aus Projekte für alle entfernen',
+    unshareHint: 'Beim Speichern wird die Auswahl dieser Gruppe zugewiesen und nicht mehr für alle freigegeben. Andere Gruppen- und Einzelzuordnungen sowie alle alten Einträge bleiben unverändert.',
     newGroup: 'Neue Lerngruppe',
     groupName: 'Gruppenname',
     saveGroup: 'Lerngruppe speichern',
@@ -1330,6 +1335,7 @@ const de: Resources = {
       'Nimm den Tag des Clockify-Imports, damit Einträge, die das Mitglied danach in Workaddict erfasst hat, bei ihm bleiben.',
     preview_one: '{{count}} Eintrag ({{hours}} h) wird von {{from}} zu {{to}} verschoben.',
     preview_other: '{{count}} Einträge ({{hours}} h) werden von {{from}} zu {{to}} verschoben.',
+    previewCounts: 'Danach: {{source}} beim alten Login, {{target}} beim neuen Login und insgesamt weiterhin {{total}} gültige Einträge im Arbeitsbereich.',
     nothing: 'Keine passenden Einträge.',
     confirm_one: '{{count}} Eintrag verschieben',
     confirm_other: '{{count}} Einträge verschieben',
@@ -1410,6 +1416,9 @@ const de: Resources = {
     forbiddenRole: 'Deine Rolle erlaubt das nicht. Frag die Teamleitung oder einen Owner.',
     invalid: 'Bitte prüfe deine Eingaben.',
     projectNotAssigned: 'Dieses Projekt ist dem gewählten Mitglied nicht zugeordnet. Wähle ein anderes Projekt.',
+    reassignChanged: 'Seit der Vorschau haben sich Einträge geändert. Prüfe die aktualisierten Zahlen, bevor du es erneut versuchst.',
+    reassignCollision: 'Eine Eintrags-ID kommt bereits an anderer Stelle vor. Nichts wurde verschoben. Lass die betroffenen Einträge mit einer Sicherung vergleichen.',
+    reassignTarget: 'Das Ziel muss als GitHub-Mitglied bestätigt sein. Lass prüfen, ob die Einladung angenommen wurde.',
     publicRepo: 'Studiendaten müssen in einem privaten GitHub-Repository gespeichert werden.',
     notEmpty:
       'Inzwischen wurden Daten hinzugefügt, daher wurde nichts importiert. Prüfe den Hinweis und versuche es erneut.',

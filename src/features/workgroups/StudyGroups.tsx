@@ -6,6 +6,7 @@ import { newId } from '../../domain/ids'
 import { defaultAssignments } from '../../domain/study'
 import type { StudyAssignments, StudyGroup, Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
+import { StorageError } from '../../storage'
 import { useMembers, useUpdateWorkspace } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
 
@@ -110,6 +111,7 @@ export function StudyGroups({
               group={group}
               groups={study.groups}
               projects={projects}
+              sharedProjectIds={study.sharedProjectIds}
               members={memberOptions}
               pending={update.isPending}
               save={save}
@@ -175,6 +177,7 @@ function GroupEditor({
   group,
   groups,
   projects,
+  sharedProjectIds,
   members,
   pending,
   save,
@@ -183,6 +186,7 @@ function GroupEditor({
   group?: StudyGroup
   groups: StudyGroup[]
   projects: Option[]
+  sharedProjectIds: string[]
   members: Option[]
   pending: boolean
   save: Save
@@ -193,6 +197,8 @@ function GroupEditor({
   const [name, setName] = useState(group?.name ?? '')
   const [logins, setLogins] = useState(group?.members ?? [])
   const [projectIds, setProjectIds] = useState(group?.projectIds ?? [])
+  const [unshare, setUnshare] = useState(false)
+  const sharedCount = projectIds.filter((id) => sharedProjectIds.includes(id)).length
   const duplicate = groups.some(
     (item) => item.id !== group?.id && item.name.toLowerCase() === name.trim().toLowerCase(),
   )
@@ -204,15 +210,26 @@ function GroupEditor({
         if (!name.trim() || duplicate) return
         const next = { id: group?.id ?? newId(), name: name.trim(), members: logins, projectIds }
         const saved = await save(
-          (study) => ({
-            ...study,
-            groups: group
-              ? study.groups.map((item) => (item.id === group.id ? next : item))
-              : [...study.groups, next],
-          }),
+          (study) => {
+            if (group && !study.groups.some((item) => item.id === group.id)) {
+              throw new StorageError('conflict')
+            }
+            return {
+              ...study,
+              groups: group
+                ? study.groups.map((item) => (item.id === group.id ? next : item))
+                : [...study.groups, next],
+              sharedProjectIds: unshare
+                ? study.sharedProjectIds.filter((id) => !next.projectIds.includes(id))
+                : study.sharedProjectIds,
+            }
+          },
           group ? 'update study group' : 'add study group',
         )
-        if (saved) select(next.id)
+        if (saved) {
+          setUnshare(false)
+          select(next.id)
+        }
       }}
     >
       <label className="field">
@@ -244,6 +261,20 @@ function GroupEditor({
           onChange={setProjectIds}
         />
       </div>
+      {sharedCount > 0 && (
+        <div className="stack">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={unshare}
+              disabled={pending}
+              onChange={(event) => setUnshare(event.target.checked)}
+            />
+            <span>{t('study.unshare', { count: sharedCount })}</span>
+          </label>
+          <p className="muted small">{t('study.unshareHint')}</p>
+        </div>
+      )}
       <div className="row wrap">
         <button className="btn btn-primary" disabled={pending || !name.trim() || duplicate}>
           {t('study.saveGroup')}

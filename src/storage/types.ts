@@ -11,6 +11,16 @@ import type {
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
+
+export interface ReassignOptions {
+  before?: Date
+  expected?: {
+    entries: readonly Pick<TimeEntry, 'id' | 'updatedAt'>[]
+    source: number
+    target: number
+    total: number
+  }
+}
 /** Another member's timer, identified by the id the caller saw so a newer timer stays untouched. */
 export interface TimerTarget {
   login: string
@@ -95,7 +105,7 @@ export interface StorageAdapter {
    * mapping after the import). With `before`, only entries starting earlier move. Team leaders
    * only. Returns the number of moved entries; nothing is written when it is 0.
    */
-  reassignEntries(from: string, to: string, opts?: { before?: Date }): Promise<number>
+  reassignEntries(from: string, to: string, opts?: ReassignOptions): Promise<number>
   /**
    * Adds `deltaMs` (non-zero, at most 24 hours either way) to the start and end of the entries of
    * `login` starting within the range (inclusive), in one commit; entries move to the month file

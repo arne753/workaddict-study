@@ -149,7 +149,7 @@ describe('help pages in the app', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     fireEvent.click(screen.getByRole('button', { name: /No/ }))
     const ask = screen.getByRole('link', { name: /Ask a question on GitHub/ })
-    expect(ask.getAttribute('href')).toContain('discussions/new')
+    expect(ask.getAttribute('href')).toContain('arne753/workaddict-study/issues/new')
     expect(ask.getAttribute('href')).toContain('title=Help%3A+Roles')
     expect(fetchSpy).not.toHaveBeenCalled()
   })

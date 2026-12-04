@@ -6,7 +6,8 @@ import { SiteFooter } from '../../components/SiteFooter'
 import { useI18n } from '../../i18n'
 import { listAppRepositories, type ReachableRepo } from '../../storage'
 import { GitHubClient } from '../../storage/github/client'
-import { profileForRepo, type VaultData } from '../profiles/vault'
+import { profileForRepo, tokenOf, type VaultData } from '../profiles/vault'
+import { UnlockForm } from '../profiles/VaultForms'
 import { useVault } from '../profiles/vaultStore'
 import { useAuth } from './AuthContext'
 import {
@@ -161,7 +162,7 @@ export function GitHubSignInPage() {
   } else if (loaded.kind === 'error') {
     return <Navigate to={loginFailedPath(context)} replace />
   } else if (context?.from === 'profile') {
-    body = <ReplaceWithApp token={token.token} context={context} />
+    body = <ReplaceWithApp token={token.token} login={loaded.login} context={context} />
   } else {
     body = (
       <RepoPicker
@@ -199,21 +200,48 @@ export function GitHubSignInPage() {
 }
 
 /** "Sign in with GitHub again" for a workspace: the new token replaces the old one everywhere. */
-function ReplaceWithApp({ token, context }: { token: string; context: GitHubSignInContext }) {
+function ReplaceWithApp({
+  token,
+  login,
+  context,
+}: {
+  token: string
+  login: string
+  context: GitHubSignInContext
+}) {
   const { t } = useI18n()
-  const { data } = useVault()
+  const { data, ready, status, vault } = useVault()
   const { submit } = useSignIn()
   const profile = data?.profiles.find((p) => p.id === context.profileId)
+  const expectedLogin = data && profile ? tokenOf(data, profile)?.login : undefined
+  const sameAccount = expectedLogin?.toLowerCase() === login.toLowerCase()
   const started = useRef(false)
   useEffect(() => {
-    if (!profile || started.current) return
+    if (!profile || !sameAccount || started.current) return
     started.current = true
     void submit(
       { token, repo: profile.repo, save: true, from: 'profile', profileId: profile.id },
       { replace: true },
     )
-  }, [profile, submit, token])
-  if (!profile) return <Navigate to="/" replace />
+  }, [profile, sameAccount, submit, token])
+  if (!ready) return <Spinner label={t('login.checking')} />
+  if (status === 'locked') {
+    return (
+      <div className="card task-card stack">
+        <p>{t('profiles.unlockToSave')}</p>
+        <UnlockForm onUnlock={(password) => vault.unlock(password)} />
+      </div>
+    )
+  }
+  if (!profile || !expectedLogin) return <Navigate to="/" replace />
+  if (!sameAccount) {
+    return (
+      <div className="card task-card stack">
+        <p role="alert">{t('github.renewWrongAccount', { login, expectedLogin })}</p>
+        <GitHubSignInButton context={context} label={t('github.signInAgain')} />
+      </div>
+    )
+  }
   return <Spinner label={t('login.checking')} />
 }
 

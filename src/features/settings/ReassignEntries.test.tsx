@@ -35,25 +35,33 @@ describe('ReassignEntriesModal', () => {
           entry('clockify.jane', new Date(2025, 9, 1, 9)),
           entry('clockify.jane', new Date(2025, 10, 1, 9)),
           entry('clockify.jane', new Date(2026, 8, 1, 9)),
+          entry('clockify.other', new Date(2025, 9, 1, 9)),
         ],
       },
       'test',
     )
+    const original = await adapter.listAllEntries()
     let closed = false
     await renderWithSession(<ReassignEntriesModal onClose={() => (closed = true)} />, adapter)
 
     const from = await screen.findByRole('combobox', { name: 'Move entries of' })
     await screen.findByRole('option', { name: /clockify.jane \(former member\) \(3 entries\)/ })
     fireEvent.change(from, { target: { value: 'clockify.jane' } })
+    expect(screen.queryByRole('option', { name: 'clockify.other (former member)' })).toBeNull()
     fireEvent.change(screen.getByRole('combobox', { name: 'To member' }), { target: { value: 'bob' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /Only entries that started before/ }))
     fireEvent.change(screen.getByLabelText('Before'), { target: { value: '2026-01-01' } })
 
     expect(screen.getByText(/2 entries \(2:00 h\) will move from clockify.jane/)).toBeInTheDocument()
+    expect(screen.getByText(/1 under the old login, 2 under the new login, and 4 valid entries/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Move 2 entries' }))
 
     await waitFor(() => expect(closed).toBe(true))
-    const logins = (await adapter.listAllEntries()).map((e) => e.login).sort()
-    expect(logins).toEqual(['bob', 'bob', 'clockify.jane'])
+    const after = await adapter.listAllEntries()
+    expect(after.map(({ login }) => login).sort()).toEqual(['bob', 'bob', 'clockify.jane', 'clockify.other'])
+    expect(after.map(({ id }) => id).sort()).toEqual(original.map(({ id }) => id).sort())
+    for (const moved of after.filter(({ login }) => login === 'bob')) {
+      expect(moved).toEqual({ ...original.find(({ id }) => id === moved.id), login: 'bob', updatedAt: moved.updatedAt })
+    }
   })
 })

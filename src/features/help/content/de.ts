@@ -57,16 +57,16 @@ const de: HelpContent = {
         blocks: [
           'Alle Einträge, Projekte, Labels und laufenden Timer sind JSON-Dateien in einem privaten Repository, das du verwaltest, zum Beispiel my-team/time-data.',
           'Jede Änderung ist ein Commit mit lesbarer Nachricht. So ist das Repository auch ein Verlauf, den du ansehen und rückgängig machen kannst.',
-          'Jedes Mitglied schreibt nur die eigenen Eintrags- und Timer-Dateien, damit sich niemand gegenseitig überschreibt.',
+          'In Workaddict Study schreiben Mitglieder nur die eigenen Eintrags- und Timer-Dateien, außer sie sind Teamleitung. Mitglieder mit GitHub-Schreibzugriff können die Dateien weiterhin direkt auf GitHub ändern.',
         ],
       },
       {
         heading: 'Mit GitHub anmelden',
         blocks: [
-          'Klicke auf „Mit GitHub anmelden“, erlaube die Workaddict-App auf GitHub und wähle dein Daten-Repository aus der Liste. Du erstellst kein Token.',
+          'Wenn „Mit GitHub anmelden“ verfügbar ist, autorisiere die GitHub-App dieser Installation und wähle das private Daten-Repository. Du erstellst oder teilst kein Token. Fehlt der Button, bitte den Betreiber um die Einrichtung.',
           'Die App erreicht nur Repositories, für die ein Owner die Workaddict-App installiert hat und auf die du Zugriff hast. Fehlt dein Repository in der Liste, muss ein Owner die App dafür installieren; die App gibt dir eine fertige Nachricht.',
           {
-            note: 'Die Anmeldung läuft nicht ab. Um sie überall zu beenden, widerrufe die Workaddict-App unter GitHub → Settings → Applications. Die Einstellungen in Workaddict verlinken dorthin.',
+            note: 'Die GitHub-Anmeldung für Workaddict Study läuft ab. Wähle dann „Erneut mit GitHub anmelden“ beim gespeicherten Arbeitsbereich oder melde dich erneut an, wenn er nicht gespeichert war. Unter GitHub → Settings → Applications → Authorized GitHub Apps kannst du die App für alle Geräte widerrufen.',
           },
         ],
       },
@@ -83,7 +83,7 @@ const de: HelpContent = {
       {
         heading: 'Zum ersten Mal einrichten',
         blocks: [
-          'Hat dein Team noch kein Daten-Repository, führt dich der Einrichtungsassistent Schritt für Schritt durch: Organisation, Repository, Installation der Workaddict-App und Einladungen.',
+          'Hat dein Team noch kein Daten-Repository, hilft der Assistent beim Anlegen eines privaten Repositorys und beim Einladen der Mitglieder. Installiere die GitHub-App dieser Installation nur für die benötigten Repositorys.',
           { link: '/setup', label: 'Einrichtung starten' },
         ],
       },
@@ -211,6 +211,7 @@ const de: HelpContent = {
           'Jeder Eintrag hat höchstens ein Projekt. Ein Projekt hat einen eindeutigen Namen und eine Farbe.',
           'Archiviere ein Projekt, das du nicht mehr nutzt: Alte Einträge behalten es, für neue wird es nicht mehr angeboten.',
           'Ein Projekt kann mit GitHub-Repositories und einem Project-Board verknüpft werden, damit Issue-Links kurz einzugeben sind.',
+          'Importierte Projekte sind zunächst für alle freigegeben. Wähle unter Lerngruppen eine Gruppe und mehrere Projekte aus, aktiviere das Entfernen aus Projekte für alle und speichere die Gruppe. Alte Einträge und deren Sichtbarkeit ändern sich nicht.',
         ],
       },
       {

@@ -2,7 +2,7 @@
 // Shared by vite.config.ts (build inputs), the app's links to them, and the SEO tests.
 // Keep free of browser globals and build-time constants: vite.config.ts imports it in Node.
 
-export const SITE_URL = 'https://workaddict.me/'
+export const SITE_URL = 'https://arne753.github.io/workaddict-study/'
 
 export const SEO_PAGES = ['clockify-alternative', 'import-from-clockify'] as const
 export type SeoPage = (typeof SEO_PAGES)[number]

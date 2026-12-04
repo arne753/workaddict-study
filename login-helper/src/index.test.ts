@@ -6,6 +6,7 @@ const env: Env = {
   CLIENT_ID: 'Iv23-test-client',
   CLIENT_SECRET: 'super-secret-value',
   ALLOWED_ORIGINS: 'https://workaddict.me, http://localhost:5173',
+  ALLOWED_REDIRECT_URIS: 'https://workaddict.me/, http://localhost:5173/',
 }
 
 const APP = 'https://workaddict.me'
@@ -70,6 +71,7 @@ describe('login helper', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://github.com/login/oauth/access_token')
+    expect(init.redirect).toBe('error')
     expect((init.headers as Record<string, string>).Accept).toBe('application/json')
     expect(JSON.parse(init.body as string)).toEqual({
       client_id: env.CLIENT_ID,
@@ -96,6 +98,15 @@ describe('login helper', () => {
     const res = await worker.fetch(post(valid), env)
     expect(res.status).toBe(502)
     expect(await res.json()).toEqual({ error: 'github_unavailable' })
+  })
+
+  it('does not contact GitHub if the redirect allowlist or secret is missing', async () => {
+    const wrongRedirect = await worker.fetch(post(valid), { ...env, ALLOWED_REDIRECT_URIS: '' })
+    const noSecret = await worker.fetch(post(valid), { ...env, CLIENT_SECRET: '' })
+    expect(wrongRedirect.status).toBe(400)
+    expect(noSecret.status).toBe(503)
+    expect(noSecret.headers.get('Cache-Control')).toBe('no-store')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('refuses a foreign origin without calling GitHub', async () => {

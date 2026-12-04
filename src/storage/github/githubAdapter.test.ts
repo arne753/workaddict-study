@@ -454,6 +454,31 @@ describe('GitHub multi-file write (import)', () => {
     expect(gh.json('entries/carol/2025-10.json')).toMatchObject([{ login: 'carol' }])
     expect(gh.json('entries/bob/2025-11.json')).toMatchObject([{ login: 'bob' }])
   })
+  it('refuses a stale preview and an ID collision in a different member or month', async () => {
+    const { gh, a } = await setup()
+    await a.importData(data(), 'x')
+    const before = gh.commits
+    const entries = await a.listAllEntries()
+    const source = entries.filter(({ login }) => login === 'bob')
+    await expect(a.reassignEntries('bob', 'carol', {
+      expected: { entries: source.slice(1), source: source.length, target: 0, total: entries.length },
+    })).rejects.toMatchObject({ kind: 'reassignChanged' })
+    expect(gh.commits).toBe(before)
+    gh.putRaw('entries/carol/2025-12.json', JSON.stringify([{ ...mk('carol', '2025-12'), id: source[0]!.id }]))
+    await expect(a.reassignEntries('bob', 'carol')).rejects.toMatchObject({ kind: 'reassignCollision' })
+    expect(gh.files.has('entries/bob/2025-10.json')).toBe(true)
+    expect(gh.json('entries/carol/2025-12.json')).toHaveLength(1)
+  })
+  it('rejects an unverified Clockify destination and does not duplicate entries on retry', async () => {
+    const { gh, a } = await setup()
+    gh.putRaw('entries/clockify.synthetic/2025-10.json', JSON.stringify([mk('clockify.synthetic', '2025-10')]))
+    await expect(a.reassignEntries('clockify.synthetic', 'not-in-team')).rejects.toMatchObject({ kind: 'reassignTarget' })
+    expect(await a.reassignEntries('clockify.synthetic', 'alice')).toBe(1)
+    const after = gh.commits
+    expect(await a.reassignEntries('clockify.synthetic', 'alice')).toBe(0)
+    expect(gh.commits).toBe(after)
+    expect(await a.listAllEntries()).toMatchObject([{ login: 'alice' }])
+  })
 
   it('adds the same entry for several members in one commit', async () => {
     const { gh, a } = await setup()

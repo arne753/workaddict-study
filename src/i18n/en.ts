@@ -125,7 +125,7 @@ const en = {
       'The setup guides you through creating the repository and connecting it on GitHub. Workaddict never creates repositories itself; your current workspace stays signed in.',
     newStart: 'Start setup',
     inviteLabel: 'Invite link',
-    invitePlaceholder: 'https://workaddict.me/#/join?repo=…',
+    invitePlaceholder: 'https://arne753.github.io/workaddict-study/#/join?repo=…',
     inviteOpen: 'Open invite',
     inviteInvalid: 'This is neither an invite link nor a repository in the form owner/name.',
     back: 'Back',
@@ -296,7 +296,7 @@ const en = {
       repoInvitations: 'Email from GitHub, or the repository page → Accept invitation',
       repo: 'github.com/{{repo}}',
       repoAccess: 'Repository → Settings → Collaborators and teams',
-      appInstall: 'github.com/apps/workaddict → Install (or Configure)',
+      appInstall: 'This deployment’s GitHub App → Install (or Configure)',
       classicToken:
         'Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)',
       newToken:
@@ -330,17 +330,17 @@ const en = {
     },
     inviteMsg: {
       intro:
-        'Hi! We track our time with Workaddict. Our data is in the GitHub repository {{repo}}. To join:',
+        'Hi! We track our time with Workaddict Study. Our data is in the private GitHub repository {{repo}}. To join:',
       accept:
         'Accept the invitation to the GitHub organization {{org}} (email from GitHub, or here: {{link}}).',
       open: 'Then open this link and follow the steps: {{link}}',
       openApp:
         'Then open this link and sign in with your GitHub account (you don’t need a token): {{link}}',
-      ai: 'Optional: an AI assistant such as Claude Code can log your time for you. Turn it on under Settings → AI assistants (beta).',
+      ai: 'An AI assistant is not needed. Optional AI tools are off by default.',
       approval: 'When you have created your token, tell me so I can approve it.',
       acceptRepo:
         'Accept the invitation to the GitHub repository {{repo}} (email from GitHub, or here: {{link}}).',
-      classic: 'You need a classic GitHub token for this; the link explains why and how.',
+      classic: 'If a repository-limited token is unavailable, ask the owner to set up GitHub App sign-in rather than creating a broadly scoped token.',
     },
     setup: {
       title: 'Set up a team',
@@ -623,6 +623,7 @@ const en = {
       installLink: 'Install it here: {{link}}',
     },
     signInAgain: 'Sign in with GitHub again',
+    renewWrongAccount: 'You signed in as {{login}}. Switch to {{expectedLogin}} on GitHub, then sign in again to renew this workspace.',
     pickAnother: 'Choose another repository',
     listFailed: 'Your GitHub sign-in could not list the repositories. Sign in with GitHub again.',
     addText:
@@ -682,7 +683,7 @@ const en = {
       appInstallOwn:
         'The repository is in your own account. Install the Workaddict app and select {{repo}} under “Only select repositories”, then try again.',
       appInvalidToken:
-        'GitHub no longer accepts your sign-in, for example because the Workaddict app was removed under GitHub → Settings → Applications. Sign in with GitHub again.',
+        'This GitHub sign-in expired or was revoked. Sign in with GitHub again using the same account.',
       appNoPush: 'You can read {{repo}}, but not write to it. Ask an owner for Write access.',
       loginFailed:
         'The sign-in with GitHub was interrupted, or the login service did not answer. Try again, or sign in with a token instead.',
@@ -703,6 +704,7 @@ const en = {
     introUser: 'Data repository {{repo}}. Sign in to GitHub as {{org}}, then add the member.',
     back: 'Open Workaddict',
     broken: 'This link is broken. Ask the member to copy the message again.',
+    appNotConfigured: 'GitHub App sign-in is not configured for this Workaddict Study deployment. Ask the deployment owner to configure it before continuing.',
     pendingTitle: 'Approve the token',
     pendingText:
       'Organizations require owners to approve new tokens by default. Open the pending requests, select the member’s request and click Approve.',
@@ -837,7 +839,10 @@ const en = {
     syncError: 'Sync interrupted. Showing last available data; retrying automatically.',
     lastSync: 'Last timer sync: {{time}}',
     invalidDates: 'Choose a valid date range. Showing the default period.',
-    assignmentHint: 'Members still see all activity. Existing projects start shared; edit Projects for everyone to restrict a subject to a study group or individual members.',
+    assignmentHint: 'Members still see all activity. Existing projects start shared. To move several at once, select them in a study group and remove them from Projects for everyone when saving.',
+    unshare_one: 'Remove {{count}} selected project from Projects for everyone',
+    unshare_other: 'Remove {{count}} selected projects from Projects for everyone',
+    unshareHint: 'Saving will assign the selected projects to this group and remove their shared access. Other group and individual assignments, and all past entries, stay unchanged.',
     newGroup: 'New study group',
     groupName: 'Group name',
     saveGroup: 'Save study group',
@@ -1288,6 +1293,7 @@ const en = {
       'Use the day of the Clockify import, so entries the member tracked in Workaddict afterwards stay with them.',
     preview_one: '{{count}} entry ({{hours}} h) will move from {{from}} to {{to}}.',
     preview_other: '{{count}} entries ({{hours}} h) will move from {{from}} to {{to}}.',
+    previewCounts: 'Afterward: {{source}} under the old login, {{target}} under the new login, and {{total}} valid entries in the workspace (unchanged).',
     nothing: 'No entries match.',
     confirm_one: 'Move {{count}} entry',
     confirm_other: 'Move {{count}} entries',
@@ -1366,6 +1372,9 @@ const en = {
     forbiddenRole: 'Your role does not allow this. Ask a team leader or the owner.',
     invalid: 'Please check your input.',
     projectNotAssigned: 'This project is not assigned to the selected member. Choose another project.',
+    reassignChanged: 'The entries changed since the preview. Review the refreshed counts before trying again.',
+    reassignCollision: 'An entry ID already exists elsewhere in the workspace. Nothing moved. Ask the owner to check the affected records against a backup.',
+    reassignTarget: 'The destination must be a verified GitHub collaborator. Ask the owner to check that the invitation was accepted.',
     publicRepo: 'Study data must be stored in a private GitHub repository.',
     notEmpty:
       'Someone added data meanwhile, so nothing was imported. Review the warning and try again.',

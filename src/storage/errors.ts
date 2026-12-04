@@ -12,6 +12,9 @@ export type StorageErrorKind =
   | 'forbiddenRole' // the user's role does not allow this change
   | 'invalid' // validation failed
   | 'projectNotAssigned'
+  | 'reassignChanged'
+  | 'reassignCollision'
+  | 'reassignTarget'
   | 'publicRepo'
   | 'notEmpty' // import attempted into a repository that already has data
   | 'corruptData' // a data file is not valid JSON of the expected shape, or too large

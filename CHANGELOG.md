@@ -1,5 +1,13 @@
 # Study edition changelog
 
+## Production readiness follow-up — 2026-12-04
+
+- Prepared a verified-private synthetic GitHub workspace and a two-account acceptance runbook; the original repository was not accessed or changed. Real GitHub App sign-in and cross-account live writes are still pending.
+- Removed upstream App/Worker defaults, bound sign-in attempts to the exact callback with PKCE and state, and made saved-workspace renewal explicit and same-account. The Worker requires both origin and callback allowlists and drops refresh tokens. Unconfigured builds contain no OAuth helper destination.
+- Added a bulk group-save option to remove selected projects from shared access in the same workspace commit. Historical identity mapping now checks preview revisions/counts, rejects duplicate IDs, and verifies destinations of Clockify entries.
+- Updated Study links, onboarding, optional AI guidance and the private vulnerability reporting link. Added [REVIEW.md](REVIEW.md), a public boundary smoke check, and a private backup, cutover and rollback procedure in [DEPLOYMENT.md](DEPLOYMENT.md).
+- Verified 1,113 tests, lint (0 errors), builds/type-checks, zero production audit vulnerabilities, and local Worker CORS/callback rejection. See [HANDOFF.md](HANDOFF.md) for what remains unverified.
+
 ## Source and compatibility
 
 - Based on upstream Workaddict `4f88b46b1e7191973ddc3311197b513e845cf1ff`; original history and AGPL attribution retained.

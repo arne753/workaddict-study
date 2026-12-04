@@ -45,16 +45,16 @@ const en: HelpContent = {
         blocks: [
           'All entries, projects, tags and running timers are JSON files in a private repository that you control, for example my-team/time-data.',
           'Every change is a commit with a readable message, so the repository is also a history you can look at and revert.',
-          'Each member writes only their own entry and timer files, so members don’t overwrite each other.',
+          'In Workaddict Study, members write only their own entry and timer files unless they are Leaders. Collaborators with GitHub Write access can still edit the files on GitHub.',
         ],
       },
       {
         heading: 'Signing in with GitHub',
         blocks: [
-          'Click “Sign in with GitHub”, allow the Workaddict app on GitHub, and choose your data repository from the list. You don’t create a token.',
+          'If “Sign in with GitHub” is available, authorize this deployment’s GitHub App and choose the private data repository. You don’t create or share a token. If the button is missing, ask your deployment owner to configure it.',
           'The app only reaches repositories where an owner installed the Workaddict app and you have access. If your repository is missing from the list, an owner has to install the app for it; the app gives you a ready-made message.',
           {
-            note: 'The sign-in does not expire. To end it everywhere, revoke the Workaddict app under GitHub → Settings → Applications. Settings in Workaddict links there.',
+            note: 'Workaddict Study uses expiring GitHub sign-ins. If GitHub rejects yours, choose “Sign in with GitHub again” on the saved workspace, or sign in again if it was not saved. To end the authorization everywhere, revoke the app under GitHub → Settings → Applications → Authorized GitHub Apps.',
           },
         ],
       },
@@ -71,7 +71,7 @@ const en: HelpContent = {
       {
         heading: 'Setting up for the first time',
         blocks: [
-          'If your team doesn’t have a data repository yet, the setup wizard walks you through it step by step: organization, repository, installing the Workaddict app and invitations.',
+          'If your team doesn’t have a data repository yet, the setup wizard walks you through setting up a private repository and inviting members. Install your deployment’s GitHub App only for the repositories it needs.',
           { link: '/setup', label: 'Start the setup' },
         ],
       },
@@ -189,6 +189,7 @@ const en: HelpContent = {
           'Every entry has at most one project. A project has a unique name and a color.',
           'Archive a project you no longer use: old entries keep it, but it is no longer offered for new ones.',
           'A project can be linked to GitHub repositories and a project board, so issue links are short to type.',
+          'Imported projects start shared. In Study groups, choose a group, select several projects, check “Remove … selected projects from Projects for everyone”, then save the group. This changes assignments, not past entries or reporting visibility.',
         ],
       },
       {

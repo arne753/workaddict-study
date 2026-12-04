@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { checkLogin } from '../../storage'
 import { useAuth } from './AuthContext'
+import { clearGitHubSignInResult } from './githubSignIn'
 import { signInAttempt, type LoginFailure, type SignInFrom } from './signInAttempt'
 
 export interface SignInInput {
@@ -82,6 +83,7 @@ export function useSignIn() {
               : false,
           )
           signInAttempt.clear()
+          clearGitHubSignInResult()
           navigate('/', { replace: true })
           return
         }

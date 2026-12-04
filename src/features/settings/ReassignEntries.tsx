@@ -31,13 +31,20 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
   const hintId = useId()
 
   const byLogin = useMemo(() => {
-    const m = new Map<string, TimeEntry[]>()
-    for (const e of entries ?? []) m.set(e.login, [...(m.get(e.login) ?? []), e])
-    return m
+    const grouped = new Map<string, TimeEntry[]>()
+    for (const entry of entries ?? []) {
+      const group = grouped.get(entry.login)
+      if (group) group.push(entry)
+      else grouped.set(entry.login, [entry])
+    }
+    return grouped
   }, [entries])
 
   const sources = [...byLogin.keys()].sort()
-  const targets = [...new Set([...(members ?? []).map((m) => m.login), ...sources])]
+  const memberLogins = (members ?? []).map(({ login }) => login)
+  const targets = [...new Set(from.startsWith(FORMER)
+    ? memberLogins.filter((login) => !login.startsWith(FORMER))
+    : [...memberLogins, ...sources])]
     .filter((l) => l !== from)
     .sort()
   const before = useCutoff ? localDateTime(cutoff, '00:00') : null
@@ -46,9 +53,16 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
     (e) => !before || new Date(e.start).getTime() < before.getTime(),
   )
   const hours = formatHM(moving.reduce((ms, e) => ms + durationMs(e.start, e.end), 0))
+  const source = byLogin.get(from)?.length ?? 0
+  const target = byLogin.get(to)?.length ?? 0
+  const total = entries?.length ?? 0
+  const targetValid = targets.includes(to)
 
   const reassign = useMutation({
-    mutationFn: () => adapter.reassignEntries(from, to, before ? { before } : undefined),
+    mutationFn: () => adapter.reassignEntries(from, to, {
+      before: before ?? undefined,
+      expected: { entries: moving, source, target, total },
+    }),
     onSuccess: (count) => {
       toast.info(t('reassign.done', { count, to }))
       onClose()
@@ -62,7 +76,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (from && to && moving.length > 0 && !cutoffInvalid) reassign.mutate()
+    if (from && targetValid && moving.length > 0 && !cutoffInvalid && !reassign.isPending) reassign.mutate()
   }
 
   return (
@@ -74,9 +88,10 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
           <select
             className="select"
             value={from}
+            disabled={reassign.isPending}
             onChange={(e) => {
               setFrom(e.target.value)
-              if (e.target.value === to) setTo('')
+              setTo('')
             }}
           >
             <option value="">{t('reassign.choose')}</option>
@@ -89,7 +104,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
         </label>
         <label className="field">
           <span>{t('reassign.to')}</span>
-          <select className="select" value={to} onChange={(e) => setTo(e.target.value)}>
+          <select className="select" value={to} disabled={reassign.isPending} onChange={(e) => setTo(e.target.value)}>
             <option value="">{t('reassign.choose')}</option>
             {targets.map((l) => (
               <option key={l} value={l}>
@@ -102,6 +117,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
           <input
             type="checkbox"
             checked={useCutoff}
+            disabled={reassign.isPending}
             onChange={(e) => setUseCutoff(e.target.checked)}
           />
           <span>{t('reassign.onlyBefore')}</span>
@@ -114,6 +130,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
                 className="input"
                 type="date"
                 value={cutoff}
+                disabled={reassign.isPending}
                 aria-invalid={cutoffInvalid}
                 aria-describedby={hintId}
                 onChange={(e) => setCutoff(e.target.value)}
@@ -124,7 +141,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
             </span>
           </div>
         )}
-        {from && to && !cutoffInvalid && (
+        {from && targetValid && !cutoffInvalid && (
           <div className={`banner ${moving.length > 0 ? 'banner-info' : 'banner-warning'}`}>
             {moving.length > 0
               ? t('reassign.preview', {
@@ -134,6 +151,13 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
                   to: label(to),
                 })
               : t('reassign.nothing')}
+            {moving.length > 0 && (
+              <p>{t('reassign.previewCounts', {
+                source: source - moving.length,
+                target: target + moving.length,
+                total,
+              })}</p>
+            )}
           </div>
         )}
         <div className="modal-actions">
@@ -142,7 +166,7 @@ export function ReassignEntriesModal({ onClose }: { onClose: () => void }) {
           </button>
           <button
             className="btn btn-primary"
-            disabled={!from || !to || moving.length === 0 || cutoffInvalid || reassign.isPending}
+            disabled={!from || !targetValid || moving.length === 0 || cutoffInvalid || reassign.isPending}
           >
             {t('reassign.confirm', { count: moving.length })}
           </button>

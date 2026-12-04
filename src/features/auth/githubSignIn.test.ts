@@ -10,7 +10,8 @@ import {
   type GitHubSignInContext,
 } from './githubSignIn'
 
-const HREF = 'https://workaddict.me/#/login'
+const CALLBACK = 'https://arne753.github.io/workaddict-study/'
+const HREF = `${CALLBACK}#/login`
 
 function helper(answer: unknown, status = 200) {
   return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(answer), { status }))
@@ -39,7 +40,7 @@ describe('GitHub sign-in', () => {
     const { url, state } = await begin({ from: 'join', repoHint: 'acme/time-data' })
     expect(`${url.origin}${url.pathname}`).toBe('https://github.com/login/oauth/authorize')
     expect(url.searchParams.get('client_id')).toBe('Iv23-test')
-    expect(url.searchParams.get('redirect_uri')).toBe('https://workaddict.me/')
+    expect(url.searchParams.get('redirect_uri')).toBe(CALLBACK)
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/)
     // Only this tab knows the verifier; the URL carries just the challenge.
@@ -69,8 +70,9 @@ describe('GitHub sign-in', () => {
     expect(JSON.parse(init!.body as string)).toEqual({
       code: 'c0de',
       code_verifier: verifier,
-      redirect_uri: 'https://workaddict.me/',
+      redirect_uri: CALLBACK,
     })
+    expect(init).toMatchObject({ credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
     expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
   })
 
@@ -91,6 +93,28 @@ describe('GitHub sign-in', () => {
     expect(fetchFn).not.toHaveBeenCalled()
   })
 
+  it('refuses a matched state on another path on the same origin', async () => {
+    const { state } = await begin()
+    const fetchFn = helper({ access_token: 'ghu_abc' })
+    const result = await completeGitHubSignIn({ code: 'c0de', state }, { fetchFn, href: 'https://arne753.github.io/elsewhere/' })
+    expect(result.kind).toBe('failed')
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
+  })
+
+  it('discards an expired sign-in attempt without calling the helper', async () => {
+    const { state } = await begin()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60 * 1000)
+    const fetchFn = helper({ access_token: 'ghu_abc' })
+    try {
+      expect(await completeGitHubSignIn({ code: 'c0de', state }, { fetchFn, href: HREF })).toEqual({ kind: 'failed' })
+      expect(fetchFn).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('workaddict.oauth')).toBeNull()
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('reports a denied authorization and cleans up', async () => {
     const { state } = await begin()
     const fetchFn = helper({})
@@ -103,7 +127,8 @@ describe('GitHub sign-in', () => {
   it('reports a helper error as failed', async () => {
     const { state } = await begin()
     const fetchFn = helper({ error: 'bad_verification_code' }, 400)
-    expect((await completeGitHubSignIn({ code: 'c', state }, { fetchFn })).kind).toBe('failed')
+    expect((await completeGitHubSignIn({ code: 'c', state }, { fetchFn, href: HREF })).kind).toBe('failed')
+    expect(fetchFn).toHaveBeenCalledOnce()
     const down = vi.fn<typeof fetch>(async () => {
       throw new TypeError('network')
     })

@@ -24,6 +24,7 @@ import type {
   FileStore,
   Identity,
   ImportData,
+  ReassignOptions,
   StorageAdapter,
   TeamRoles,
   TimerFields,
@@ -752,65 +753,101 @@ export class RepoAdapter implements StorageAdapter {
     })
   }
 
-  async reassignEntries(from: string, to: string, opts?: { before?: Date }): Promise<number> {
+  async reassignEntries(from: string, to: string, opts?: ReassignOptions): Promise<number> {
     const me = await this.assertCan('reassignEntries')
     if (!isLogin(from) || !isLogin(to) || from === to) {
       throw new StorageError('invalid', 'Choose two different members')
     }
-    const moves = (e: TimeEntry) =>
-      !opts?.before || new Date(e.start).getTime() < opts.before.getTime()
+    const former = from.startsWith('clockify.')
+    if (former && (to.startsWith('clockify.') || (
+      to !== me.login && !(await this.identity.listCollaborators())?.some(({ login }) => login === to)
+    ))) {
+      throw new StorageError('reassignTarget')
+    }
+    const cutoffTime = opts?.before?.getTime()
+    if (cutoffTime !== undefined && !Number.isFinite(cutoffTime)) throw new StorageError('invalid')
+    const moves = (entry: TimeEntry) =>
+      entry.login === from && (cutoffTime === undefined || Date.parse(entry.start) < cutoffTime)
 
     this.store.invalidate()
     const snapshot = await this.store.listFiles()
-    const sources = [...snapshot.keys()].filter((p) => ENTRY_PATH.exec(p)?.[1] === from)
+    const paths = [...snapshot.keys()].filter(isEntryPath)
+    const loaded = new Map(
+      await Promise.all(paths.map(async (path) => {
+        const decoded = entriesCodec.decode(await this.store.read<unknown>(path, snapshot), path)
+        if (decoded.unreadable) throw new StorageError('corruptData', `${path} cannot be read`, { path })
+        return [path, decoded] as const
+      })),
+    )
+    const all = [...loaded.values()].flatMap(({ value }) => value)
+    const moving = all.filter(moves)
+    const count = moving.length
+    const ids = new Set(moving.map(({ id }) => id))
+    if (ids.size !== count || all.some((entry) => ids.has(entry.id) && !moves(entry))) {
+      throw new StorageError('reassignCollision')
+    }
+    for (const { rest } of loaded.values()) {
+      const collides = rest.some((record) =>
+        record !== null && typeof record === 'object' && 'id' in record &&
+          typeof record.id === 'string' && ids.has(record.id),
+      )
+      if (collides) {
+        throw new StorageError('reassignCollision')
+      }
+    }
+    if (opts?.expected) {
+      const { expected } = opts
+      const revisions = new Map(expected.entries.map(({ id, updatedAt }) => [id, updatedAt]))
+      const visible = dedupe(all)
+      if (
+        count !== expected.entries.length || revisions.size !== count ||
+        moving.some(({ id, updatedAt }) => revisions.get(id) !== updatedAt) ||
+        visible.length !== expected.total ||
+        visible.filter(({ login }) => login === from).length !== expected.source ||
+        visible.filter(({ login }) => login === to).length !== expected.target
+      ) {
+        throw new StorageError('reassignChanged')
+      }
+    }
+    if (!count) return 0
+
     const files = new Map<string, unknown>()
     const deletes: string[] = []
-    const touched = [...sources]
     const now = new Date().toISOString()
-    let count = 0
-    // Invalid records stay where they are, untouched; an unreadable file aborts the move.
-    const readEntries = async (path: string) => {
-      const raw = await this.store.read<unknown>(path, snapshot)
-      const d = entriesCodec.decode(raw ?? [], path)
-      if (d.unreadable) throw new StorageError('corruptData', `${path} cannot be read`, { path })
-      return d
-    }
-    for (const path of sources) {
-      const source = await readEntries(path)
-      const moving = source.value.filter(moves)
-      if (moving.length === 0) continue
-      count += moving.length
-      const staying = source.value.filter((e) => !moves(e))
+    for (const [path, source] of loaded) {
+      if (ownerOfPath(path) !== from) continue
+      const selected = source.value.filter(moves)
+      if (!selected.length) continue
+      const staying = source.value.filter((entry) => !moves(entry))
       if (staying.length > 0 || source.rest.length > 0) {
         files.set(path, entriesCodec.encode(staying, source.rest))
       } else deletes.push(path)
 
       const target = PATHS.entries(to, ENTRY_PATH.exec(path)![2]!)
-      touched.push(target)
-      const ids = new Set(moving.map((e) => e.id))
-      const existing = await readEntries(target)
+      const existing = loaded.get(target)
       files.set(
         target,
         entriesCodec.encode(
           [
-            ...existing.value.filter((e) => !ids.has(e.id)),
-            ...moving.map((e) => ({ ...e, login: to, updatedAt: now })),
+            ...(existing?.value ?? []),
+            ...selected.map((entry) => ({ ...entry, login: to, updatedAt: now })),
           ],
-          existing.rest,
+          existing?.rest ?? [],
         ),
       )
     }
-    if (count === 0) return 0
 
     const cutoff = opts?.before ? ` before ${dateKey(opts.before)}` : ''
     await this.store.writeMany(
       files,
       `reassign: ${count} ${count === 1 ? 'entry' : 'entries'} from ${from} to ${to}${cutoff} (${me.login})`,
-      async () => {
-        // The file contents above were computed once; abort instead of overwriting newer data.
-        this.store.invalidate()
-        const current = await this.store.listFiles()
-        if (touched.some((p) => current.get(p) !== snapshot.get(p))) {
+      async (head) => {
+        const current = await head()
+        const currentPaths = [...current.keys()].filter(isEntryPath)
+        if (
+          currentPaths.length !== paths.length ||
+          currentPaths.some((path) => current.get(path) !== snapshot.get(path))
+        ) {
           throw new StorageError('conflict', 'Entries changed during the reassignment')
         }
         return deletes

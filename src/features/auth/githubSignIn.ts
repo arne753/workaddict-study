@@ -14,6 +14,7 @@ import type { SignInFrom } from './signInAttempt'
  */
 
 const KEY = 'workaddict.oauth'
+const MAX_PENDING_MS = 15 * 60 * 1000
 /** The route that finishes a GitHub sign-in (`GitHubSignInPage`). */
 export const CALLBACK_ROUTE = '/github'
 
@@ -28,6 +29,8 @@ export interface GitHubSignInContext {
 interface Pending extends GitHubSignInContext {
   state: string
   verifier: string
+  redirect: string
+  startedAt: number
 }
 
 export interface CallbackParams {
@@ -73,7 +76,11 @@ function readPending(): Pending | null {
     const raw = sessionStorage.getItem(KEY)
     if (!raw) return null
     const p = JSON.parse(raw) as Partial<Pending>
-    if (typeof p.state !== 'string' || typeof p.verifier !== 'string') return null
+    if (
+      typeof p.state !== 'string' || typeof p.verifier !== 'string' || typeof p.redirect !== 'string' ||
+      typeof p.startedAt !== 'number' || p.startedAt > Date.now() ||
+      Date.now() - p.startedAt > MAX_PENDING_MS
+    ) return null
     return p as Pending
   } catch {
     return null
@@ -107,11 +114,17 @@ export async function prepareGitHubSignIn(
   context: GitHubSignInContext,
   href = window.location.href,
 ): Promise<string> {
-  const pending: Pending = { ...context, state: randomToken(), verifier: randomToken() }
+  const pending: Pending = {
+    ...context,
+    state: randomToken(),
+    verifier: randomToken(),
+    redirect: redirectUri(href),
+    startedAt: Date.now(),
+  }
   sessionStorage.setItem(KEY, JSON.stringify(pending))
   const params = new URLSearchParams({
     client_id: githubApp.clientId,
-    redirect_uri: redirectUri(href),
+    redirect_uri: pending.redirect,
     state: pending.state,
     code_challenge: await codeChallenge(pending.verifier),
     code_challenge_method: 'S256',
@@ -175,6 +188,8 @@ export async function exchangeCode(
       method: 'POST',
       credentials: 'omit',
       cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, code_verifier: verifier, redirect_uri: redirect }),
     })
@@ -224,12 +239,12 @@ export async function completeGitHubSignIn(
     }
     return { kind: 'failed', context }
   }
-  if (!params.code) return { kind: 'failed', context }
+  if (!params.code || redirectUri(deps.href) !== pending.redirect) return { kind: 'failed', context }
   try {
     const token = await exchangeCode(
       params.code,
       pending.verifier,
-      redirectUri(deps.href),
+      pending.redirect,
       deps.fetchFn,
     )
     return { kind: 'token', token, context: contextOf(pending) }
@@ -268,8 +283,12 @@ export function heldGitHubSignIn() {
   return held
 }
 
-export function resetGitHubSignInForTests() {
+export function clearGitHubSignInResult() {
   finishing = null
   held = null
+}
+
+export function resetGitHubSignInForTests() {
+  clearGitHubSignInResult()
   callback = null
 }

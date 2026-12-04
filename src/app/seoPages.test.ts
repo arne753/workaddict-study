@@ -47,7 +47,7 @@ const hrefs = (el: Element | null) =>
 /** Resolves a relative link on a page to its site path, e.g. `../import-from-clockify/` → `/import-from-clockify/`. */
 function sitePath(href: string, pageUrl: string): string {
   const url = new URL(href, pageUrl)
-  return url.origin === new URL(SITE_URL).origin ? url.pathname : url.href
+  return url.href.startsWith(SITE_URL) ? `/${url.href.slice(SITE_URL.length)}` : url.href
 }
 
 /** Checks inline scripts: only valid JSON-LD without invented ratings. */
@@ -99,11 +99,11 @@ describe('static search pages', () => {
     const expected = [
       '/',
       ...SEO_PAGES.map((page) => `${langPrefix}${page}/`),
-      'https://github.com/Workaddict/workaddict',
-      'https://github.com/Workaddict/workaddict/issues',
-      'https://github.com/Workaddict/workaddict/blob/main/SECURITY.md',
+      'https://github.com/arne753/workaddict-study',
+      'https://github.com/arne753/workaddict-study/issues',
+      'https://github.com/arne753/workaddict-study/blob/main/SECURITY.md',
       'https://github.com/BenediktLehner',
-      'https://github.com/Workaddict/workaddict/blob/main/LICENSE',
+      'https://github.com/arne753/workaddict-study/blob/main/LICENSE',
     ]
     const footer = hrefs(doc.querySelector('footer')).map((h) => sitePath(h, url))
     expect(footer.sort()).toEqual(expected.sort())

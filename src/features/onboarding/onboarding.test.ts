@@ -112,6 +112,9 @@ describe('githubLinks', () => {
     expect(inviteLink('my-team', 'time-data', {}, 'https://x.github.io/app/')).toBe(
       'https://x.github.io/app/#/join?repo=my-team/time-data',
     )
+    expect(inviteLink('my-team', 'time-data', { kind: 'user' }, 'https://arne753.github.io/workaddict-study/?code=discard#old')).toBe(
+      'https://arne753.github.io/workaddict-study/#/join?repo=my-team/time-data&kind=user',
+    )
     expect(inviteLink('ben', 'time-data', { kind: 'user' }, 'https://workaddict.me/')).toBe(
       'https://workaddict.me/#/join?repo=ben/time-data&kind=user',
     )

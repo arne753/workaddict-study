@@ -125,7 +125,7 @@ function JoinFlow({ owner, repo, personal }: { owner: string; repo: string; pers
                   text={ownerMessage(t, {
                     owner,
                     repo,
-                    link: ownerPageLink(owner, repo, personal ? { kind: 'user' } : {}),
+                    link: ownerPageLink(owner, repo, { ...(personal ? { kind: 'user' } : {}), ...(app ? { via: 'app' } : {}) }),
                   })}
                   label={t('fix.copyOwner')}
                   multiline

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CopyText } from '../../components/CopyText'
 import { SiteFooter } from '../../components/SiteFooter'
+import { githubAppEnabled } from '../../config/github'
 import { useI18n } from '../../i18n'
 import { PublicHeader } from '../auth/PublicHeader'
 import { useAppInstallLink } from './appInstall'
@@ -26,9 +27,10 @@ export function ApprovePage() {
   const member = isLogin(rawMember) ? rawMember : undefined
   const personal = params.get('kind') === 'user'
   const viaApp = params.get('via') === 'app'
+  const app = githubAppEnabled()
   const valid = isLogin(org) && isRepoName(repo)
   const full = `${org}/${repo}`
-  const installHref = useAppInstallLink(valid && viaApp ? org : undefined)
+  const installHref = useAppInstallLink(valid && viaApp && app ? org : undefined)
 
   useEffect(() => {
     document.documentElement.scrollTop = 0
@@ -54,7 +56,9 @@ export function ApprovePage() {
               </p>
             </div>
 
-            {viaApp ? (
+            {viaApp && !app ? (
+              <p className="banner banner-warning" role="alert">{t('approve.appNotConfigured')}</p>
+            ) : viaApp ? (
               <ol className="ob-steps">
                 <Step n={1} title={t('approve.installTitle')}>
                   <p>

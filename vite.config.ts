@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import pkg from './package.json' with { type: 'json' }
 import { SEO_PAGE_FILES } from './src/app/seoPages.ts'
 import { buildCsp } from './src/config/csp.ts'
-import { githubAppConfig, loginHelperOrigin } from './src/config/githubApp.ts'
+import { APP_ENV_KEYS, githubAppConfig } from './src/config/githubApp.ts'
 
 // The config runs in Node; the app's tsconfig has no Node types, so declare the one global used.
 declare const process: { env: Record<string, string | undefined> }
@@ -23,10 +23,19 @@ function cspPlugin(csp: string): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => ({
+function studyCsp(mode: string, isBuild: boolean): string {
+  const env = loadEnv(mode, '.', 'VITE_')
+  const app = githubAppConfig(env)
+  if (isBuild && APP_ENV_KEYS.some((key) => env[key]?.trim()) && !app.loginHelperUrl.startsWith('https://')) {
+    throw new Error('Configure all three public GitHub App variables with an HTTPS Worker origin (no path), or leave all three empty.')
+  }
+  return buildCsp(app.loginHelperUrl || null)
+}
+
+export default defineConfig(({ mode, command }) => ({
   plugins: [
     react(),
-    cspPlugin(buildCsp(loginHelperOrigin(githubAppConfig(loadEnv(mode, '.', 'VITE_'))))),
+    cspPlugin(studyCsp(mode, command === 'build')),
   ],
   // Relative base: works on any GitHub Pages path (hash routing, so no deep-link rewrites needed).
   base: './',

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://workaddict.me/sitemap.xml
+Sitemap: https://arne753.github.io/workaddict-study/sitemap.xml

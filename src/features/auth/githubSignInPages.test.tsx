@@ -21,6 +21,7 @@ import { SignInPage } from './SignInPage'
 interface Repo {
   full_name: string
   push?: boolean
+  private?: boolean
 }
 
 /**
@@ -67,7 +68,7 @@ function stubNetwork(repos: Repo[], opts: { ids?: Record<string, number> } = {})
           full_name: r.full_name,
           owner: { login: owner, type: 'Organization' },
           default_branch: 'main',
-          private: true,
+          private: r.private ?? true,
         })),
       })
     }
@@ -77,7 +78,7 @@ function stubNetwork(repos: Repo[], opts: { ids?: Record<string, number> } = {})
         full_name: repo.full_name,
         owner: { login: repo.full_name.split('/')[0], type: 'Organization' },
         default_branch: 'main',
-        private: true,
+        private: repo.private ?? true,
         permissions: { push: repo.push ?? true, pull: true, admin: false },
       })
     }
@@ -118,7 +119,7 @@ function renderAt(path: string, state: AuthState = { status: 'loggedOut' }) {
 
 /** A return from GitHub in this tab, as `main.tsx` would take it from the address. */
 async function returnFromGitHub(context: GitHubSignInContext) {
-  const url = new URL(await prepareGitHubSignIn(context, 'http://localhost:3000/'))
+  const url = new URL(await prepareGitHubSignIn(context, window.location.href))
   window.history.replaceState(null, '', `/?code=c0de&state=${url.searchParams.get('state')}`)
   takeGitHubCallback()
 }
@@ -235,6 +236,13 @@ describe('repository picker', () => {
     renderAt('/github')
     expect(await screen.findByRole('radio', { name: 'acme/time-data' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Open acme/time-data' })).toBeEnabled()
+  })
+  it('does not offer public repositories even if the app token reaches them', async () => {
+    stubNetwork([{ full_name: 'acme/time-data' }, { full_name: 'acme/public-site', private: false }])
+    await returnFromGitHub({ from: 'start' })
+    renderAt('/github')
+    expect(await screen.findByRole('radio', { name: 'acme/time-data' })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: 'acme/public-site' })).toBeNull()
   })
 
   it('preselects the repository from an invite link', async () => {
@@ -359,7 +367,7 @@ describe('fix page for GitHub sign-ins', () => {
     stubNetwork([])
     failedAttempt('acme/time-data', 'invalidToken')
     renderAt('/fix?e=invalidToken&repo=acme/time-data&from=start')
-    expect(screen.getByText(/GitHub no longer accepts your sign-in/)).toBeVisible()
+    expect(screen.getByText(/This GitHub sign-in expired or was revoked/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Sign in with GitHub again' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Create a new token/ })).toBeNull()
   })
@@ -379,6 +387,14 @@ describe('fix page for GitHub sign-ins', () => {
 })
 
 describe('owner page with via=app', () => {
+  it('does not send an owner to a GitHub App when the deployment is not configured', async () => {
+    const { githubApp } = await import('../../config/github')
+    githubApp.clientId = ''
+    renderAt('/approve?org=acme&repo=time-data&member=alice&via=app')
+    expect(screen.getByRole('alert')).toHaveTextContent('GitHub App sign-in is not configured')
+    expect(screen.queryByRole('link', { name: /Install or configure the app/ })).toBeNull()
+  })
+
   it('starts with installing the app and shows no token approval', async () => {
     stubNetwork([], { ids: { acme: 42 } })
     renderAt('/approve?org=acme&repo=time-data&member=alice&via=app')
@@ -393,6 +409,45 @@ describe('owner page with via=app', () => {
     expect(screen.queryByRole('link', { name: /Open pending requests/ })).toBeNull()
     expect(screen.queryByText(/Tired of approving tokens/)).toBeNull()
     expect(screen.getByRole('link', { name: /Open People/ })).toBeInTheDocument()
+  })
+})
+
+describe('renewing a saved GitHub App workspace', () => {
+  async function renew(account: string, password?: string) {
+    const repo = 'acme/time-data'
+    const [data, profileId] = saveProfile(
+      emptyVault(),
+      { repo, branch: 'main' },
+      { token: 'ghu_expired', owner: account, login: account, kind: 'app' },
+    )
+    const vault = getVault()
+    await vault.create(data)
+    if (password) {
+      await vault.setPassword(password)
+      await vault.lock()
+    }
+    stubNetwork([{ full_name: repo }])
+    await returnFromGitHub({ from: 'profile', profileId, repoHint: repo })
+    return { ...renderAt('/github'), profileId }
+  }
+
+  it('blocks renewal using another GitHub account', async () => {
+    const { login } = await renew('bob')
+    expect(await screen.findByText(/You signed in as alice. Switch to bob/)).toBeInTheDocument()
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  it('unlocks a password vault before renewing the same GitHub account', async () => {
+    const password = 'Synthetic-password-1'
+    const { login, profileId } = await renew('alice', password)
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(login).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }))
+    await waitFor(() => expect(login).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'ghu_alice', repo: 'acme/time-data' }),
+      expect.objectContaining({ replaceProfileId: profileId }),
+    ))
   })
 })
 

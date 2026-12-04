@@ -2,6 +2,7 @@ import html from '../../index.html?raw'
 import robots from '../../public/robots.txt?raw'
 import sitemapXml from '../../public/sitemap.xml?raw'
 import en from '../i18n/en'
+import { SITE_URL } from './seoPages'
 
 const publicFiles = Object.keys(import.meta.glob('../../public/*'))
 const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -20,12 +21,12 @@ describe('index.html search setup', () => {
 
   it('declares the canonical URL and link preview tags', () => {
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
-      'https://workaddict.me/',
+      SITE_URL,
     )
-    expect(meta('property', 'og:url')).toBe('https://workaddict.me/')
-    expect(meta('property', 'og:image')).toBe('https://workaddict.me/og-image.png')
+    expect(meta('property', 'og:url')).toBe(SITE_URL)
+    expect(meta('property', 'og:image')).toBe(`${SITE_URL}og-image.png`)
     expect(meta('name', 'twitter:card')).toBe('summary_large_image')
-    expect(meta('name', 'twitter:image')).toBe('https://workaddict.me/og-image.png')
+    expect(meta('name', 'twitter:image')).toBe(`${SITE_URL}og-image.png`)
   })
 
   it('has crawlable fallback content in sync with the start page', () => {
@@ -47,7 +48,7 @@ describe('index.html search setup', () => {
     const block = doc.querySelector('script[type="application/ld+json"]')
     const data = JSON.parse(block?.textContent ?? '') as Record<string, unknown>
     expect(data['@type']).toBe('SoftwareApplication')
-    expect(data.name).toBe('Workaddict')
+    expect(data.name).toBe('Workaddict Study')
     expect(data.offers).toMatchObject({ price: '0' })
     expect(data).not.toHaveProperty('aggregateRating')
     expect(data).not.toHaveProperty('review')
@@ -57,13 +58,13 @@ describe('index.html search setup', () => {
 describe('crawl files', () => {
   it('robots.txt allows crawling and points to the sitemap', () => {
     expect(robots).toContain('Allow: /')
-    expect(robots).toContain('Sitemap: https://workaddict.me/sitemap.xml')
+    expect(robots).toContain(`Sitemap: ${SITE_URL}sitemap.xml`)
   })
 
   it('sitemap.xml lists the site (all pages: seoPages.test.ts)', () => {
     const sitemap = new DOMParser().parseFromString(sitemapXml, 'application/xml')
     const locs = [...sitemap.getElementsByTagName('loc')].map((l) => l.textContent)
-    expect(locs).toContain('https://workaddict.me/')
+    expect(locs).toContain(SITE_URL)
   })
 
   it('serves the preview image from the site itself', () => {

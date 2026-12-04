@@ -58,7 +58,8 @@ export const githubLinks = {
 
 /** A link to a page of this app (hash route), based on the current page URL. */
 export function appLink(path: string, href = window.location.href): string {
-  return `${href.split('#')[0]!}#${path}`
+  const url = new URL(href)
+  return `${url.origin}${url.pathname}#${path}`
 }
 
 /**
