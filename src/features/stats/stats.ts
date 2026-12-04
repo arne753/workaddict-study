@@ -13,6 +13,7 @@ import {
   startOfYear,
 } from '../../domain/zoned'
 import { durationMs } from '../../domain/time'
+import { overlapMs } from '../../domain/intervals'
 import type { DateRange, TimeEntry, Workspace } from '../../domain/types'
 
 export const NO_PROJECT = '__none__'
@@ -22,6 +23,7 @@ export const NO_TAG = '__none__'
 
 export type RangePreset =
   | 'today'
+  | 'yesterday'
   | 'thisWeek'
   | 'lastWeek'
   | 'lastTwoWeeks'
@@ -31,6 +33,7 @@ export type RangePreset =
   | 'allTime'
 export const RANGE_PRESETS: RangePreset[] = [
   'today',
+  'yesterday',
   'thisWeek',
   'lastWeek',
   'lastTwoWeeks',
@@ -48,6 +51,10 @@ export function presetRange(preset: DatePreset, now = new Date()): DateRange {
   switch (preset) {
     case 'today':
       return { from: startOfDay(now), to: endOfDay(now) }
+    case 'yesterday': {
+      const previous = addDays(now, -1)
+      return { from: startOfDay(previous), to: endOfDay(previous) }
+    }
     case 'thisWeek':
       return { from: startOfWeek(now), to: endOfWeek(now) }
     case 'lastWeek': {
@@ -122,7 +129,10 @@ export function summarize(entries: TimeEntry[]): Summary {
   const days = new Set<number>()
   for (const e of entries) {
     totalMs += durationMs(e.start, e.end)
-    days.add(startOfDay(new Date(e.start)).getTime())
+    const end = Date.parse(e.end)
+    for (let day = startOfDay(e.start); day.getTime() < end; day = addDays(day, 1)) {
+      days.add(day.getTime())
+    }
   }
   return {
     totalMs,
@@ -265,13 +275,20 @@ export function timeBuckets(
     buckets.set(d.getTime(), { start: d, totalMs: 0, byProject: {} })
   }
   const ids = new Set(ws.projects.map((p) => p.id))
+  const from = range.from.getTime()
+  const until = range.to.getTime() + 1
   for (const e of entries) {
-    const b = buckets.get(bucketStart(new Date(e.start)).getTime())
-    if (!b) continue
-    const ms = durationMs(e.start, e.end)
-    const k = projectKey(e, ids)
-    b.totalMs += ms
-    b.byProject[k] = (b.byProject[k] ?? 0) + ms
+    const start = Math.max(Date.parse(e.start), from)
+    const end = Math.min(Date.parse(e.end), until)
+    if (!(end > start)) continue
+    const project = projectKey(e, ids)
+    for (let date = bucketStart(start); date.getTime() < end; date = step(date)) {
+      const bucket = buckets.get(date.getTime())
+      if (!bucket) continue
+      const ms = overlapMs(start, end, date.getTime(), step(date).getTime())
+      bucket.totalMs += ms
+      bucket.byProject[project] = (bucket.byProject[project] ?? 0) + ms
+    }
   }
   return [...buckets.values()]
 }

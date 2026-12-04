@@ -30,7 +30,9 @@ import { Welcome } from '../features/help/Welcome'
 import { BrowserAiChip, BrowserAiTools } from '../ai/BrowserAiTools'
 
 const NAV: { to: string; key: string; icon: IconName; tour: string }[] = [
+  { to: '/dashboard', key: 'nav.dashboard', icon: 'users', tour: 'nav-dashboard' },
   { to: '/', key: 'nav.tracker', icon: 'clock', tour: 'nav-tracker' },
+  { to: '/calendar', key: 'nav.calendar', icon: 'calendar', tour: 'nav-calendar' },
   { to: '/stats', key: 'nav.stats', icon: 'chart', tour: 'nav-stats' },
   { to: '/groups', key: 'nav.workGroups', icon: 'folder', tour: 'nav-groups' },
   { to: '/settings', key: 'nav.settings', icon: 'settings', tour: 'nav-settings' },

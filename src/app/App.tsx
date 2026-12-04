@@ -11,6 +11,7 @@ import { JoinPage } from '../features/onboarding/JoinPage'
 import { SetupPage } from '../features/onboarding/SetupPage'
 import { AddProjectPage, ReplaceTokenPage } from '../features/profiles/ProfilePages'
 import { TrackerPage } from '../features/tracker/TrackerPage'
+import { TeamNow } from '../features/tracker/TeamNow'
 import { HelpOverlayProvider } from '../features/help/HelpOverlayProvider'
 import { useI18n } from '../i18n'
 import { Layout } from './Layout'
@@ -19,6 +20,7 @@ import { ZoneScope } from './ZoneScope'
 
 // Secondary pages are split out so the tracker loads fast.
 const StatsPage = lazyWithReload(() => import('../features/stats/StatsPage'))
+const CalendarPage = lazyWithReload(() => import('../features/calendar/CalendarPage'))
 const WorkGroupsPage = lazyWithReload(() => import('../features/workgroups/WorkGroupsPage'))
 const SettingsPage = lazyWithReload(() => import('../features/settings/SettingsPage'))
 const StartPage = lazyWithReload(() => import('../features/auth/StartPage'))
@@ -81,6 +83,8 @@ export function App() {
               }
             >
               <Route index element={<TrackerPage />} />
+              <Route path="dashboard" element={<TeamNow />} />
+              <Route path="calendar" element={<CalendarPage />} />
               <Route path="stats" element={<StatsPage />} />
               <Route path="groups" element={<WorkGroupsPage />} />
               <Route path="settings" element={<SettingsPage />} />

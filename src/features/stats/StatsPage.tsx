@@ -1,13 +1,17 @@
-import { endOfDay, format, fromDateKey } from '../../domain/zoned'
+import { dateKey, format, fromDateKey } from '../../domain/zoned'
 import { useMemo, useRef, useState } from 'react'
 import { EmptyState, MemberLabel, ProjectChip, Spinner } from '../../components/bits'
 import { FilterPicker } from '../../components/Pickers'
 import { useToast } from '../../components/Toasts'
 import { durationMs, formatHM } from '../../domain/time'
-import { EMPTY_WORKSPACE, type DateRange, type TimeEntry } from '../../domain/types'
+import { EMPTY_WORKSPACE, type TimeEntry } from '../../domain/types'
+import { clipEntries, rangeFromDateKeys, withActiveEntries } from '../../domain/intervals'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
-import { useAllEntries, useEntries, useLookups } from '../data/hooks'
+import { useZone } from '../../timeZone'
+import { useAllEntries, useLookups, useTimers } from '../data/hooks'
+import { useNow } from '../tracker/useNow'
+import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { loadWriter, type ExportFormat } from '../export/formats'
 import { buildReport, chartToPng } from '../export/report'
 import { HoursBarChart, ProjectShareChart } from './Charts'
@@ -26,6 +30,7 @@ import {
   summarize,
   timeBuckets,
   type BreakdownRow,
+  type Granularity,
   type RangePreset,
   type StatsFilters,
 } from './stats'
@@ -183,6 +188,7 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
 
 export default function StatsPage() {
   const { t, locale } = useI18n()
+  const zone = useZone()
   const toast = useToast()
   const lookups = useLookups()
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
@@ -195,30 +201,29 @@ export default function StatsPage() {
   const barRef = useRef<HTMLDivElement>(null)
   const shareRef = useRef<HTMLDivElement>(null)
 
-  const allTime = preset === 'allTime'
-  const datedRange: DateRange = useMemo(() => {
-    if (preset === 'allTime') return presetRange('thisWeek') // unused: all time loads every entry
-    if (preset !== 'custom') return presetRange(preset)
-    const from = fromDateKey(custom.from)
-    const toDay = fromDateKey(custom.to)
-    const to = toDay && endOfDay(toDay)
-    return !from || !to || to < from ? presetRange('thisMonth') : { from, to }
-  }, [preset, custom])
-
-  const datedQuery = useEntries(datedRange, { enabled: !allTime })
-  const allQuery = useAllEntries({ enabled: allTime })
-  const query = allTime ? allQuery : datedQuery
-  const range = useMemo(
-    () => (allTime ? allTimeRange(allQuery.data ?? []) : datedRange),
-    [allTime, allQuery.data, datedRange],
-  )
-  const entries = useMemo(() => {
-    if (!allTime) return datedQuery.data ?? []
-    const to = range.to.getTime()
-    return (allQuery.data ?? []).filter((e) => new Date(e.start).getTime() <= to)
-  }, [allTime, datedQuery.data, allQuery.data, range])
-
-  const memberOptions = lookups.members.map((m) => ({ id: m.login, label: m.login }))
+  const [group, setGroup] = useState('')
+  const [resolution, setResolution] = useState<Granularity>()
+  const query = useAllEntries({ live: true })
+  const timers = useTimers().data
+  const clock = useNow(true, 60_000)
+  const day = dateKey(clock, zone)
+  const activeClock = timers?.length ? clock : 0
+  const activity = useMemo(() => activeClock ? withActiveEntries(query.data ?? [], timers ?? [], activeClock) : query.data ?? [], [query.data, timers, activeClock])
+  const customRange = useMemo(() => rangeFromDateKeys(custom.from, custom.to, zone), [custom, zone])
+  const range = useMemo(() => {
+    const today = fromDateKey(day, zone) ?? new Date()
+    if (preset === 'allTime') return allTimeRange(activity, today)
+    return preset === 'custom' ? customRange ?? presetRange('thisMonth', today) : presetRange(preset, today)
+  }, [preset, activity, day, customRange, zone])
+  const groups = ws.study?.groups ?? []
+  const selectedGroup = groups.find((item) => item.id === group)
+  const groupMembers = selectedGroup?.members
+  const entries = useMemo(() => clipEntries(activity, range).filter((entry) => !groupMembers || groupMembers.includes(entry.login)), [activity, range, groupMembers])
+  const memberLogins = useMemo(() => [...new Set([
+    ...lookups.members.map(({ login }) => login),
+    ...(query.data ?? []).map(({ login }) => login),
+  ])].sort(), [lookups.members, query.data])
+  const memberOptions = memberLogins.map((login) => ({ id: login, label: login }))
   const projectOptions = [
     ...ws.projects.map((p) => ({ id: p.id, label: p.name, color: p.color })),
     { id: NO_PROJECT, label: t('common.noProject'), color: '#9ca3af' },
@@ -234,12 +239,12 @@ export default function StatsPage() {
     () =>
       loaded
         ? pruneFilters(state.filters, {
-            members: lookups.members.map((m) => m.login),
+            members: memberLogins,
             projects: [...ws.projects.map((p) => p.id), NO_PROJECT],
             tags: [...ws.tags.map((x) => x.id), NO_TAG],
           })
         : state.filters,
-    [loaded, state.filters, lookups.members, ws],
+    [loaded, state.filters, memberLogins, ws],
   )
 
   const filtered = useMemo(() => filterEntries(entries, filters, ws), [entries, filters, ws])
@@ -247,7 +252,7 @@ export default function StatsPage() {
   const projectRows = useMemo(() => byProject(filtered, ws, t('common.noProject')), [filtered, ws, t])
   const memberRows = useMemo(() => byMember(filtered), [filtered])
   const tagRows = useMemo(() => byTag(filtered, ws, t('common.noTag')), [filtered, ws, t])
-  const granularity = granularityFor(range)
+  const granularity = resolution ?? granularityFor(range)
   const buckets = useMemo(() => timeBuckets(filtered, range, ws, granularity), [filtered, range, ws, granularity])
 
   const filtersText = () => {
@@ -261,7 +266,8 @@ export default function StatsPage() {
       part(t('stats.members'), filters.members, memberOptions),
       part(t('stats.projects'), filters.projects, projectOptions),
       part(t('stats.tags'), filters.tags, tagOptions),
-    ].join(' · ')
+      selectedGroup && `${t('study.group')}: ${selectedGroup.name}`,
+    ].filter(Boolean).join(' · ')
   }
 
   const runExport = async (format: ExportFormat) => {
@@ -341,6 +347,7 @@ export default function StatsPage() {
             </label>
           </>
         )}
+        <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
         <FilterPicker
           label={t('stats.members')}
           options={memberOptions}
@@ -365,6 +372,8 @@ export default function StatsPage() {
         </span>
       </section>
 
+      {preset === 'custom' && !customRange && <p role="alert" className="small muted">{t('study.invalidDates')}</p>}
+      {query.isError && <p role="alert" className="small muted">{t('study.syncError')}</p>}
       {query.isPending ? (
         <Spinner label={t('common.loading')} />
       ) : filtered.length === 0 ? (
@@ -398,7 +407,15 @@ export default function StatsPage() {
 
           <div className="chart-grid">
             <section className="card chart-card">
-              <h2>{t('stats.chartHours')}</h2>
+              <div className="row wrap">
+                <h2>{t('stats.chartHours')}</h2>
+                <label className="field calendar-chart-resolution">
+                  <span>{t('study.resolution')}</span>
+                  <select className="input" value={granularity} onChange={(event) => setResolution(event.target.value as Granularity)}>
+                    {(['day', 'week', 'month'] as const).map((value) => <option key={value} value={value}>{t(`study.${value}`)}</option>)}
+                  </select>
+                </label>
+              </div>
               <HoursBarChart ref={barRef} buckets={buckets} projects={projectRows} granularity={granularity} />
             </section>
             <section className="card chart-card">

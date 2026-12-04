@@ -45,14 +45,14 @@ async function setup() {
   return { adapter, entryReads }
 }
 
-const row = () => screen.getByText('Acme').closest('.wg-row') as HTMLElement
+const row = () => screen.getAllByText('Acme').find((node) => node.closest('.wg-row'))!.closest('.wg-row') as HTMLElement
 
 describe('WorkGroupsPage', () => {
   it('reads no entry files on open and loads totals on request', async () => {
     const { adapter, entryReads } = await setup()
     await renderWithSession(<WorkGroupsPage />, adapter)
 
-    await screen.findByText('Acme')
+    await screen.findAllByText('Acme')
     expect(within(row()).queryByText('12:00')).toBeNull()
     expect(entryReads()).toBe(0)
 
@@ -67,7 +67,7 @@ describe('WorkGroupsPage', () => {
     queryClient.setQueryData(keys.entriesAll, await adapter.listAllEntries())
     await renderWithSession(<WorkGroupsPage />, adapter, queryClient)
 
-    await screen.findByText('Acme')
+    await screen.findAllByText('Acme')
     expect(within(row()).getByText('12:00')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show total hours' })).toBeNull()
   })
@@ -76,7 +76,7 @@ describe('WorkGroupsPage', () => {
     const { adapter } = await setup()
     await renderWithSession(<WorkGroupsPage />, adapter)
 
-    await screen.findByText('Acme')
+    await screen.findAllByText('Acme')
     fireEvent.click(within(row()).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText(/It is used by 12 entries/)).toBeInTheDocument()
   })
@@ -86,7 +86,7 @@ describe('WorkGroupsPage', () => {
     vi.spyOn(adapter, 'listAllEntries').mockRejectedValue(new Error('offline'))
     await renderWithSession(<WorkGroupsPage />, adapter)
 
-    await screen.findByText('Acme')
+    await screen.findAllByText('Acme')
     fireEvent.click(within(row()).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText(/could not be determined/)).toBeInTheDocument()
 

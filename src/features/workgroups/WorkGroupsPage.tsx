@@ -20,6 +20,7 @@ import { nextProjectColor, useWorkspaceActions } from '../data/workspaceActions'
 import { TipButton } from '../../components/InfoTip'
 import { HelpButton, Term } from '../help/Term'
 import { NewDot } from '../help/newFeatures'
+import { StudyGroups } from './StudyGroups'
 
 interface Usage {
   ms: number
@@ -656,6 +657,7 @@ export default function WorkGroupsPage() {
           )}
         </section>
       </div>
+      {ws.data && <StudyGroups workspace={ws.data} canManage={canManage} />}
     </>
   )
 }
