@@ -20,8 +20,11 @@ Replace the study group's Clockify workflow with an independently maintained Wor
 
 ## Validation and deployment status
 
-- Local and hosted verification status will be updated after full validation. Target Pages URL: [https://arne753.github.io/workaddict-study/](https://arne753.github.io/workaddict-study/).
-- Source milestones: `3e7ad38` (permissions, data guard and live tracking) and `a7c7273` (group management, calendar and reporting). No pull request was used for initial publication to the new standalone repository. Validation commands: `npm test`, `npm run lint`, `npm run build`, `npm run typecheck -w mcp`, and `npm audit --omit=dev --audit-level=high`.
+- Pages is live at [https://arne753.github.io/workaddict-study/](https://arne753.github.io/workaddict-study/). The [Pages build and deployment](https://github.com/arne753/workaddict-study/actions/runs/47380081751) passed on `6ae749f`; the app returned HTTP 200. This is a demo-ready deployment, not an approved production-data rollout. GitHub App OAuth is not configured in the hosted build.
+- Clean upstream baseline: `npm test -- --maxWorkers=6`, **1,085 tests / 81 files passed**. Study edition: `npm test -- --maxWorkers=3`, **1,098 tests / 85 files passed**. One earlier high-concurrency local run timed out in an existing Excel export test; the bounded rerun and the hosted test gate passed.
+- `npm run build`, `npm run typecheck -w mcp`, `npm run build -w mcp`, and `npx tsc -p login-helper/tsconfig.json` passed. `npm run lint` passed with 20 Fast Refresh warnings and no errors. `npm audit --omit=dev --audit-level=high` reported no production advisories after updating the transitive PDF export sanitizer.
+- Automated coverage includes independent synthetic sessions with separate caches, automatic timer start/update/stop propagation, late concurrent description commits, retry throttling, assignment restrictions and history retention, public repository rejection, and midnight/DST reports. Hosted browser smoke: synthetic timer start, description edit, stop and latest activity; calendar entry details and month view; report display; Projects & Groups; and Dashboard without horizontal overflow at mobile width. Real GitHub App sign-in and cross-account private GitHub writes remain unverified.
+- Source milestones: `3e7ad38` (permissions, data guard and live tracking), `a7c7273` (group management, calendar and reporting), `6ae749f` (deployment and handoff). No pull request was used for initial publication to the new standalone repository.
 
 ## Limitations, owner actions and review
 

@@ -21,3 +21,4 @@
 ## Distribution
 
 - GitHub Actions builds and tests the source before deploying to Pages. An optional narrowly configured GitHub App and Cloudflare Worker handle sign-in without personal tokens once the owner configures them.
+- Published and smoke-tested the Pages demo; full local and hosted test gates passed. Private workspace acceptance and owner-approved data cutover are still pending.

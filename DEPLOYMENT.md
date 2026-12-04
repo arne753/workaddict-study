@@ -29,3 +29,5 @@ Do this once in your GitHub and Cloudflare accounts. No local computer needs to 
 ## Security boundary
 
 Private GitHub repository permissions protect access from outsiders. Workaddict role and study-project checks apply in this app; they do **not** prevent a member with GitHub Write access from directly changing `entries/`, `timers/`, `workspace.json` or `roles.json`. Keep the collaborators trusted and review Git history. Do not use shared browsers for saved credentials or workspace data, and leave optional AI integrations disabled unless the team has agreed to use them. If untrusted contributors must be unable to bypass roles, deploy a server-side write authority instead of granting direct GitHub Write access.
+
+Treat the whole Pages origin as trusted: browser storage is shared with other pages served from the same origin. If you also host untrusted code under that origin, use a dedicated hostname for the tracker and update the exact OAuth callback, Worker origin allowlist, and Pages settings together.
