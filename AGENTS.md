@@ -6,3 +6,4 @@
 - All timestamps are stored as UTC ISO strings. For reporting and the calendar use `src/domain/zoned.ts` and half-open time intervals at local day boundaries. Keep the existing schema, IDs and unknown fields; prefer optional extensions and preserve unchanged historical projects.
 - Use Context Mode for large output and analysis if available. On a clean checkout run `npm ci --ignore-scripts`, `npm test`, `npm run lint`, and `npm run build`. Use targeted Vitest tests before the full suite. Separate UI, fake-API and real service verification in reports.
 - Keep `HANDOFF.md` and `CHANGELOG.md` current. See `DEPLOYMENT.md` for the Pages build, optional authentication helper, privacy and cutover checks.
+- Review dependency updates before merging them. Do not restore the upstream auto-merge job in this standalone source repository.
