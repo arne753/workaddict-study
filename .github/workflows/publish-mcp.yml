@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.repository == 'Workaddict/workaddict'
     runs-on: ubuntu-latest
     environment: npm
     steps:

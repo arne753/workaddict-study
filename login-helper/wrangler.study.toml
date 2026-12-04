@@ -1,0 +1,12 @@
+name = "workaddict-study-login"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+ALLOWED_ORIGINS = "https://arne753.github.io"
+ALLOWED_REDIRECT_URIS = "https://arne753.github.io/workaddict-study/"

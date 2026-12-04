@@ -18,21 +18,21 @@ describe('Settings about section', () => {
       'href',
       'https://github.com/BenediktLehner',
     )
-    expect(within(about).getByRole('link', { name: 'Workaddict/workaddict' })).toHaveAttribute(
+    expect(within(about).getByRole('link', { name: 'arne753/workaddict-study' })).toHaveAttribute(
       'href',
-      'https://github.com/Workaddict/workaddict',
+      'https://github.com/arne753/workaddict-study',
     )
     expect(within(about).getByRole('link', { name: 'Report an issue' })).toHaveAttribute(
       'href',
-      'https://github.com/Workaddict/workaddict/issues',
+      'https://github.com/arne753/workaddict-study/issues',
     )
     expect(within(about).getByRole('link', { name: 'Security policy' })).toHaveAttribute(
       'href',
-      'https://github.com/Workaddict/workaddict/blob/main/SECURITY.md',
+      'https://github.com/arne753/workaddict-study/blob/main/SECURITY.md',
     )
     expect(within(about).getByRole('link', { name: 'AGPL-3.0' })).toHaveAttribute(
       'href',
-      'https://github.com/Workaddict/workaddict/blob/main/LICENSE',
+      'https://github.com/arne753/workaddict-study/blob/main/LICENSE',
     )
   })
 })

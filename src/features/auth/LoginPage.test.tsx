@@ -38,7 +38,7 @@ describe('landing page', () => {
     expect(screen.getByText(/No paid plans/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Read the code on GitHub' })).toHaveAttribute(
       'href',
-      'https://github.com/Workaddict/workaddict',
+      'https://github.com/arne753/workaddict-study',
     )
   })
 
@@ -112,10 +112,11 @@ describe('landing page', () => {
     expect(footer).toHaveTextContent('Made by Benedikt Lehner')
     const expected: [string, string][] = [
       ['Benedikt Lehner', 'https://github.com/BenediktLehner'],
-      ['Source code', 'https://github.com/Workaddict/workaddict'],
-      ['Report an issue', 'https://github.com/Workaddict/workaddict/issues'],
-      ['Security', 'https://github.com/Workaddict/workaddict/blob/main/SECURITY.md'],
-      ['AGPL-3.0', 'https://github.com/Workaddict/workaddict/blob/main/LICENSE'],
+      ['Source code', 'https://github.com/arne753/workaddict-study'],
+      ['Original Workaddict project', 'https://github.com/Workaddict/workaddict'],
+      ['Report an issue', 'https://github.com/arne753/workaddict-study/issues'],
+      ['Security', 'https://github.com/arne753/workaddict-study/blob/main/SECURITY.md'],
+      ['AGPL-3.0', 'https://github.com/arne753/workaddict-study/blob/main/LICENSE'],
     ]
     for (const [name, href] of expected) {
       const link = within(footer).getByRole('link', { name })

@@ -136,6 +136,17 @@ describe('login helper', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('can require one exact callback path on the allowed Pages origin', async () => {
+    const origin = 'https://arne753.github.io'
+    const callback = `${origin}/workaddict-study/`
+    const studyEnv = { ...env, ALLOWED_ORIGINS: origin, ALLOWED_REDIRECT_URIS: callback }
+    const rejected = await worker.fetch(post({ ...valid, redirect_uri: `${origin}/other/` }, origin), studyEnv)
+    expect(rejected.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+    githubAnswers({ access_token: TOKEN, token_type: 'bearer' })
+    expect((await worker.fetch(post({ ...valid, redirect_uri: callback }, origin), studyEnv)).status).toBe(200)
+  })
+
   it('answers the CORS preflight only for allowed origins', async () => {
     const ok = await worker.fetch(
       new Request('https://workaddict-login.b-lehner1.workers.dev/token', {

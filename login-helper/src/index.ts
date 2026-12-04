@@ -9,6 +9,7 @@ export interface Env {
   CLIENT_SECRET: string
   /** Comma-separated app origins, e.g. `https://workaddict.me,http://localhost:5173`. */
   ALLOWED_ORIGINS: string
+  ALLOWED_REDIRECT_URIS?: string
 }
 
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token'
@@ -66,6 +67,9 @@ async function exchange(request: Request, env: Env, origin: string): Promise<Res
     return json({ error: 'invalid_request' }, 400, cors)
   }
   if (redirectOrigin !== origin) return json({ error: 'invalid_request' }, 400, cors)
+  if (env.ALLOWED_REDIRECT_URIS && !env.ALLOWED_REDIRECT_URIS.split(',').map((uri) => uri.trim()).includes(redirect_uri)) {
+    return json({ error: 'invalid_request' }, 400, cors)
+  }
 
   let answer: Record<string, unknown>
   try {

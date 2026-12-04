@@ -6,6 +6,7 @@ import {
   LICENSE_URL,
   REPO_URL,
   SECURITY_URL,
+  UPSTREAM_URL,
 } from '../app/about'
 import { seoPageUrl } from '../app/seoPages'
 import { useI18n } from '../i18n'
@@ -43,6 +44,8 @@ export function SiteFooter() {
         <a href={AUTHOR_URL} target="_blank" rel="noreferrer">
           {AUTHOR_NAME}
         </a>
+        {' · '}
+        <a href={UPSTREAM_URL} target="_blank" rel="noreferrer">{t('study.upstream')}</a>
         {' · '}
         {t('footer.license')}{' '}
         <a href={LICENSE_URL} target="_blank" rel="noreferrer">

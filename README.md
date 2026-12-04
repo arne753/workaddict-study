@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Workaddict/workaddict/stargazers"><img src="https://img.shields.io/github/stars/Workaddict/workaddict?style=for-the-badge&logo=github&label=Stars&color=4f46e5" alt="GitHub stars"></a>
   <img src="https://komarev.com/ghpvc/?username=Workaddict-workaddict&label=Views&color=4f46e5&style=for-the-badge" alt="Views">
-  <a href="https://workaddict.me"><img src="https://img.shields.io/badge/Live_demo-open-4f46e5?style=for-the-badge" alt="Live demo"></a>
+  <a href="https://arne753.github.io/workaddict-study/"><img src="https://img.shields.io/badge/Study_demo-open-4f46e5?style=for-the-badge" alt="Study demo"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-4f46e5?style=for-the-badge" alt="License: AGPL-3.0"></a>
 </p>
 
@@ -15,6 +15,11 @@
 
 # Workaddict
 
+**Study edition.** This repository is a separately maintained AGPL customization of
+[Workaddict](https://github.com/Workaddict/workaddict). It contains source code only.
+See [deployment and private-data setup](DEPLOYMENT.md), the [review handoff](HANDOFF.md),
+and the [study-edition changelog](CHANGELOG.md). The rest of this README describes upstream.
+
 A private, free and simple time tracker for small teams, as an alternative to Clockify.
 
 - **No server, no cost.** The app is a static website hosted on GitHub Pages. "Sign in with GitHub" uses one tiny open-source [login helper](login-helper/) that only trades the sign-in code for a token and stores nothing.
@@ -22,7 +27,7 @@ A private, free and simple time tracker for small teams, as an alternative to Cl
 - **Features:** a live timer that syncs across devices, manual entries (including overnight ones), projects and tags, statistics with charts, and exports to PDF, Excel (.xlsx), OpenDocument (.ods) and CSV from one Export menu, plus a full JSON backup. Sign in with GitHub, no token needed. Optional AI integration (beta): AI agents in your browser, such as Claude Code with Claude in Chrome, can log time in the open app without clicking. Team roles (worker, editor, team leader), a live "Team now" view for editors and team leaders, and entries you can edit by clicking a field. Built-in help pages, a guided tour and an Expert mode for fewer hints. English and German UI (switchable on the login page), light and dark themes with a one-click toggle, works on mobile.
 - **Full history.** Each change is a git commit with a readable message (`entry: add 2h "Fix login" (alice)`), so the data repo doubles as an audit log that you can revert.
 
-Try it without an account at **[workaddict.me](https://workaddict.me)** by clicking **"Try the demo"** on the start page. Demo data stays in memory and is never saved.
+Try it without an account at **[Workaddict Study](https://arne753.github.io/workaddict-study/)** by clicking **Try the demo** on the start page. Demo data stays in memory and is never saved.
 
 ---
 
@@ -157,16 +162,16 @@ Every member has one of three roles:
 | --------------------------------------------------------------- | :----: | :----: | :---------: |
 | Track time, run own timer, edit and delete own entries          |   ✓    |   ✓    |      ✓      |
 | See all entries and statistics, export                          |   ✓    |   ✓    |      ✓      |
-| Add, edit, and delete other members' entries                    |        |   ✓    |      ✓      |
-| See who is tracking right now ("Team now" on the tracker page)  |        |   ✓    |      ✓      |
-| Stop or discard other members' running timers                   |        |   ✓    |      ✓      |
-| Create, rename, recolor, archive, and delete projects and tags  |        |   ✓    |      ✓      |
+| Add, edit, and delete other members' entries                    |        |        |      ✓      |
+| View Team Now and filter by member                             |   ✓    |   ✓    |      ✓      |
+| Stop or discard other members' running timers                   |        |        |      ✓      |
+| Manage projects, study groups and tags                          |        |        |      ✓      |
 | Import from Clockify                                            |        |        |      ✓      |
 
 - **Owners** are everyone with **admin** permission on the data repo. For a personal repo that is the account owner; in an organization it is the repo or organization admins. Owners are always team leaders, and **only owners assign roles** (under **Settings → Team & roles**), including making other members team leaders.
 - Members without an assigned role are **workers**. **Upgrading from an earlier version:** after the update, everyone except the owners is a worker until an owner assigns roles. The app shows owners a reminder until the first role is assigned.
-- **Team now.** Editors and team leaders see, above their entries, what every other member is tracking right now (description, project, tags, elapsed time), each member's total for today, and when idle members were last active. A timer that has run for more than 10 hours, or since before today, is flagged. They can stop such a timer at a chosen end time or discard it. The member gets a notice, the entry records who stopped it, and the commit message names both. There is no opt-out. Workers don't see the block, but the running timers in `timers/` can be read by anyone with access to the data repo.
-- **Missing entries.** Editors and team leaders can add an entry for another member: in the manual form, pick the member under **For**. The entry belongs to that member, shows "added by" with your login, and the commit message names both.
+- **Team Now.** All members can view running and latest activity in the Dashboard and Tracker. Edit an active description and select **Save description** to share it without stopping. Team leaders can stop or discard another member's timer; a saved entry records who stopped it.
+- **Missing entries.** Team leaders can add an entry for another member: in the manual form, pick the member under **For**. The entry belongs to that member and records who added it.
 - **Issue links.** Every entry and the running timer can link to one GitHub issue or pull request. Type `owner/repo#42`, paste the issue URL, paste the link of a card on your GitHub Projects board, or just type `#42`. For `#42`, an editor or team leader links the project's board or repository once (**Projects & Tags → Link GitHub board or repository**). With a board, paste one card link the first time; after that the number is enough for that card's repository. With several linked repositories, `#42` goes to the default one (the first; **Make default** changes it) and `api#42` to the one named `api`. The entry list links to the issue, and the exports have an "Issue" column (a hyperlink in Excel and OpenDocument). The app never loads issues from GitHub, so it still needs access to the data repo only, and a link to a private repository works only for people who can see that repository.
 - Roles are enforced by the app, **not by GitHub**. See [Security notes](#security-notes).
 

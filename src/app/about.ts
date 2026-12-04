@@ -1,6 +1,7 @@
 // Project and author links, shared by the start page footer and Settings → About.
-export const REPO_URL = 'https://github.com/Workaddict/workaddict'
-export const REPO_NAME = 'Workaddict/workaddict'
+export const UPSTREAM_URL = 'https://github.com/Workaddict/workaddict'
+export const REPO_URL = 'https://github.com/arne753/workaddict-study'
+export const REPO_NAME = 'arne753/workaddict-study'
 export const ISSUES_URL = `${REPO_URL}/issues`
 export const DISCUSSIONS_URL = `${REPO_URL}/discussions`
 export const SECURITY_URL = `${REPO_URL}/blob/main/SECURITY.md`

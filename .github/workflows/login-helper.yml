@@ -47,7 +47,7 @@ jobs:
   # CLIENT_SECRET is never stored in GitHub; it is set once with `wrangler secret put`.
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.repository == 'Workaddict/workaddict' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: login-helper

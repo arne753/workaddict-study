@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 # Least privilege: only the deploy job may write to Pages and request an OIDC token.
@@ -16,22 +18,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      previous: ${{ steps.version.outputs.previous }}
-      release: ${{ steps.version.outputs.release }}
     steps:
       # Actions are pinned to full commit SHAs (tags can be moved); Dependabot keeps them current.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Full history and tags: the version is computed from the commits since the last v* tag.
-          fetch-depth: 0
-
-      # feat → minor, fix/perf → patch, `!`/BREAKING CHANGE → major; chores alone keep the version.
-      - id: version
-        run: node scripts/next-version.mjs >> "$GITHUB_OUTPUT"
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -41,10 +32,22 @@ jobs:
       - run: npm ci --ignore-scripts
       # Fails the deploy on known high or critical vulnerabilities in shipped dependencies.
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm test
-      - run: npm run build
+      - run: npm run lint
+      - run: npm test -- --maxWorkers=2
+      - name: Build study edition
         env:
-          APP_VERSION: ${{ steps.version.outputs.version }}
+          VITE_GITHUB_APP_CLIENT_ID: ${{ vars.VITE_GITHUB_APP_CLIENT_ID }}
+          VITE_GITHUB_APP_SLUG: ${{ vars.VITE_GITHUB_APP_SLUG }}
+          VITE_LOGIN_HELPER_URL: ${{ vars.VITE_LOGIN_HELPER_URL }}
+        run: |
+          if [[ -n "$VITE_GITHUB_APP_CLIENT_ID$VITE_GITHUB_APP_SLUG$VITE_LOGIN_HELPER_URL" ]]; then
+            if [[ -z "$VITE_GITHUB_APP_CLIENT_ID" || -z "$VITE_GITHUB_APP_SLUG" || "$VITE_LOGIN_HELPER_URL" != https://* ]]; then
+              echo 'Configure all three public GitHub App variables or leave all three empty.' >&2
+              exit 1
+            fi
+          fi
+          export APP_VERSION="1.0.0-study.${GITHUB_SHA:0:8}"
+          npm run build
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -62,20 +65,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-  # Tags the deployed commit and publishes a GitHub release with notes generated from the merged
-  # PRs and commits. Only after a successful deploy, so a failed one is retried with the same version.
-  release:
-    needs: [build, deploy]
-    if: needs.build.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - run: >-
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
-          --title "v$VERSION" --generate-notes --notes-start-tag "$PREVIOUS"
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-          PREVIOUS: ${{ needs.build.outputs.previous }}
-          GH_TOKEN: ${{ github.token }}
