@@ -12,7 +12,7 @@ export const APP_ENV_KEYS = [
 ] as const
 
 export function githubAppConfig(env: Record<string, string | undefined>): GitHubAppConfig {
-  const [clientId, slug, helper] = APP_ENV_KEYS.map((key) => env[key]?.trim() ?? '')
+  const [clientId = '', slug = '', helper = ''] = APP_ENV_KEYS.map((key) => env[key]?.trim())
   if (!/^[a-z0-9_-]+$/i.test(clientId) || !/^[a-z0-9][a-z0-9-]*$/.test(slug) || !helper) {
     return { ...OFF }
   }

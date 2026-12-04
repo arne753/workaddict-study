@@ -20,6 +20,8 @@
 | Onboarding and defaults | Help, invite URLs, SEO, README and security instructions now point to the Study deployment. Removed the original helper's defaults and deploy job. Original attribution remains. AI integrations stay off by default and aren't part of onboarding. | Automated checks passed |
 | Release checks | `npm test -- --maxWorkers=2`: **1,113 passed in 85 files**. Build and Worker/MCP type-checks/bundle passed. ESLint: **0 errors, 20 existing warnings**. `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities**. | Passed locally |
 
+Release note: the [first follow-up Pages run](https://github.com/arne753/workaddict-study/actions/runs/47390396799) passed the test gate but stopped at TypeScript checking because indexed App environment values could be `undefined`. Empty defaults now satisfy strict indexing while still rejecting partial configuration. The [Worker CI run](https://github.com/arne753/workaddict-study/actions/runs/47390396571) passed. See the [latest Pages run](https://github.com/arne753/workaddict-study/actions/workflows/deploy.yml) for the corrected build.
+
 ## Acceptance evidence to add after owner setup
 
 Follow the [owner and friend runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox), not a demo or the GitHub management credential. Use only the sandbox. Report pass/fail, time observed, and sandbox commit SHAs (no secrets).
