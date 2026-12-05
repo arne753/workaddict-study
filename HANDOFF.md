@@ -23,6 +23,7 @@ Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.j
 
 - Owner-only custody: `%LOCALAPPDATA%\WorkaddictStudy\Backups\2026-12-05-production-cutover` contains the DPAPI-encrypted full-history Git bundle and baseline. All advertised refs and the default branch were restored into a fresh local mirror and checked by full Git fsck. Exact entry/project counts, ID-set hashes, historical duration and the unapproved Clockify identity worksheet are retained privately. The source checkout and staging do not contain this data.
 - The restored snapshot opened with no app write needed, no data diagnostics, no duplicate entry/project IDs and no active timers at the check. The owner is the only repository admin and the ordinary collaborator resolves to Worker; no role write was needed. Production refs were stable during backup. No user login to production was tested by Codex.
+- Release checks: 1,133 tests in 84 files; app and isolated preview builds; Worker and MCP type-checks; lint with no errors; production audit with no high or critical findings. See [the source release PR](https://github.com/arne753/workaddict-study/pull/6) for CI evidence.
 - Finish at [DEPLOYMENT.md → owner actions](DEPLOYMENT.md#finish-production-cutover--owner-actions). Keep production writes out of routine releases. See the [release and preview procedure](DEPLOYMENT.md#routine-development-and-releases) and the [private backup and rollback procedure](DEPLOYMENT.md#private-backups-and-rollback).
 
 ## Time entry editing — December 5, 2026
