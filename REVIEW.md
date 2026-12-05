@@ -22,6 +22,8 @@
 
 **Checks:** Clean `npm ci --ignore-scripts`; 331 focused tests; full `npm test -- --maxWorkers=2 --testTimeout=15000` (1,131 passed in 83 files); build, login-helper and MCP type-checks, and MCP build passed. ESLint: 0 errors, 17 warnings. Production and full audits passed the high-severity gate, with only the existing moderate [`glob` advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) through ExcelJS. The final bundled demo also passed manual normalization on blur, inline duration save, and field-level Escape and save in the full dialog.
 
+**Deployment:** [Pages run 47502710218](https://github.com/arne753/workaddict-study/actions/runs/47502710218) succeeded for [`79ee2608`](https://github.com/arne753/workaddict-study/commit/79ee260802586e46e6bdad8156f6f3462c0821e7). The live site returned HTTP 200 and served a bundle containing `1.0.0-study.79ee2608`. The credential-free smoke confirmed CSP and callback referrer policy, Worker CORS, invalid callback and `no-store` handling, and GitHub's rejection of the smoke test's inert code. No user login, Worker redeploy, or real two-account test was performed.
+
 ## Study interface redesign — December 5, 2026
 
 **Owner update:** GitHub App sign-in now works and the owner opened the sandbox. A second account was unavailable. The UI iteration did not reauthorize either account, change the authentication settings, deploy the Worker, or access the original data repository. It used the in-memory study demo and test fixtures only.

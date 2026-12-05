@@ -20,6 +20,7 @@ Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.j
 
 ## Time entry editing — December 5, 2026
 
+- Deployed release [`79ee2608`](https://github.com/arne753/workaddict-study/commit/79ee260802586e46e6bdad8156f6f3462c0821e7) via [Pages run 47502710218](https://github.com/arne753/workaddict-study/actions/runs/47502710218). The live site served `1.0.0-study.79ee2608`; the public Pages/Worker smoke passed without authenticating a user.
 - Tracker: click a start time, end time, or duration, type freely, then press Enter or leave the field to save. Escape cancels. Edit either part of a clock with normal text-selection keys, or replace the whole value. `0900` and `09:00` both work; duration accepts `1:10`, `1h 10m`, and `70m`.
 - In the dialog and manual form, leaving a field confirms its value and updates the preview; Save or Add entry writes the complete form. Changing duration keeps the exact start. A clock end before the start is on the next day; future completed entries are visible in Tracker. Invalid dates and nonexistent local clock times are rejected, and actual running timers cannot be moved into the future.
 - Confirmed writes update the history caches used by all four views. A failed write keeps the draft visible and does not change totals. Cross-month edits preserve the entry ID and metadata and update both monthly files in one commit.
