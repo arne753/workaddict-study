@@ -20,10 +20,9 @@ import {
 import { useErrorText, useErrorToast } from '../data/useErrorText'
 import {
   AssignedProjectPicker,
-  resolveEditedTimes,
-  resolveTimeFields,
   TimeInputs,
   timeFieldsFrom,
+  useEntryTimes,
   type TimeFields,
   type WorkFields,
 } from './EntryFields'
@@ -210,7 +209,6 @@ function defaultTimes(): TimeFields {
     startTime: '',
     endTime: '',
     duration: '',
-    useDuration: false,
   }
 }
 
@@ -330,23 +328,13 @@ function ManualEntryView({
   const { stopTimerAt, busy } = useTimerActions()
   // The running timer's span as of opening the form; the end stays fixed while editing.
   const [span] = useState(() => timer && { start: new Date(timer.start), end: new Date() })
-  const [initialTimes] = useState(() =>
-    span ? timeFieldsFrom(span.start, span.end, timeFormat) : null,
+  const times = useEntryTimes(
+    () => span ? timeFieldsFrom(span.start, span.end, timeFormat) : defaultTimes(),
+    span ?? undefined,
+    timer !== null,
   )
-  const [times, setTimes] = useState<TimeFields>(() => initialTimes ?? defaultTimes())
-  const [timeInput, setTimeInput] = usePref('manualTimeInput')
-  const [showErrors, setShowErrors] = useState(false)
   const [finishing, setFinishing] = useState(false)
-  const shownTimes = { ...times, useDuration: timeInput === 'duration' }
-  const resolved =
-    span && initialTimes
-      ? resolveEditedTimes(
-          shownTimes,
-          { ...initialTimes, useDuration: shownTimes.useDuration },
-          span.start,
-          span.end,
-        )
-      : resolveTimeFields(shownTimes)
+  const saving = save.isPending || saveMany.isPending || finishing || (timer !== null && busy)
 
   const finishTimer = async (start: Date, end: Date) => {
     setFinishing(true)
@@ -371,11 +359,9 @@ function ManualEntryView({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const r = resolved
-    if (!r.ok) {
-      setShowErrors(true)
-      return
-    }
+    if (saving) return
+    const r = times.confirm()
+    if (!r) return
     if (timer) {
       void finishTimer(r.start, r.end)
       return
@@ -405,15 +391,14 @@ function ManualEntryView({
       // Skip the no-op: React would keep it queued and could later replay it over the
       // draft filled from the running timer when switching back to the user's own entry.
       if (fields !== EMPTY) setFields(EMPTY)
-      setTimes((prev) => ({ ...defaultTimes(), date: prev.date }))
-      setShowErrors(false)
+      times.reset({ ...defaultTimes(), date: times.fields.date })
     }
     if (many) saveMany.mutate(forLogins.map(entryFor), { onSuccess, onError })
     else save.mutate({ entry: entryFor(single!) }, { onSuccess, onError })
   }
 
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" onSubmit={submit} aria-busy={saving}>
       <div className="timer-main">
         <input
           className="input desc-input"
@@ -426,15 +411,7 @@ function ManualEntryView({
           <AssignedProjectPicker logins={forLogins} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
         </div>
       </div>
-      <TimeInputs
-        value={shownTimes}
-        onChange={({ useDuration, ...p }) => {
-          if (useDuration !== undefined) setTimeInput(useDuration ? 'duration' : 'end')
-          setTimes({ ...times, ...p })
-        }}
-        showErrors={showErrors}
-        resolved={resolved}
-      />
+      <TimeInputs form={times} disabled={saving} />
       <div className="manual-actions">
         {!adapter.readOnly && access.can('editOthersEntries') && (
           <MemberPicker

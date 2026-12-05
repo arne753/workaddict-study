@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { ProjectPicker } from '../../components/Pickers'
 import type { Project } from '../../domain/types'
 import { timeInputAttrs, useTimeFormat } from '../../timeFormat'
@@ -16,6 +16,7 @@ interface InlineEditProps {
   onStart: () => void
   /** Leaves edit mode (after saving, cancelling, or an unchanged value). */
   onDone: () => void
+  onFailed?: () => void
   /** Saves the value; resolves to an error message to stay in edit mode, or null when saved. */
   onCommit: (value: string) => Promise<string | null>
   className?: string
@@ -29,32 +30,32 @@ interface InlineEditProps {
  * Enter or leaving the field saves, Escape cancels, an unchanged value is not saved.
  */
 export function InlineEdit(p: InlineEditProps) {
+  if (!p.editable) return <span className={p.className}>{p.display}</span>
+  if (p.editing) return <InlineEditor {...p} />
+  return (
+    <TipButton
+      type="button"
+      className={`inline-edit ${p.className ?? ''}`}
+      tip={p.label}
+      onClick={p.onStart}
+    >
+      {p.display}
+    </TipButton>
+  )
+}
+
+function InlineEditor(p: InlineEditProps) {
   const [value, setValue] = useState(p.initial)
   const [error, setError] = useState<string | null>(null)
+  const errorId = useId()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const cancelled = useRef(false)
   const timeFormat = useTimeFormat()
-
-  if (!p.editable) return <span className={p.className}>{p.display}</span>
-
-  if (!p.editing) {
-    return (
-      <TipButton
-        type="button"
-        className={`inline-edit ${p.className ?? ''}`}
-        tip={p.label}
-        onClick={() => {
-          setValue(p.initial)
-          setError(null)
-          cancelled.current = false
-          p.onStart()
-        }}
-      >
-        {p.display}
-      </TipButton>
-    )
-  }
+  const focus = useCallback((input: HTMLInputElement | null) => {
+    input?.focus()
+    if (input?.type === 'text') input.select()
+  }, [])
 
   const commit = async () => {
     if (busyRef.current || cancelled.current) return
@@ -64,14 +65,19 @@ export function InlineEdit(p: InlineEditProps) {
     const err = await p.onCommit(value)
     busyRef.current = false
     setBusy(false)
-    if (err) setError(err)
-    else p.onDone()
+    if (err) {
+      setError(err)
+      p.onFailed?.()
+    } else {
+      cancelled.current = true
+      p.onDone()
+    }
   }
 
   return (
     <span className={`inline-edit-wrap ${p.className ?? ''}`}>
       <input
-        autoFocus
+        ref={focus}
         className="input inline-input"
         {...(p.type === 'time'
           ? timeInputAttrs(timeFormat)
@@ -80,6 +86,8 @@ export function InlineEdit(p: InlineEditProps) {
             : { type: 'text', inputMode: p.inputMode, placeholder: p.placeholder })}
         aria-label={p.label}
         aria-invalid={error !== null}
+        aria-describedby={error ? errorId : undefined}
+        aria-busy={busy}
         value={value}
         readOnly={busy}
         onChange={(e) => {
@@ -87,6 +95,7 @@ export function InlineEdit(p: InlineEditProps) {
           setError(null)
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || busyRef.current) return
           if (e.key === 'Enter') {
             e.preventDefault()
             void commit()
@@ -99,7 +108,7 @@ export function InlineEdit(p: InlineEditProps) {
         onBlur={() => void commit()}
       />
       {error && (
-        <span className="form-error inline-error" role="alert">
+        <span className="form-error inline-error" id={errorId} role="alert">
           {error}
         </span>
       )}

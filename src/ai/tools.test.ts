@@ -40,20 +40,26 @@ async function failure(p: Promise<unknown>): Promise<string> {
 
 describe('timer tools', () => {
   it('starts a timer with project and tags, and stops it into an entry', async () => {
-    const s = await session()
-    const started = await startTimer(s, {
-      description: ' Review ',
-      projectId: 'p1',
-      tagIds: ['t1'],
-    })
-    expect(started.stopped).toBeNull()
-    expect(started.timer).toMatchObject({ description: 'Review', projectId: 'p1', tagIds: ['t1'] })
-    expect(await getTimer(s)).toMatchObject({ id: started.timer.id })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await session()
+      const started = await startTimer(s, {
+        description: ' Review ',
+        projectId: 'p1',
+        tagIds: ['t1'],
+      })
+      expect(started.stopped).toBeNull()
+      expect(started.timer).toMatchObject({ description: 'Review', projectId: 'p1', tagIds: ['t1'] })
+      expect(await getTimer(s)).toMatchObject({ id: started.timer.id })
 
-    const end = new Date(Date.now() + 60 * 60_000).toISOString()
-    const stopped = await stopTimer(s, { end })
-    expect(stopped.saved).toMatchObject({ description: 'Review', project: 'Website' })
-    expect(await getTimer(s)).toBeNull()
+      const end = new Date(Date.now() + 60 * 60_000)
+      vi.setSystemTime(end)
+      const stopped = await stopTimer(s, { end: end.toISOString() })
+      expect(stopped.saved).toMatchObject({ description: 'Review', project: 'Website' })
+      expect(await getTimer(s)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('saves the running timer when a new one starts', async () => {

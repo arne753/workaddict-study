@@ -1,3 +1,4 @@
+import { useId, useState, type InputHTMLAttributes } from 'react'
 import { format, isSameDay } from '../../domain/zoned'
 import { ProjectPicker } from '../../components/Pickers'
 import { TimeInput } from '../../components/TimeInput'
@@ -5,14 +6,20 @@ import {
   durationMs,
   formatHM,
   formatTime,
+  isValidDuration,
+  moveToDate,
+  parseClockTime,
+  parseDuration,
   resolveManualTimes,
-  type ManualTimeResult,
+  type EntrySpan,
+  type ManualTimeError,
   type TimeFormat,
 } from '../../domain/time'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { assignedProjectIds } from '../../domain/study'
 import { useWorkspace } from '../data/hooks'
+import { usePref } from '../../prefs'
 
 export interface WorkFields {
   description: string
@@ -51,7 +58,6 @@ export interface TimeFields {
   startTime: string
   endTime: string
   duration: string
-  useDuration: boolean
 }
 
 export function timeFieldsFrom(start: Date, end: Date, f: TimeFormat): TimeFields {
@@ -60,118 +66,187 @@ export function timeFieldsFrom(start: Date, end: Date, f: TimeFormat): TimeField
     startTime: formatTime(start, f),
     endTime: formatTime(end, f),
     duration: formatHM(durationMs(start, end)),
-    useDuration: false,
   }
 }
 
-/** Whether the user edited the times shown from `initial` (only the active end-or-duration counts). */
-export function timesChanged(times: TimeFields, initial: TimeFields): boolean {
-  return (
-    times.date !== initial.date ||
-    times.startTime !== initial.startTime ||
-    (times.useDuration ? times.duration !== initial.duration : times.endTime !== initial.endTime)
-  )
+type TimeField = keyof TimeFields
+type TimeFormError = ManualTimeError | 'startInFuture' | 'endInFuture'
+
+const errorField: Record<TimeFormError, TimeField> = {
+  invalidDate: 'date',
+  invalidStart: 'startTime',
+  invalidEnd: 'endTime',
+  invalidDuration: 'duration',
+  startInFuture: 'startTime',
+  endInFuture: 'endTime',
 }
 
-/**
- * The times to save: exact `start`/`end` (second precision) unless the user edited the fields
- * (minute-rounded fields could otherwise turn a sub-minute span into 0 h or 24 h).
- */
-export function resolveEditedTimes(
-  times: TimeFields,
-  initial: TimeFields,
-  start: Date,
-  end: Date,
-): ManualTimeResult {
-  return timesChanged(times, initial)
-    ? resolveTimeFields(times)
-    : { ok: true, start, end, overnight: !isSameDay(start, end) }
+export function useEntryTimes(initial: () => TimeFields, original?: EntrySpan, running = false) {
+  const { timeFormat } = useI18n()
+  const [fields, setFields] = useState(initial)
+  const [confirmed, setConfirmed] = useState(original)
+  const [error, setError] = useState<TimeFormError | null>(null)
+  const [mode, setMode] = usePref('manualTimeInput')
+  const useDuration = mode === 'duration'
+
+  const change = (field: TimeField, value: string) => {
+    setFields((current) => ({ ...current, [field]: value }))
+    setError(null)
+  }
+  const confirm = (field?: TimeField): EntrySpan | null => {
+    const previous = confirmed && timeFieldsFrom(confirmed.start, confirmed.end, timeFormat)
+    const durationEdited = useDuration && fields.duration !== previous?.duration
+    const onlyDateChanged =
+      confirmed && previous && fields.date !== previous.date &&
+      fields.startTime === previous.startTime && fields.endTime === previous.endTime &&
+      !durationEdited
+    const span = onlyDateChanged
+      ? moveToDate(confirmed.start, confirmed.end, fields.date)
+      : resolveManualTimes(
+          {
+            date: fields.date,
+            startTime: fields.startTime,
+            ...(durationEdited ? { duration: fields.duration } : { endTime: fields.endTime }),
+          },
+          undefined,
+          confirmed,
+        )
+    if (!span.ok) {
+      if (
+        !field || errorField[span.error] === field ||
+        (fields.date && fields.startTime && (useDuration ? fields.duration : fields.endTime))
+      ) {
+        setError(span.error)
+      } else if (field === 'startTime' || field === 'endTime') {
+        const clock = parseClockTime(fields[field])
+        if (clock) {
+          change(field, formatTime(Date.UTC(2000, 0, 1, clock.h, clock.m), timeFormat, 'UTC'))
+        } else {
+          setError(field === 'startTime' ? 'invalidStart' : 'invalidEnd')
+        }
+      } else if (field === 'duration') {
+        const duration = parseDuration(fields.duration)
+        if (duration !== null && isValidDuration(duration)) change(field, formatHM(duration))
+        else setError('invalidDuration')
+      }
+      return null
+    }
+    if (running) {
+      const now = Date.now()
+      if (span.start.getTime() > now || span.end.getTime() > now) {
+        setError(span.start.getTime() > now ? 'startInFuture' : 'endInFuture')
+        return null
+      }
+    }
+    setConfirmed(span)
+    setFields(timeFieldsFrom(span.start, span.end, timeFormat))
+    setError(null)
+    return span
+  }
+
+  return {
+    fields,
+    confirmed,
+    error,
+    useDuration,
+    change,
+    confirm,
+    toggleMode: () => {
+      setMode(useDuration ? 'end' : 'duration')
+      setError(null)
+    },
+    reset: (next: TimeFields) => {
+      setFields(next)
+      setConfirmed(undefined)
+      setError(null)
+    },
+  }
 }
 
-export function resolveTimeFields(f: TimeFields): ManualTimeResult {
-  return f.useDuration
-    ? resolveManualTimes({ date: f.date, startTime: f.startTime, duration: f.duration })
-    : resolveManualTimes({ date: f.date, startTime: f.startTime, endTime: f.endTime })
-}
-
-/** Date, start and end-or-duration inputs with a live duration preview. */
 export function TimeInputs({
-  value,
-  onChange,
-  showErrors,
-  resolved,
+  form,
+  disabled,
 }: {
-  value: TimeFields
-  onChange: (patch: Partial<TimeFields>) => void
-  showErrors: boolean
-  /** Overrides the result derived from `value` (e.g. exact times of an unedited entry). */
-  resolved?: ManualTimeResult
+  form: ReturnType<typeof useEntryTimes>
+  disabled?: boolean
 }) {
-  const { t } = useI18n()
-  const result = resolved ?? resolveTimeFields(value)
-  const error = !result.ok ? result.error : null
+  const { t, time } = useI18n()
+  const { fields, confirmed, error, useDuration, change, confirm, toggleMode } = form
+  const errorId = useId()
+  const [beforeFocus, setBeforeFocus] = useState<string | null>(null)
+  const input = (field: TimeField): InputHTMLAttributes<HTMLInputElement> => {
+    const invalid = error !== null && (error === 'invalidDuration' && !useDuration
+      ? field === 'endTime'
+      : error === 'endInFuture' && useDuration
+        ? field === 'duration'
+        : errorField[error] === field)
+    return {
+      disabled,
+      value: fields[field],
+      'aria-invalid': invalid,
+      'aria-describedby': invalid ? errorId : undefined,
+      onFocus: (event) => {
+        setBeforeFocus(event.currentTarget.value)
+        if (field !== 'date') event.currentTarget.select()
+      },
+      onChange: (event) => change(field, event.target.value),
+      onBlur: (event) => {
+        if (event.currentTarget.value !== beforeFocus) confirm(field)
+        setBeforeFocus(null)
+      },
+      onKeyDown: (event) => {
+        if (event.key === 'Escape' && beforeFocus !== null && beforeFocus !== event.currentTarget.value) {
+          event.preventDefault()
+          event.stopPropagation()
+          change(field, beforeFocus)
+        }
+      },
+    }
+  }
 
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="manual-grid">
         <label className="field field-date">
           <span>{t('manual.date')}</span>
-          <input
-            className="input"
-            type="date"
-            required
-            value={value.date}
-            onChange={(e) => onChange({ date: e.target.value })}
-          />
+          <input className="input" type="date" {...input('date')} />
         </label>
         <label className="field">
           <span>{t('manual.start')}</span>
-          <TimeInput
-            required
-            value={value.startTime}
-            aria-invalid={showErrors && error === 'invalidStart'}
-            onChange={(e) => onChange({ startTime: e.target.value })}
-          />
+          <TimeInput {...input('startTime')} />
         </label>
-        {value.useDuration ? (
+        {useDuration ? (
           <label className="field">
             <span>{t('manual.duration')}</span>
             <input
               className="input"
-              inputMode="decimal"
               placeholder={t('manual.durationPlaceholder')}
-              value={value.duration}
-              aria-invalid={showErrors && error === 'invalidDuration'}
-              onChange={(e) => onChange({ duration: e.target.value })}
+              {...input('duration')}
             />
           </label>
         ) : (
           <label className="field">
             <span>{t('manual.end')}</span>
-            <TimeInput
-              value={value.endTime}
-              aria-invalid={showErrors && error !== null && error !== 'invalidStart'}
-              onChange={(e) => onChange({ endTime: e.target.value })}
-            />
+            <TimeInput {...input('endTime')} />
           </label>
         )}
       </div>
       <div className="row wrap small">
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => onChange({ useDuration: !value.useDuration })}
-        >
-          {value.useDuration ? t('manual.useEnd') : t('manual.useDuration')}
+        <button type="button" className="link-btn" onClick={toggleMode} disabled={disabled}>
+          {useDuration ? t('manual.useEnd') : t('manual.useDuration')}
         </button>
         <span className="spacer" />
-        {result.ok ? (
-          <span className="muted">
-            {t('manual.preview', { duration: formatHM(durationMs(result.start, result.end)) })}
-            {result.overnight && ` · ${t('manual.nextDay')}`}
+        {error ? (
+          <span className="form-error" role="alert" id={errorId}>
+            {error === 'startInFuture' ? t('timer.errors.startInFuture') :
+              error === 'endInFuture' ? t('team.errors.inFuture') : t(`manual.errors.${error}`)}
           </span>
-        ) : (
-          showErrors && <span className="form-error">{t(`manual.errors.${result.error}`)}</span>
+        ) : confirmed && (
+          <span className="muted">
+            {t('manual.preview', { duration: formatHM(durationMs(confirmed.start, confirmed.end)) })}
+            {useDuration && ` · ${t('manual.end')}: ${time(confirmed.end)}`}
+            {!isSameDay(confirmed.start, confirmed.end) && ` · ${t('manual.nextDay')}`}
+          </span>
         )}
       </div>
     </div>

@@ -21,6 +21,8 @@ describe('parseClockTime', () => {
   it.each([
     ['14:30', 14, 30],
     ['9:05', 9, 5],
+    ['9:5', 9, 5],
+    ['0900', 9, 0],
     ['14.30', 14, 30],
     ['1430', 14, 30],
     ['930', 9, 30],
@@ -133,6 +135,20 @@ describe('resolveManualTimes', () => {
       error: 'invalidEnd',
     })
   })
+
+  it('rejects dates and DST-gap times instead of rolling them to valid ones', () => {
+    expect(resolveManualTimes({ date: '2035-02-29', startTime: '0900', endTime: '10:00' }, 'UTC'))
+      .toEqual({ ok: false, error: 'invalidDate' })
+    expect(resolveManualTimes({ date: '2026-03-29', startTime: '02:30', endTime: '04:00' }, 'Europe/Brussels'))
+      .toEqual({ ok: false, error: 'invalidStart' })
+    expect(resolveManualTimes({ date: '2026-03-28', startTime: '23:00', endTime: '02:30' }, 'Europe/Brussels'))
+      .toEqual({ ok: false, error: 'invalidEnd' })
+  })
+
+  it('accepts a future overnight span from duration', () => {
+    expect(resolveManualTimes({ date: '2035-12-31', startTime: '2300', duration: '2h' }, 'UTC'))
+      .toEqual({ ok: true, start: new Date('2035-12-31T23:00:00Z'), end: new Date('2036-01-01T01:00:00Z'), overnight: true })
+  })
 })
 
 describe('formatting', () => {
@@ -185,11 +201,27 @@ describe('applyInlineTime', () => {
     })
   })
 
-  it('rejects a start after the end', () => {
-    expect(applyInlineTime(at(9), at(10), 'start', '10:30')).toEqual({
+  it('rolls an earlier end clock time to the next day after a start edit', () => {
+    expect(applyInlineTime(at(9), at(10), 'start', '23:30')).toEqual({
+      ok: true,
+      start: at(23, 30),
+      end: at(10, 0, 22),
+      overnight: true,
+    })
+  })
+
+  it('rejects an equal end minute instead of adding a day when the start has seconds', () => {
+    expect(applyInlineTime(new Date(2026, 8, 21, 9, 0, 42), at(10), 'end', '0900')).toEqual({
       ok: false,
       error: 'invalidDuration',
     })
+  })
+
+  it('preserves both seconds and the repeated-hour instant when reformatting a clock', () => {
+    const start = new Date('2026-10-25T01:30:45.123Z')
+    const end = new Date('2026-10-25T02:05:12.000Z')
+    expect(applyInlineTime(start, end, 'start', '0230', 'Europe/Brussels'))
+      .toEqual({ ok: true, start, end, overnight: false })
   })
 
   it('rejects malformed times', () => {

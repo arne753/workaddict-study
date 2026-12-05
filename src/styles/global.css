@@ -994,8 +994,11 @@ button.entry-duration,
   color: var(--text);
 }
 .entry-duration .input.inline-input {
-  width: 5em;
+  width: 7em;
   text-align: right;
+}
+.inline-input[aria-busy='true'] {
+  opacity: 0.7;
 }
 /* In the flow (cards clip overflow); only shown while a value is invalid. */
 .inline-error {

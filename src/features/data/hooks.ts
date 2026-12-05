@@ -182,7 +182,21 @@ function restore(qc: QueryClient, snap: Snapshot | undefined) {
 }
 
 function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[]) {
-  qc.setQueriesData<TimeEntry[]>({ queryKey: keys.entries }, (old) => (old ? fn(old) : old))
+  for (const [key, list] of qc.getQueriesData<TimeEntry[]>({ queryKey: keys.entries })) {
+    if (!list) continue
+    const updated = fn(list)
+    const [, from, to] = key
+    if (typeof from === 'string' && typeof to === 'string') {
+      const lower = Date.parse(from)
+      const upper = Date.parse(to)
+      qc.setQueryData(key, updated.filter((entry) => {
+        const start = Date.parse(entry.start)
+        return start >= lower && start <= upper
+      }))
+    } else {
+      qc.setQueryData(key, updated)
+    }
+  }
 }
 
 const upsert = (e: TimeEntry) => (list: TimeEntry[]) => [...list.filter((x) => x.id !== e.id), e]
@@ -199,43 +213,31 @@ export interface MutationFeedback<T> {
   onError?: (error: unknown) => void
 }
 
-export function useSaveEntry(feedback?: MutationFeedback<void>) {
+export function useSaveEntry() {
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ entry, previousStart }: { entry: TimeEntry; previousStart?: string }) =>
       adapter.saveEntry(entry, previousStart),
-    onMutate: async ({ entry }) => {
-      const snap = await snapshot(qc, keys.entries)
-      patchEntries(qc, upsert(entry))
-      return snap
+    onSuccess: (entry) => patchEntries(qc, upsert(entry)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.entries })
     },
-    onSuccess: () => feedback?.onSuccess?.(undefined),
-    onError: (e, _v, snap) => {
-      restore(qc, snap)
-      feedback?.onError?.(e)
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.entries }),
   })
 }
 
 /** Creates several new entries in one commit (e.g. the same time for several members). */
-export function useSaveEntries(feedback?: MutationFeedback<void>) {
+export function useSaveEntries() {
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (entries: TimeEntry[]) => adapter.saveEntries(entries),
-    onMutate: async (entries) => {
-      const snap = await snapshot(qc, keys.entries)
+    onSuccess: (entries) => {
       patchEntries(qc, (list) => entries.reduce((l, e) => upsert(e)(l), list))
-      return snap
     },
-    onSuccess: () => feedback?.onSuccess?.(undefined),
-    onError: (e, _v, snap) => {
-      restore(qc, snap)
-      feedback?.onError?.(e)
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.entries })
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.entries }),
   })
 }
 

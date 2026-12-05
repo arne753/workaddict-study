@@ -109,10 +109,71 @@ describe('inline entry editing', () => {
     )
   })
 
+  it.each([
+    ['08:00', '09:00', '1:10', '21', '09:10'],
+    ['08:00', '09:00', '0:45', '21', '08:45'],
+    ['14:30', '15:30', '2:00', '21', '16:30'],
+    ['23:00', '23:30', '2:00', '22', '01:00'],
+    ['08:00', '09:00', '1h 10m', '21', '09:10'],
+    ['08:00', '09:00', '70m', '21', '09:10'],
+  ])('keeps %s while editing %s to a duration of %s', async (start, end, duration, day, expected) => {
+    const original = entry('bob', { start: `2035-09-21T${start}:00.000Z`, end: `2035-09-21T${end}:00.000Z` })
+    const { adapter } = await setup(bob, [original])
+    fireEvent.click(screen.getByRole('button', { name: 'Edit duration' }))
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Edit duration' })
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length])
+    fireEvent.change(input, { target: { value: duration } })
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+    expect(await stored(adapter)).toMatchObject({ start: original.start, end: `2035-09-${day}T${expected}:00.000Z` })
+  })
+
+  it('does not validate partial text until confirmation and retains invalid text on blur', async () => {
+    const original = entry('bob')
+    const { adapter } = await setup(bob, [original])
+    fireEvent.click(screen.getByRole('button', { name: 'Edit start time' }))
+    const input = screen.getByRole('textbox', { name: 'Edit start time' })
+    fireEvent.change(input, { target: { value: '08:' } })
+    expect(input).toHaveValue('08:')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => fireEvent.blur(input))
+    expect(screen.getByRole('alert')).toHaveTextContent('valid date and start time')
+    expect(input).toHaveValue('08:')
+    expect((await stored(adapter)).start).toBe(original.start)
+    fireEvent.change(input, { target: { value: '0830' } })
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+    expect((await stored(adapter)).start).toBe('2026-09-21T08:30:00.000Z')
+  })
+
+  it('opens the next editor with the committed values after a slow blur save', async () => {
+    const { adapter } = await setup(bob, [entry('bob')])
+    const save = adapter.saveEntry.bind(adapter)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    vi.spyOn(adapter, 'saveEntry').mockImplementationOnce(async (...args) => {
+      await gate
+      return save(...args)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit start time' }))
+    const start = screen.getByRole('textbox', { name: 'Edit start time' })
+    fireEvent.change(start, { target: { value: '0800' } })
+    fireEvent.blur(start)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit duration' }))
+    expect(start).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('textbox', { name: 'Edit duration' })).toBeNull()
+    await act(async () => release())
+    const duration = await screen.findByRole('textbox', { name: 'Edit duration' })
+    expect(duration).toHaveValue('2:00')
+    fireEvent.change(duration, { target: { value: '70m' } })
+    await act(async () => fireEvent.keyDown(duration, { key: 'Enter' }))
+    expect(await stored(adapter)).toMatchObject({ start: '2026-09-21T08:00:00.000Z', end: '2026-09-21T09:10:00.000Z' })
+  })
+
   it("shows another member's entry as plain text to a worker", async () => {
     await setup(bob, [entry('alice')])
     expect(screen.getByText('Standup')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit duration' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit start time' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 
@@ -134,13 +195,13 @@ describe('edit dialog', () => {
   const openDialog = () => fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
   const description = () => screen.getByRole('textbox', { name: 'Description' })
 
-  it('closes right after a valid save', async () => {
+  it('closes after a valid save is stored', async () => {
     const { adapter } = await setup(bob, [entry('bob')])
     openDialog()
     fireEvent.change(description(), { target: { value: 'Planning' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await waitFor(async () => expect((await stored(adapter)).description).toBe('Planning'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await stored(adapter)).description).toBe('Planning')
   })
 
   it('stays open with an error for invalid values', async () => {
@@ -151,16 +212,33 @@ describe('edit dialog', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('offers to open the dialog again with the typed values when the save fails', async () => {
+  it('keeps the dialog and draft open without reporting success when the save fails', async () => {
     const { adapter } = await setup(bob, [entry('bob')])
     vi.spyOn(adapter, 'saveEntry').mockRejectedValue(new StorageError('offline'))
     openDialog()
     fireEvent.change(description(), { target: { value: 'Planning' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
     expect(await screen.findByText('Could not save — you are offline.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Open again' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(description()).toHaveValue('Planning')
+    expect((await stored(adapter)).description).toBe('Standup')
+  })
+
+  it('edits a future duration without moving a precise start and previews the next-day end', async () => {
+    const original = entry('bob', { start: '2035-09-21T23:00:42.000Z', end: '2035-09-21T23:30:00.000Z' })
+    const { adapter } = await setup(bob, [original])
+    openDialog()
+    fireEvent.click(screen.getByRole('button', { name: 'Enter duration instead' }))
+    const duration = screen.getByLabelText('Duration')
+    fireEvent.change(duration, { target: { value: '2h' } })
+    fireEvent.blur(duration)
+    expect(duration).toHaveValue('2:00')
+    expect(screen.getByText(/End: 01:00 · ends the next day/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enter end time instead' }))
+    expect(screen.getByLabelText('End')).toHaveValue('01:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await stored(adapter)).toMatchObject({ start: original.start, end: '2035-09-22T01:00:42.000Z' })
   })
 })
 

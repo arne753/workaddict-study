@@ -1,11 +1,26 @@
 # Workaddict Study: external reviewer log
 
-**Decision: earlier implementation provisionally accepted; redesigned UI ready for review, not production acceptance.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, original repository links, or study records.
+**Decision: earlier implementation provisionally accepted; time-entry editing is ready for review, not production acceptance.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, original repository links, or study records.
 
 ## External review received
 
 - The reviewer inspected `HANDOFF.md`, the source repo, [permissions](src/domain/permissions.ts), [data hooks](src/features/data/hooks.ts), [study assignments](src/domain/study.ts), the [Pages workflow](.github/workflows/deploy.yml), and the [OAuth helper](login-helper/src/index.ts).
 - The reviewer independently confirmed the [earlier final Pages run](https://github.com/arne753/workaddict-study/actions/runs/47381562308) succeeded and the original data repository was private at that check. The implementation was provisionally accepted, not approved for production. Codex has **not** opened, cloned, or queried the original repository in this follow-up.
+
+## Time entry editing — December 5, 2026
+
+**Owner finding:** Existing inline editing was difficult for start, end, and duration. Codex traced the UI, time-zone conversion, mutation and storage paths. The old editor focused without selecting, could open a second field while a previous blur write was pending, and reported dialog saves before the write finished. Editing duration in the dialog could also round the unchanged start; Tracker did not reload entries past the next month.
+
+| Area | Codex response and evidence |
+| --- | --- |
+| Keyboard and confirmation | Real browser clicks select existing text; keyboard-only hour/minute replacement preserves the other part. Partial `09:` stays intact, invalid blur keeps it with an error, and Escape discards the draft. Valid blur and Enter persist. A delayed synthetic write completes before the next field opens. |
+| Duration and future dates | Browser: `08:00 + 1:10 → 09:10`, `08:00 + 0:45 → 08:45`, `14:30 + 2:00 → 16:30`, `23:00 + 2:00 → 01:00` next day. Compact clocks and unit durations worked in inline and form edits. A manual entry tomorrow and a dialog move more than a month ahead were stored; a full reload found the moved entry once with its new end. |
+| Save errors and totals | A deliberately rejected write left the draft and previous saved end visible. Tracker counted the full overnight entry on its start date, Calendar and Dashboard agreed on `4:55` for the worker's portion that day, and Statistics showed `6:55` for the visible week with its boundary clipping. These are existing grouping rules, with the same saved spans. |
+| Storage and roles | Future completed entries are permitted, while running-timer start/stop endpoints reject future values. The shared storage contract covers real adapter logic via in-memory and fake GitHub stores, and a cross-month move publishes both file changes together. In the browser, a Worker could not edit another member; a non-owner Team Leader edited another member and the change survived reload. |
+
+**Scope of evidence:** Browser interactions used the actual Study app and a local synthetic `RepoAdapter` fixture with persistence across refreshes; no GitHub credentials or study records were used. This is not a two-account GitHub App synchronization test. Authentication, token expiration, polling intervals, groups, assignments, and calendar layout were not changed. The original data repository was not accessed.
+
+**Checks:** Clean `npm ci --ignore-scripts`; 331 focused tests; full `npm test -- --maxWorkers=2 --testTimeout=15000` (1,131 passed in 83 files); build, login-helper and MCP type-checks, and MCP build passed. ESLint: 0 errors, 17 warnings. Production and full audits passed the high-severity gate, with only the existing moderate [`glob` advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) through ExcelJS. The final bundled demo also passed manual normalization on blur, inline duration save, and field-level Escape and save in the full dialog.
 
 ## Study interface redesign — December 5, 2026
 

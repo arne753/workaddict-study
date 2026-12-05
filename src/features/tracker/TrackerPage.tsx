@@ -1,4 +1,4 @@
-import { addMonths, endOfMonth, startOfMonth } from '../../domain/zoned'
+import { addMonths, startOfMonth } from '../../domain/zoned'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyState, Spinner } from '../../components/bits'
 import { useI18n } from '../../i18n'
@@ -30,7 +30,7 @@ export function TrackerPage() {
     const now = new Date()
     return {
       from: startOfMonth(addMonths(now, 1 - months)),
-      to: endOfMonth(addMonths(now, 1)),
+      to: new Date('9999-12-31T23:59:59.999Z'),
     }
   }, [months])
   const query = useEntries(range)

@@ -49,8 +49,7 @@ export function timeInputAttrs(f: TimeFormat) {
     type: 'text',
     autoComplete: 'off',
     spellCheck: false,
-    // 24h needs only digits and a separator; 12h also needs "am"/"pm".
-    inputMode: f === '12h' ? 'text' : 'decimal',
+    inputMode: 'text',
     placeholder: f === '12h' ? '9:00 AM' : '09:00',
   } as const
 }

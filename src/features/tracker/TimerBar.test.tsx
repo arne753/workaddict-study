@@ -208,6 +208,30 @@ describe('switching between timer and manual mode', () => {
     })
   })
 
+  it('creates a future overnight manual entry with compact clocks and a typed duration', async () => {
+    const { adapter } = await setupIdle()
+    tab('Manual')
+    fireEvent.click(screen.getByRole('button', { name: 'Enter duration instead' }))
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2035-09-21' } })
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '2300' } })
+    const duration = screen.getByLabelText('Duration')
+    fireEvent.focus(duration)
+    fireEvent.change(duration, { target: { value: '2:' } })
+    expect(duration).toHaveValue('2:')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.keyDown(duration, { key: 'Escape' })
+    expect(duration).toHaveValue('')
+    fireEvent.change(duration, { target: { value: '2h' } })
+    fireEvent.blur(duration)
+    expect(screen.getByLabelText('Start')).toHaveValue('23:00')
+    expect(screen.getByText(/End: 01:00 · ends the next day/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }))
+    await screen.findByText('Entry added.')
+    expect(await adapter.listAllEntries()).toMatchObject([
+      { start: '2035-09-21T23:00:00.000Z', end: '2035-09-22T01:00:00.000Z' },
+    ])
+  })
+
   it('ends the entry when manual mode was opened', async () => {
     vi.useFakeTimers({ now: at(10, 40), toFake: ['Date'] })
     const { adapter } = await setup(at(9))
@@ -241,6 +265,18 @@ describe('switching between timer and manual mode', () => {
     expect(
       screen.getByText('The duration must be more than 0 and at most 24 hours.'),
     ).toBeInTheDocument()
+    expect((await adapter.getTimer())?.start).toBe(at(9).toISOString())
+    expect(await adapter.listAllEntries()).toHaveLength(0)
+  })
+
+  it('refuses a future end when correcting a running timer', async () => {
+    vi.useFakeTimers({ now: at(10, 40), toFake: ['Date'] })
+    const { adapter } = await setup(at(9))
+    await switchToManual()
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '0830' } })
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '1100' } })
+    await stopAndSave()
+    expect(screen.getByRole('alert')).toHaveTextContent('The end cannot be in the future.')
     expect((await adapter.getTimer())?.start).toBe(at(9).toISOString())
     expect(await adapter.listAllEntries()).toHaveLength(0)
   })

@@ -141,6 +141,35 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
       ).rejects.toSatisfy((x: unknown) => isStorageError(x, 'invalid'))
     })
 
+    it('persists future manual entries and overnight edits across months without duplicating them', async () => {
+      await alice.setRole('bob', 'leader')
+      const start = '2099-12-30T23:00:42.000Z'
+      const [original] = await bob.saveEntries([entry('alice', start, '2099-12-30T23:30:00Z')])
+      const updated = await bob.saveEntry({ ...original!, start: '2100-01-31T23:00:42.000Z', end: '2100-02-01T01:00:42.000Z' }, start)
+      expect(await alice.listAllEntries()).toEqual([updated])
+      expect(await alice.listEntries({ from: new Date('2099-12-01T00:00:00Z'), to: new Date('2099-12-31T23:59:59Z') })).toEqual([])
+      expect(await alice.listEntries({ from: new Date('2100-01-01T00:00:00Z'), to: new Date('9999-12-31T23:59:59.999Z') })).toEqual([updated])
+    })
+
+    it('rejects malformed or rolled-over timestamps before storing single or batched entries', async () => {
+      const valid = entry('alice', '2099-03-01T08:00:00Z', '2099-03-01T09:00:00Z')
+      const invalid = { ...valid, start: '2099-02-29T08:00:00Z' }
+      await expect(alice.saveEntry({ ...valid, end: 'invalid' })).rejects.toMatchObject({ kind: 'invalid' })
+      await expect(alice.saveEntries([valid, invalid])).rejects.toMatchObject({ kind: 'invalid' })
+      expect(await alice.listAllEntries()).toEqual([])
+    })
+
+    it('rejects future running-timer times without changing the existing timer', async () => {
+      const fields = { description: '', projectId: null, tagIds: [] }
+      const future = new Date('2099-01-01T12:00:00Z')
+      await expect(bob.startTimer(fields, future)).rejects.toMatchObject({ kind: 'invalid' })
+      const { timer } = await bob.startTimer(fields)
+      await expect(bob.updateTimer({ start: future.toISOString() })).rejects.toMatchObject({ kind: 'invalid' })
+      await expect(bob.stopTimer(future)).rejects.toMatchObject({ kind: 'invalid' })
+      expect(await bob.getTimer()).toEqual(timer)
+      expect(await bob.listAllEntries()).toEqual([])
+    })
+
     it('starts, updates and stops a timer, creating an entry', async () => {
       const { timer } = await alice.startTimer(
         { description: 'Timer', projectId: 'p1', tagIds: ['t1'] },

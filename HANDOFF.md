@@ -18,6 +18,14 @@ GitHub access is the outer security boundary. [App permissions](src/domain/permi
 
 Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.json`, `timers/<login>.json`, and `entries/<login>/<YYYY-MM>.json` layout. Existing projects without assignments default to shared. **Projects → Assign access** replaces access for the selected projects only, including any old individual exceptions. Tags, issue and board references, AI attribution, IDs, and unknown metadata stay in existing records. Reassignment uses count previews and rejects stale previews and ID collisions; no production records were mapped. The Study interface does not register browser AI tools or expose AI/MCP setup.
 
+## Time entry editing — December 5, 2026
+
+- Tracker: click a start time, end time, or duration, type freely, then press Enter or leave the field to save. Escape cancels. Edit either part of a clock with normal text-selection keys, or replace the whole value. `0900` and `09:00` both work; duration accepts `1:10`, `1h 10m`, and `70m`.
+- In the dialog and manual form, leaving a field confirms its value and updates the preview; Save or Add entry writes the complete form. Changing duration keeps the exact start. A clock end before the start is on the next day; future completed entries are visible in Tracker. Invalid dates and nonexistent local clock times are rejected, and actual running timers cannot be moved into the future.
+- Confirmed writes update the history caches used by all four views. A failed write keeps the draft visible and does not change totals. Cross-month edits preserve the entry ID and metadata and update both monthly files in one commit.
+- Browser verification used only synthetic data: all four duration examples, keyboard selection and Escape, invalid blur and failed writes, future manual and dialog edits, refresh persistence without duplication, Tracker/Calendar/Statistics/Dashboard totals, and Worker versus non-owner Team Leader permissions. Details are in [REVIEW.md](REVIEW.md#time-entry-editing--december-5-2026). This does not satisfy live two-account GitHub acceptance.
+- Verification: 1,131 tests in 83 files, production build, login-helper and MCP type-checks, and MCP build passed. ESLint reported 0 errors and 17 warnings. Both audits reported no high or critical findings; the existing moderate [ExcelJS transitive `glob` advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) remains.
+
 ## Study interface redesign — December 5, 2026
 
 - Source release: [`28253121a27102bc9203015410eca4a59d7006af`](https://github.com/arne753/workaddict-study/commit/28253121a27102bc9203015410eca4a59d7006af). [GitHub Pages run 47498322400](https://github.com/arne753/workaddict-study/actions/runs/47498322400) succeeded; [the public site](https://arne753.github.io/workaddict-study/) returned HTTP 200 and served the redesigned landing page and built assets.

@@ -33,6 +33,7 @@ import type {
 } from './types'
 import {
   entriesCodec,
+  isIsoTimestamp,
   isLogin,
   metaCodec,
   ownerOfPath,
@@ -51,6 +52,20 @@ export const PATHS = {
 }
 
 const ENTRY_PATH = /^entries\/([^/]+)\/(\d{4}-\d{2})\.json$/
+
+function assertEntryTimes({ start, end }: TimeEntry): void {
+  const valid = (time: string) => isIsoTimestamp(time) &&
+    new Date(`${time.slice(0, 10)}T00:00:00.000Z`).toISOString().slice(0, 10) === time.slice(0, 10)
+  if (!valid(start) || !valid(end) || durationMs(start, end) <= 0) {
+    throw new StorageError('invalid', 'Entry must have valid times and end after it starts')
+  }
+}
+
+function assertTimerTime(time: Date): void {
+  if (!Number.isFinite(time.getTime()) || time.getTime() > Date.now()) {
+    throw new StorageError('invalid', 'Timer times must be valid and cannot be in the future')
+  }
+}
 const TIMER_PATH = /^timers\/([^/]+)\.json$/
 
 /** Entry or timer files whose owner login is valid; anything else in the repository is ignored. */
@@ -329,11 +344,12 @@ export class RepoAdapter implements StorageAdapter {
   // ---- entries -------------------------------------------------------------
 
   async listEntries(range: DateRange): Promise<TimeEntry[]> {
-    const months = new Set(monthKeysInRange(range.from, range.to))
+    const firstMonth = monthKey(range.from)
+    const lastMonth = monthKey(range.to)
     const files = await this.store.listFiles()
     const paths = [...files.keys()].filter((p) => {
       const m = ENTRY_PATH.exec(p)
-      return m !== null && isEntryPath(p) && months.has(m[2]!)
+      return m !== null && isEntryPath(p) && m[2]! >= firstMonth && m[2]! <= lastMonth
     })
     const from = range.from.getTime()
     const to = range.to.getTime()
@@ -356,9 +372,7 @@ export class RepoAdapter implements StorageAdapter {
 
   async saveEntry(entry: TimeEntry, previousStart?: string): Promise<TimeEntry> {
     const actor = await this.entryActor(entry.login)
-    if (durationMs(entry.start, entry.end) <= 0) {
-      throw new StorageError('invalid', 'Entry must end after it starts')
-    }
+    assertEntryTimes(entry)
     const isUpdate = previousStart !== undefined
     if (entry.projectId !== null) {
       const workspace = await this.getWorkspace()
@@ -377,20 +391,24 @@ export class RepoAdapter implements StorageAdapter {
     if (!addedVia) delete saved.addedVia
     const path = PATHS.entries(saved.login, monthKey(saved.start))
     const verb = isUpdate ? 'update' : 'add'
-    await this.writeFile(
-      path,
-      entriesCodec,
-      (cur) => [...(cur ?? []).filter((e) => e.id !== saved.id), saved],
-      `entry: ${verb} ${formatHM(durationMs(saved.start, saved.end))} ${quote(saved.description)}${actor}`,
-    )
-    // Moved to another month: remove the old copy after the new one is safely written.
-    if (isUpdate && monthKey(previousStart) !== monthKey(saved.start)) {
-      await this.writeFile(
-        PATHS.entries(saved.login, monthKey(previousStart)),
-        entriesCodec,
-        (cur) => (cur ?? []).filter((e) => e.id !== saved.id),
-        `entry: move ${quote(saved.description)} to ${monthKey(saved.start)}${actor}`,
-      )
+    const message = `entry: ${verb} ${formatHM(durationMs(saved.start, saved.end))} ${quote(saved.description)}${actor}`
+    const oldPath = isUpdate ? PATHS.entries(saved.login, monthKey(previousStart)) : path
+    const withoutSaved = (entries: TimeEntry[]) => entries.filter((item) => item.id !== saved.id)
+    if (oldPath === path) {
+      await this.writeFile(path, entriesCodec, (current) => [...withoutSaved(current ?? []), saved], message)
+    } else {
+      const writes = new Map<string, unknown>()
+      await this.store.writeMany(writes, message, async (snapshot) => {
+        const files = await snapshot()
+        for (const target of [oldPath, path]) {
+          const raw = await this.store.read<unknown>(target, files)
+          const decoded = entriesCodec.decode(raw ?? [], target)
+          if (decoded.unreadable) throw new StorageError('corruptData', undefined, { path: target })
+          const remaining = withoutSaved(decoded.value)
+          if (target === path) remaining.push(saved)
+          writes.set(target, entriesCodec.encode(remaining, decoded.rest))
+        }
+      })
     }
     return saved
   }
@@ -402,9 +420,7 @@ export class RepoAdapter implements StorageAdapter {
     // Check every entry before writing anything.
     for (const e of entries) {
       await this.entryActor(e.login)
-      if (durationMs(e.start, e.end) <= 0) {
-        throw new StorageError('invalid', 'Entry must end after it starts')
-      }
+      assertEntryTimes(e)
       if (!isProjectAllowed(workspace, e.login, e.projectId)) {
         throw new StorageError('projectNotAssigned')
       }
@@ -530,6 +546,7 @@ export class RepoAdapter implements StorageAdapter {
     now: Date = new Date(),
   ): Promise<{ timer: RunningTimer; stopped: TimeEntry | null }> {
     const me = await this.assertWritable()
+    assertTimerTime(now)
     if (fields.projectId !== null && !isProjectAllowed(await this.getWorkspace(), me.login, fields.projectId)) {
       throw new StorageError('projectNotAssigned')
     }
@@ -557,6 +574,10 @@ export class RepoAdapter implements StorageAdapter {
 
   async updateTimer(patch: TimerPatch, expectedId?: string): Promise<RunningTimer | null> {
     const me = await this.assertWritable()
+    if (patch.start !== undefined) {
+      if (!isIsoTimestamp(patch.start)) throw new StorageError('invalid', 'Invalid timer start')
+      assertTimerTime(new Date(patch.start))
+    }
     const projectAllowed = patch.projectId == null ||
       isProjectAllowed(await this.getWorkspace(), me.login, patch.projectId)
     return this.writeFile(
@@ -574,6 +595,7 @@ export class RepoAdapter implements StorageAdapter {
 
   async stopTimer(end: Date = new Date(), target?: TimerTarget): Promise<TimeEntry | null> {
     const { login, by } = await this.timerActor(target)
+    assertTimerTime(end)
     const timerPath = PATHS.timer(login)
     this.store.invalidate()
     const initial = await this.readFile(timerPath, timerCodec, await (this.store.listTimerFiles?.() ?? this.store.listFiles()))

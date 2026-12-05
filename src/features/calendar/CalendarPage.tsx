@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Spinner } from '../../components/bits'
 import { Modal } from '../../components/Modal'
 import { sessionKey, withActiveEntries } from '../../domain/intervals'
@@ -196,10 +196,10 @@ export default function CalendarPage() {
     !liveKeys.has(selectedKey) &&
     !adapter.readOnly &&
     (selected.login === user.login || access.can('editOthersEntries'))
-  const close = () => {
+  const close = useCallback(() => {
     setSelectedKey('')
     setEditing(false)
-  }
+  }, [])
   const renderSession = (
     entry: TimeEntry,
     start: number,

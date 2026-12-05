@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Time entry editing — 2026-12-05
+
+- Start, end, and duration select on click and accept free typing. Use `0900` or `09:00` for clocks and `1:10`, `1h 10m`, or `70m` for durations. Enter or valid focus loss confirms; Escape cancels the draft. The dialog and manual form use the same parsing and keep drafts until saved.
+- Future and overnight completed entries are supported. An earlier end clock means the next day; changing the duration keeps the exact start and calculates the end. Running timers still reject future start and end times.
+- Unsaved changes and failed writes no longer appear in totals. Confirmed edits update Tracker, Calendar, Statistics, and Dashboard. Date changes across storage months move the existing entry in one write without duplicating it.
+
 ## Study interface redesign — 2026-12-05
 
 - Replaced Team Now filters with a compact live Dashboard of all members, daily totals and progress, and in-place editing of your live timer description. Tracker no longer duplicates the dashboard.

@@ -2,12 +2,13 @@ import { getZone } from '../timeZone'
 import {
   addDays,
   atClockTime,
+  dateKey,
   differenceInCalendarDays,
   format,
   fromDateKey,
-  fromWallClock,
   isSameDay,
   startOfDay,
+  wallClock,
 } from './zoned'
 
 const MINUTE = 60_000
@@ -48,16 +49,33 @@ export function formatTime(d: Date | string | number, f: TimeFormat, zone = getZ
  */
 export function parseClockTime(input: string): { h: number; m: number } | null {
   const s = input.trim().toLowerCase().replace(/\s+/g, '')
-  const t = /^(\d{1,2})(?:[:.,h]?(\d{2}))?(?:([ap])\.?(?:m\.?)?)?$/.exec(s)
+  const t = /^(\d{1,2})(?:[:.,h](\d{1,2})|(\d{2}))?(?:([ap])\.?(?:m\.?)?)?$/.exec(s)
   if (!t) return null
   let h = Number(t[1])
-  const m = Number(t[2] ?? 0)
+  const m = Number(t[2] ?? t[3] ?? 0)
   if (m > 59) return null
-  if (t[3]) {
+  if (t[4]) {
     if (h < 1 || h > 12) return null
-    h = (h % 12) + (t[3] === 'p' ? 12 : 0)
+    h = (h % 12) + (t[4] === 'p' ? 12 : 0)
   } else if (h > 23) return null
   return { h, m }
+}
+
+function parseDay(input: string, zone: string): Date | null {
+  const day = fromDateKey(input, zone)
+  return day && Number.isFinite(day.getTime()) && dateKey(day, zone) === input ? day : null
+}
+
+type ClockTime = NonNullable<ReturnType<typeof parseClockTime>>
+
+function matchesClock(date: Date, clock: ClockTime, zone: string): boolean {
+  const { hours, minutes } = wallClock(date, zone)
+  return hours === clock.h && minutes === clock.m
+}
+
+function timeOnDay(day: Date, clock: ClockTime, zone: string): Date | null {
+  const time = atClockTime(day, clock.h, clock.m, zone)
+  return matchesClock(time, clock, zone) && isSameDay(time, day, zone) ? time : null
 }
 
 /**
@@ -65,10 +83,9 @@ export function parseClockTime(input: string): { h: number; m: number } | null {
  * the zone's clock shows then.
  */
 export function localDateTime(date: string, time: string, zone = getZone()): Date | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  const t = parseClockTime(time)
-  if (!d || !t) return null
-  return fromWallClock(Number(d[1]), Number(d[2]) - 1, Number(d[3]), t.h, t.m, zone)
+  const day = parseDay(date, zone)
+  const clock = parseClockTime(time)
+  return day && clock ? timeOnDay(day, clock, zone) : null
 }
 
 export type ManualTimeInput = {
@@ -76,34 +93,60 @@ export type ManualTimeInput = {
   startTime: string
 } & ({ endTime: string; duration?: undefined } | { duration: string; endTime?: undefined })
 
+export interface EntrySpan {
+  start: Date
+  end: Date
+}
+
+export type ManualTimeError = 'invalidStart' | 'invalidEnd' | 'invalidDuration' | 'invalidDate'
+
 export type ManualTimeResult =
-  | { ok: true; start: Date; end: Date; overnight: boolean }
-  | { ok: false; error: 'invalidStart' | 'invalidEnd' | 'invalidDuration' | 'invalidDate' }
+  | ({ ok: true; overnight: boolean } & EntrySpan)
+  | { ok: false; error: ManualTimeError }
+
+function resolvedSpan(start: Date, end: Date, zone: string): ManualTimeResult {
+  return { ok: true, start, end, overnight: !isSameDay(start, end, zone) }
+}
 
 /**
- * Resolves manual input into start/end. An end time earlier than (or equal to) the
- * start time is treated as ending on the following day.
+ * An earlier end clock time means the following day. Preserve exact instants for
+ * unchanged clocks when editing (including seconds and repeated DST hours).
  */
-export function resolveManualTimes(input: ManualTimeInput, zone = getZone()): ManualTimeResult {
-  const start = localDateTime(input.date, input.startTime, zone)
+export function resolveManualTimes(
+  input: ManualTimeInput,
+  zone = getZone(),
+  original?: EntrySpan,
+): ManualTimeResult {
+  const day = parseDay(input.date, zone)
+  if (!day) return { ok: false, error: 'invalidDate' }
+  const startClock = parseClockTime(input.startTime)
+  if (!startClock) return { ok: false, error: 'invalidStart' }
+  const sameDate = original && isSameDay(day, original.start, zone)
+  const start = sameDate && matchesClock(original.start, startClock, zone)
+    ? original.start
+    : timeOnDay(day, startClock, zone)
   if (!start) return { ok: false, error: 'invalidStart' }
 
   if (input.duration !== undefined) {
     const ms = parseDuration(input.duration)
     if (ms === null || !isValidDuration(ms)) return { ok: false, error: 'invalidDuration' }
-    return { ok: true, start, end: new Date(start.getTime() + ms), overnight: false }
+    return resolvedSpan(start, new Date(start.getTime() + ms), zone)
   }
 
-  let end = localDateTime(input.date, input.endTime, zone)
-  if (!end) return { ok: false, error: 'invalidEnd' }
-  let overnight = false
-  // Only an end strictly before the start rolls over; equal times are a zero duration (invalid).
-  if (end.getTime() < start.getTime()) {
-    end = addDays(end, 1, zone)
-    overnight = true
+  const endClock = parseClockTime(input.endTime)
+  if (!endClock) return { ok: false, error: 'invalidEnd' }
+  if (sameDate && matchesClock(original.end, endClock, zone)) {
+    if (start === original.start || isValidDuration(durationMs(start, original.end))) {
+      return resolvedSpan(start, original.end, zone)
+    }
   }
+  const startMinute = startClock.h * 60 + startClock.m
+  const endMinute = endClock.h * 60 + endClock.m
+  const endDay = endMinute < startMinute ? addDays(day, 1, zone) : day
+  const end = timeOnDay(endDay, endClock, zone)
+  if (!end) return { ok: false, error: 'invalidEnd' }
   if (!isValidDuration(durationMs(start, end))) return { ok: false, error: 'invalidDuration' }
-  return { ok: true, start, end, overnight }
+  return resolvedSpan(start, end, zone)
 }
 
 /** "1:05:09" — used by the live timer. */
@@ -132,7 +175,7 @@ export type InlineTimeField = 'start' | 'end' | 'duration'
 function atLocalTime(base: Date, time: string, zone: string): Date | null {
   const t = parseClockTime(time)
   if (!t) return null
-  return atClockTime(base, t.h, t.m, zone)
+  return timeOnDay(base, t, zone)
 }
 
 export type TimerStartResult =
@@ -158,9 +201,8 @@ export function resolveTimerStart(
 }
 
 /**
- * Applies an inline change to an entry's times, validated like manual entries:
- * a new start keeps the end, a new end lies on the start's day (or the next day when it is
- * earlier than the start), and a new duration keeps the start.
+ * A duration edit keeps the exact start. A clock edit keeps the other clock reading,
+ * rolling the end over midnight when needed.
  */
 export function applyInlineTime(
   start: Date,
@@ -169,29 +211,17 @@ export function applyInlineTime(
   input: string,
   zone = getZone(),
 ): ManualTimeResult {
-  let nextStart = start
-  let nextEnd = end
-  if (field === 'start') {
-    const s = atLocalTime(start, input, zone)
-    if (!s) return { ok: false, error: 'invalidStart' }
-    nextStart = s
-  } else if (field === 'end') {
-    const e = atLocalTime(start, input, zone)
-    if (!e) return { ok: false, error: 'invalidEnd' }
-    nextEnd = e.getTime() < start.getTime() ? addDays(e, 1, zone) : e
-  } else {
-    const ms = parseDuration(input)
-    if (ms === null) return { ok: false, error: 'invalidDuration' }
-    nextEnd = new Date(start.getTime() + ms)
-  }
-  if (!isValidDuration(durationMs(nextStart, nextEnd)))
-    return { ok: false, error: 'invalidDuration' }
-  return {
-    ok: true,
-    start: nextStart,
-    end: nextEnd,
-    overnight: !isSameDay(nextStart, nextEnd, zone),
-  }
+  return resolveManualTimes(
+    {
+      date: dateKey(start, zone),
+      startTime: field === 'start' ? input : formatTime(start, '24h', zone),
+      ...(field === 'duration'
+        ? { duration: input }
+        : { endTime: field === 'end' ? input : formatTime(end, '24h', zone) }),
+    },
+    zone,
+    { start, end },
+  )
 }
 
 /**
@@ -204,11 +234,19 @@ export function moveToDate(
   date: string,
   zone = getZone(),
 ): ManualTimeResult {
-  const day = fromDateKey(date, zone)
+  const day = parseDay(date, zone)
   if (!day) return { ok: false, error: 'invalidDate' }
   const days = differenceInCalendarDays(day, start, zone)
   const nextStart = addDays(start, days, zone)
   const nextEnd = addDays(end, days, zone)
+  const startClock = wallClock(start, zone)
+  const endClock = wallClock(end, zone)
+  if (!matchesClock(nextStart, { h: startClock.hours, m: startClock.minutes }, zone)) {
+    return { ok: false, error: 'invalidStart' }
+  }
+  if (!matchesClock(nextEnd, { h: endClock.hours, m: endClock.minutes }, zone)) {
+    return { ok: false, error: 'invalidEnd' }
+  }
   if (!isValidDuration(durationMs(nextStart, nextEnd)))
     return { ok: false, error: 'invalidDuration' }
   return {

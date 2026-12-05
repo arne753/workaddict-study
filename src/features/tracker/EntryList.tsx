@@ -17,7 +17,7 @@ import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useDeleteEntry, useLookups, useSaveEntry } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
-import { EntryEditModal, type EntryDraft } from './EntryEditModal'
+import { EntryEditModal } from './EntryEditModal'
 import { InlineEdit, InlineProject } from './InlineFields'
 import { useTimerActions } from './useTimerActions'
 import { TipButton } from '../../components/InfoTip'
@@ -44,24 +44,14 @@ export function groupByDay(entries: TimeEntry[]): DayGroup[] {
 
 type InlineField = 'description' | 'date' | InlineTimeField
 
-/** The one field being edited inline in the whole list. */
-interface Editing {
-  entryId: string
-  field: InlineField
-}
-
 function EntryRow({
-  entry,
+  entry: source,
   showMember,
   onEdit,
-  editing,
-  setEditing,
 }: {
   entry: TimeEntry
   showMember: boolean
   onEdit: (e: TimeEntry) => void
-  editing: InlineField | null
-  setEditing: (field: InlineField, active: boolean) => void
 }) {
   const { t, time, locale } = useI18n()
   const { user, adapter } = useSessionData()
@@ -72,6 +62,9 @@ function EntryRow({
   const errorText = useErrorText()
   const del = useDeleteEntry({ onSuccess: () => toast.info(t('entries.deleted')), onError })
   const save = useSaveEntry()
+  const [inline, setInline] = useState<{ field: InlineField; next?: InlineField } | null>(null)
+  const [lastSave, setLastSave] = useState<{ source: TimeEntry; saved: TimeEntry } | null>(null)
+  const entry = lastSave?.source === source ? lastSave.saved : source
   const { startTimer, busy } = useTimerActions()
   const access = useAccess()
   const editable =
@@ -81,7 +74,8 @@ function EntryRow({
   /** Saves a change; resolves to an error message for the field, or null on success. */
   const saveFields = async (patch: Partial<TimeEntry>): Promise<string | null> => {
     try {
-      await save.mutateAsync({ entry: { ...entry, ...patch }, previousStart: entry.start })
+      const saved = await save.mutateAsync({ entry: { ...entry, ...patch }, previousStart: entry.start })
+      setLastSave({ source, saved })
       return null
     } catch (e) {
       onError(e)
@@ -92,7 +86,9 @@ function EntryRow({
   const saveTime = (field: InlineTimeField) => (value: string) => {
     const r = applyInlineTime(new Date(entry.start), new Date(entry.end), field, value)
     if (!r.ok) return Promise.resolve(t(`manual.errors.${r.error}`))
-    return saveFields({ start: r.start.toISOString(), end: r.end.toISOString() })
+    const start = r.start.getTime() === Date.parse(entry.start) ? entry.start : r.start.toISOString()
+    const end = r.end.getTime() === Date.parse(entry.end) ? entry.end : r.end.toISOString()
+    return start === entry.start && end === entry.end ? Promise.resolve(null) : saveFields({ start, end })
   }
 
   const saveDate = (value: string) => {
@@ -103,9 +99,10 @@ function EntryRow({
 
   const field = (name: InlineField) => ({
     editable,
-    editing: editing === name,
-    onStart: () => setEditing(name, true),
-    onDone: () => setEditing(name, false),
+    editing: inline?.field === name,
+    onStart: () => setInline((current) => current ? { ...current, next: name } : { field: name }),
+    onDone: () => setInline((current) => current?.next ? { field: current.next } : null),
+    onFailed: () => setInline({ field: name }),
   })
 
   return (
@@ -151,7 +148,6 @@ function EntryRow({
         <InlineEdit
           {...field('duration')}
           className="entry-duration"
-          inputMode="decimal"
           display={formatHM(durationMs(entry.start, entry.end))}
           initial={formatHM(durationMs(entry.start, entry.end))}
           label={t('entries.editDuration')}
@@ -177,6 +173,7 @@ function EntryRow({
               <TipButton
                 className="btn btn-icon"
                 tip={t('common.edit')}
+                disabled={inline !== null || save.isPending}
                 onClick={() => onEdit(entry)}
               >
                 <Icon name="edit" size={16} />
@@ -184,6 +181,7 @@ function EntryRow({
               <TipButton
                 className="btn btn-icon"
                 tip={t('common.delete')}
+                disabled={inline !== null || save.isPending}
                 onClick={async () => {
                   if (await confirm({ message: t('entries.deleteConfirm') })) {
                     del.mutate(entry)
@@ -201,6 +199,7 @@ function EntryRow({
           <InlineProject
             projects={workspace?.projects.filter((item) => item.id === entry.projectId || isProjectAllowed(workspace, entry.login, item.id)) ?? []}
             value={entry.projectId}
+            disabled={inline !== null || save.isPending}
             onSave={(projectId) => void saveFields({ projectId })}
           />
         ) : (
@@ -217,22 +216,9 @@ function EntryRow({
 
 export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showMember: boolean }) {
   const { t, locale } = useI18n()
-  const toast = useToast()
-  const errorText = useErrorText()
-  const [editingEntry, setEditingEntry] = useState<{ entry: TimeEntry; draft?: EntryDraft } | null>(
-    null,
-  )
-  const [inline, setInline] = useState<Editing | null>(null)
+  const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null)
+  const closeEditor = useCallback(() => setEditingEntry(null), [])
   const groups = useMemo(() => groupByDay(entries), [entries])
-
-  // Leaving a field only clears the state if no other field was opened meanwhile.
-  const setInlineFor = useCallback(
-    (entryId: string) => (field: InlineField, active: boolean) =>
-      setInline((cur) =>
-        active ? { entryId, field } : cur?.entryId === entryId && cur.field === field ? null : cur,
-      ),
-    [],
-  )
 
   const dayLabel = (d: Date) =>
     isToday(d)
@@ -260,25 +246,16 @@ export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showM
               key={e.id}
               entry={e}
               showMember={showMember}
-              onEdit={(entry) => setEditingEntry({ entry })}
-              editing={inline?.entryId === e.id ? inline.field : null}
-              setEditing={setInlineFor(e.id)}
+              onEdit={setEditingEntry}
             />
           ))}
         </section>
       ))}
       {editingEntry && (
         <EntryEditModal
-          key={editingEntry.entry.id}
-          entry={editingEntry.entry}
-          draft={editingEntry.draft}
-          onClose={() => setEditingEntry(null)}
-          onSaveFailed={(draft, error) =>
-            toast.error(errorText(error), {
-              label: t('entries.openAgain'),
-              run: () => setEditingEntry({ entry: editingEntry.entry, draft }),
-            })
-          }
+          key={editingEntry.id}
+          entry={editingEntry}
+          onClose={closeEditor}
         />
       )}
     </>
