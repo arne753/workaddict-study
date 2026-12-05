@@ -2,9 +2,10 @@
 
 ## Status
 
-**GitHub App sign-in works for the owner; production acceptance remains pending.** The owner reported signing in and opening the private synthetic sandbox after the OAuth fix. This UI iteration did not change the App, token expiration, Worker, or deployment variables. Two-account synchronization has not been tested; no original data repository was opened or changed. Do not connect it without explicit approval.
+**Cutover is prepared; production App access/sign-in still needs the owner.** The owner reports completing the real two-account acceptance in the private sandbox with a friend. With explicit cutover approval, Codex independently verified production privacy, collaborator roles, preserved data compatibility and recovery. No production Git writes, history edits, imports, timer changes or identity mappings were performed. The OAuth App, non-expiring authorization policy, Worker and deployment variables were left unchanged.
 
 - Site: [Workaddict Study](https://arne753.github.io/workaddict-study/). Source: [arne753/workaddict-study](https://github.com/arne753/workaddict-study), `main`.
+- [Synthetic-only preview](https://workaddict-study-preview.pages.dev/) runs on a separate origin with no production App configuration and no API connections. Candidate PRs produce the `study-synthetic-preview` artifact. Do not use any real credentials there.
 - Authentication: [`workaddict-study-by-arne753`](https://github.com/apps/workaddict-study-by-arne753), [Study Worker](https://workaddict-study-login.arne753.workers.dev), callback `https://arne753.github.io/workaddict-study/`.
 - Owner setup, two-account script, identity rehearsal, and backup/cutover/rollback: [DEPLOYMENT.md](DEPLOYMENT.md).
 - External reviewer conversation and evidence: [REVIEW.md](REVIEW.md). [CHANGELOG.md](CHANGELOG.md) covers the release changes.
@@ -17,6 +18,13 @@ React/Vite on static Pages, hash routing, TanStack Query for workspace-local rea
 GitHub access is the outer security boundary. [App permissions](src/domain/permissions.ts) and [repository mutations](src/storage/repoAdapter.ts) prevent Workers from modifying other users’ entries or timers **in the app**. A stored Editor has Worker permissions without a migration. GitHub repository admins are Team Leaders and only they assign roles. Direct GitHub Write collaborators can bypass app policy. [Study assignments](src/domain/study.ts) limit project choices for new work, not historical visibility. Only run trusted apps on the Pages origin or use a dedicated hostname.
 
 Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.json`, `timers/<login>.json`, and `entries/<login>/<YYYY-MM>.json` layout. Existing projects without assignments default to shared. **Projects → Assign access** replaces access for the selected projects only, including any old individual exceptions. Tags, issue and board references, AI attribution, IDs, and unknown metadata stay in existing records. Reassignment uses count previews and rejects stale previews and ID collisions; no production records were mapped. The Study interface does not register browser AI tools or expose AI/MCP setup.
+
+## Production launch preparation — December 5, 2026
+
+- Owner-only custody: `%LOCALAPPDATA%\WorkaddictStudy\Backups\2026-12-05-production-cutover` contains the DPAPI-encrypted full-history Git bundle and baseline. All advertised refs and the default branch were restored into a fresh local mirror and checked by full Git fsck. Exact entry/project counts, ID-set hashes, historical duration and the unapproved Clockify identity worksheet are retained privately. The source checkout and staging do not contain this data.
+- The restored snapshot opened with no app write needed, no data diagnostics, no duplicate entry/project IDs and no active timers at the check. The owner is the only repository admin and the ordinary collaborator resolves to Worker; no role write was needed. Production refs were stable during backup. No user login to production was tested by Codex.
+- Release checks: 1,133 tests in 84 files; app and isolated preview builds; Worker and MCP type-checks; lint with no errors; production audit with no high or critical findings. See [the source release PR](https://github.com/arne753/workaddict-study/pull/6) for CI evidence.
+- Finish at [DEPLOYMENT.md → owner actions](DEPLOYMENT.md#finish-production-cutover--owner-actions). Keep production writes out of routine releases. See the [release and preview procedure](DEPLOYMENT.md#routine-development-and-releases) and the [private backup and rollback procedure](DEPLOYMENT.md#private-backups-and-rollback).
 
 ## Time entry editing — December 5, 2026
 
@@ -53,4 +61,4 @@ Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.j
 
 ## Next handoff
 
-When a second account is available, follow the [owner and friend runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox): separate GitHub App sessions, the approved sandbox only, and start/edit/project-change/stop observed in both directions. Keep any run evidence free of secrets. Only after acceptance may the owner approve a private backup and real-data cutover. Large first-load histories, write-branch protections, and timing under rate limits are deployment-specific; the foreground poll interval is a target, not a guarantee.
+Finish the [production installation and first sign-in](DEPLOYMENT.md#finish-production-cutover--owner-actions) before inviting users. For future live regressions, repeat the [owner and friend sandbox runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox) with separate App sessions. Large first-load histories, branch write rules and timing under rate limits are deployment-specific; the foreground poll interval is a target, not a guarantee.
