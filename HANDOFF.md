@@ -20,10 +20,15 @@ Data stays in the upstream-compatible `tracker.json`, `workspace.json`, `roles.j
 
 ## Study interface redesign — December 5, 2026
 
+- Source release: [`28253121a27102bc9203015410eca4a59d7006af`](https://github.com/arne753/workaddict-study/commit/28253121a27102bc9203015410eca4a59d7006af). [GitHub Pages run 47498322400](https://github.com/arne753/workaddict-study/actions/runs/47498322400) succeeded; [the public site](https://arne753.github.io/workaddict-study/) returned HTTP 200 and served the redesigned landing page and built assets.
 - **Dashboard** shows the entire team, active timers first, and a daily comparison. Update the description from Tracker or Team Now without restarting the timer. The foreground eight-second timer poll remains unchanged; history and timers still use separate reads.
 - **Calendar** defaults to the current Monday–Sunday week and your own calendar. Day and Week use a fixed 00:00–24:00 wall-clock axis in the effective zone, with elapsed-duration block heights. Overnight sessions split at midnight and overlaps get separate lanes. Clock changes split blocks at the offset transition: skipped times stay empty; repeated times share the row in separate lanes. Totals sum elapsed times, even for overlapping entries. Month remains a compact overview; narrow weeks scroll horizontally and Day fits without horizontal scrolling.
 - **People** manages groups, bulk add, and role changes for GitHub admins. **Projects** manages shared and group-only access, including assignment when creating a project. Settings keeps appearance, account, time zone and timer preferences. Sensitive data tools live under **Advanced / Data Management** for Team Leaders; browser-local credential recovery stays available to the individual user.
 - [Synthetic screenshots](docs/screenshots/README.md) show five desktop views and mobile layouts; the populated weekly image uses 21 demo sessions. See [REVIEW.md](REVIEW.md) for the UI verification and remaining acceptance checks.
+
+**Local verification:** clean `npm ci --ignore-scripts`; 1,107 tests in 83 files (`--maxWorkers=2 --testTimeout=15000` for the slower local Excel test); lint (0 errors, 19 warnings); Pages build; Worker and MCP type-checks; MCP build. Both dependency audits show no high or critical findings. The moderate [`glob` advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) is reported against six packages through ExcelJS’s archive dependencies. No compatible fix was available; Excel export was kept rather than forcing a breaking dependency change.
+
+**Public verification:** `node scripts/verify-study-deployment.mjs https://workaddict-study-login.arne753.workers.dev` passed Pages CSP and callback referrer-policy checks, Worker CORS, invalid callback and `no-store` checks, and GitHub’s rejection of an inert code through the live Worker. That probe did not use an authorized user credential or open a data repository.
 
 ## Authentication diagnosis and verification
 
