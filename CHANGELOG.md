@@ -1,5 +1,14 @@
 # Study edition changelog
 
+## Study interface redesign — 2026-12-05
+
+- Replaced Team Now filters with a compact live Dashboard of all members, daily totals and progress, and in-place editing of your live timer description. Tracker no longer duplicates the dashboard.
+- Replaced weekly day cards with a seven-column hourly grid and added a full-width day view. Sessions use real start times and elapsed heights, with daily totals, overlap lanes, local midnight and clock-change handling, zoom, and member selection. Month remains available.
+- Added People for roles and individual or bulk group membership. Projects now requires an explicit access choice for creation and can move selected shared projects into one or more groups in one workspace write. Legacy Editor is treated as Worker; only GitHub repository admins can assign roles.
+- Removed visible tags, issue and board inputs, and AI/MCP setup without migrating legacy metadata. Moved backup, import and historical reassignment into a collapsed admin section. Existing GitHub App configuration, persistent sign-in, and live polling are unchanged.
+- Updated study help, invitations, and the [synthetic screenshot gallery](docs/screenshots/README.md). Two-account GitHub acceptance remains pending.
+- Updated compatible transitive dependencies flagged by the audit. Retained ExcelJS export; the remaining moderate `glob` advisory has no compatible fix in its archive dependency tree.
+
 ## Live OAuth fix — 2026-12-04
 
 - Fixed a Cloudflare compatibility error that stopped the hosted Worker before it contacted GitHub. Outbound exchange now uses manual redirect handling and rejects redirects without forwarding the credentials.

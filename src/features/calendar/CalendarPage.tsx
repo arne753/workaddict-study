@@ -1,17 +1,137 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Spinner } from '../../components/bits'
 import { Modal } from '../../components/Modal'
-import { dateKey, format, fromDateKey } from '../../domain/zoned'
+import { sessionKey, withActiveEntries } from '../../domain/intervals'
 import { durationMs, formatHM } from '../../domain/time'
-import { sessionKey } from '../../domain/intervals'
 import type { TimeEntry } from '../../domain/types'
+import { dateKey, format, fromDateKey } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
 import { useZone } from '../../timeZone'
 import { useSessionData } from '../auth/AuthContext'
-import { useAccess, useAllEntries, useLookups } from '../data/hooks'
+import { useAccess, useAllEntries, useLookups, useTimers } from '../data/hooks'
 import { EntryEditModal } from '../tracker/EntryEditModal'
-import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
-import { CALENDAR_VIEWS, calendarDays, stepCalendar, type CalendarView } from './calendar'
+import { useNow } from '../tracker/useNow'
+import {
+  CALENDAR_MINUTES,
+  CALENDAR_VIEWS,
+  calendarDays,
+  dayTimeline,
+  stepCalendar,
+  type CalendarDay,
+  type CalendarView,
+} from './calendar'
+import './calendar.css'
+
+const HOURS = Array.from({ length: 25 }, (_, hour) => hour)
+const ZOOM_LEVELS = [36, 56, 80]
+
+function TimeGrid({
+  days,
+  zone,
+  today,
+  hourHeight,
+  renderSession,
+}: {
+  days: CalendarDay[]
+  zone: string
+  today: string
+  hourHeight: number
+  renderSession: (
+    entry: TimeEntry,
+    start: number,
+    end: number,
+    position?: CSSProperties,
+    clockChange?: boolean,
+  ) => React.ReactNode
+}) {
+  const { t, locale } = useI18n()
+  const scroll = useRef<HTMLDivElement>(null)
+  const lastHeight = useRef(0)
+  const timelines = useMemo(() => days.map((day) => dayTimeline(day, zone)), [days, zone])
+  const firstMinute = Math.min(
+    ...timelines.flatMap(({ blocks }) => blocks.map(({ minute }) => minute)),
+  )
+  useLayoutEffect(() => {
+    if (!scroll.current || lastHeight.current === hourHeight) return
+    const hour = lastHeight.current
+      ? scroll.current.scrollTop / lastHeight.current
+      : Number.isFinite(firstMinute)
+        ? Math.max(0, Math.floor(firstMinute / 60) - 1)
+        : 8
+    scroll.current.scrollTop = hour * hourHeight
+    lastHeight.current = hourHeight
+  }, [firstMinute, hourHeight])
+
+  return (
+    <div
+      ref={scroll}
+      className={`time-grid-scroll ${days.length === 1 ? 'time-grid-single' : ''}`}
+      role="region"
+      aria-label={t('study.timeGrid')}
+      tabIndex={0}
+      style={{ '--columns': days.length, '--hour-height': `${hourHeight}px` } as CSSProperties}
+    >
+      <div className="time-grid">
+        <div className="time-grid-corner muted small" title={zone}>
+          {t('study.hours')}
+        </div>
+        {days.map((day, index) => {
+          const key = dateKey(day.start, zone)
+          return (
+            <header key={key} className="time-grid-head" data-today={key === today || undefined}>
+              <span className="time-grid-weekday">
+                {format(day.start, 'EEE', { locale }, zone)}
+              </span>
+              <strong className="time-grid-date" aria-current={key === today ? 'date' : undefined}>
+                {format(day.start, 'd', { locale }, zone)}
+              </strong>
+              <span className="time-grid-total" title={t('study.dayTotal')}>
+                {formatHM(day.totalMs)}
+                {timelines[index]?.clockChange && (
+                  <abbr title={t('study.clockChange')}> · DST</abbr>
+                )}
+              </span>
+            </header>
+          )
+        })}
+        <div className="time-grid-axis" aria-hidden="true">
+          {HOURS.map((hour) => (
+            <span key={hour} style={{ top: `${(hour / 24) * 100}%` }}>
+              {String(hour).padStart(2, '0')}:00
+            </span>
+          ))}
+        </div>
+        {days.map((day, index) => {
+          const key = dateKey(day.start, zone)
+          const timeline = timelines[index]!
+          return (
+            <section
+              key={key}
+              aria-label={format(day.start, 'PPPP', { locale }, zone)}
+              className="time-grid-column"
+              data-today={key === today || undefined}
+            >
+              {timeline.blocks.map(({ entry, start, end, minute, minutes, lane, lanes }) =>
+                renderSession(
+                  entry,
+                  start,
+                  end,
+                  {
+                    top: `${(minute / CALENDAR_MINUTES) * 100}%`,
+                    height: `${(minutes / CALENDAR_MINUTES) * 100}%`,
+                    insetInlineStart: `${(lane / lanes) * 100}%`,
+                    width: `${100 / lanes}%`,
+                  },
+                  timeline.clockChange,
+                ),
+              )}
+            </section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 export default function CalendarPage() {
   const { t, time, dateTime, locale } = useI18n()
@@ -19,64 +139,166 @@ export default function CalendarPage() {
   const { adapter, user } = useSessionData()
   const access = useAccess()
   const query = useAllEntries({ live: true })
+  const timers = useTimers()
   const lookups = useLookups()
   const [view, setView] = useState<CalendarView>('week')
   const [date, setDate] = useState(() => new Date())
-  const [member, setMember] = useState('')
-  const [group, setGroup] = useState('')
-  const [selected, setSelected] = useState<TimeEntry | null>(null)
+  const [member, setMember] = useState(user.login)
+  const [zoom, setZoom] = useState(1)
+  const [selectedKey, setSelectedKey] = useState('')
   const [editing, setEditing] = useState(false)
-  const groups = lookups.workspace?.study?.groups ?? []
-  const groupMembers = groups.find((item) => item.id === group)?.members
+  const running = useMemo(
+    () => (timers.data ?? []).filter((entry) => !member || entry.login === member),
+    [timers.data, member],
+  )
+  const now = useNow(true, running.length ? 1000 : 60_000)
+  const today = dateKey(now, zone)
+  const entries = useMemo(
+    () => (query.data ?? []).filter((entry) => !member || entry.login === member),
+    [query.data, member],
+  )
+  const liveUntil = running.length ? now : 0
+  const displayed = useMemo(
+    () => withActiveEntries(entries, running, liveUntil),
+    [entries, running, liveUntil],
+  )
+  const liveKeys = useMemo(
+    () => new Set(displayed.slice(entries.length).map(sessionKey)),
+    [displayed, entries.length],
+  )
   const members = useMemo(
     () =>
       [
         ...new Set([
+          user.login,
           ...lookups.members.map(({ login }) => login),
           ...(query.data ?? []).map(({ login }) => login),
+          ...(timers.data ?? []).map(({ login }) => login),
         ]),
       ].sort(),
-    [lookups.members, query.data],
+    [user.login, lookups.members, query.data, timers.data],
   )
   const days = useMemo(
-    () =>
-      calendarDays(
-        date,
-        view,
-        (query.data ?? []).filter(
-          (entry) =>
-            (!member || entry.login === member) &&
-            (!groupMembers || groupMembers.includes(entry.login)),
-        ),
-        zone,
-      ),
-    [date, view, query.data, member, groupMembers, zone],
+    () => calendarDays(date, view, displayed, zone),
+    [date, view, displayed, zone],
   )
   const title =
     view === 'month'
-      ? format(date, 'LLLL yyyy', { locale })
+      ? format(date, 'LLLL yyyy', { locale }, zone)
       : view === 'day'
-        ? format(date, 'PPPP', { locale })
-        : `${format(days[0]!.start, 'PP', { locale })} – ${format(days.at(-1)!.start, 'PP', { locale })}`
+        ? format(date, 'PPPP', { locale }, zone)
+        : `${format(days[0]!.start, 'PP', { locale }, zone)} – ${format(days.at(-1)!.start, 'PP', { locale }, zone)}`
+  const selected = selectedKey
+    ? displayed.find((entry) => sessionKey(entry) === selectedKey)
+    : undefined
   const canEdit =
     selected &&
+    !liveKeys.has(selectedKey) &&
     !adapter.readOnly &&
     (selected.login === user.login || access.can('editOthersEntries'))
   const close = () => {
-    setSelected(null)
+    setSelectedKey('')
     setEditing(false)
   }
+  const renderSession = (
+    entry: TimeEntry,
+    start: number,
+    end: number,
+    position?: CSSProperties,
+    clockChange?: boolean,
+  ) => {
+    const key = sessionKey(entry)
+    const isRunning = liveKeys.has(key)
+    const project = lookups.project(entry.projectId)
+    const name = project?.name ?? t('common.noProject')
+    const description = entry.description || t('common.noDescription')
+    const length = formatHM(end - start)
+    const when = (instant: string) =>
+      clockChange ? `${dateTime(instant)} ${format(instant, 'OOOO', {}, zone)}` : dateTime(instant)
+    const label = `${name} · ${description} · ${entry.login} · ${when(entry.start)} – ${isRunning ? t('study.running') : when(entry.end)} · ${formatHM(durationMs(entry.start, entry.end))}`
+    return (
+      <button
+        className={`calendar-entry ${position ? 'calendar-session' : ''}`}
+        type="button"
+        key={`${key}/${start}`}
+        style={{ ...position, '--calendar-color': project?.color } as CSSProperties}
+        aria-label={label}
+        title={`${label}\n${time(start)} – ${time(end)} · ${length}`}
+        onClick={() => setSelectedKey(key)}
+      >
+        <span className="calendar-session-meta">
+          <strong>{name}</strong>
+          <span>{length}</span>
+        </span>
+        {(!position || ((end - start) / 3_600_000) * ZOOM_LEVELS[zoom]! >= 44) && (
+          <span className="calendar-entry-description">{description}</span>
+        )}
+        {(!position || !member) && <span className="calendar-session-member">{entry.login}</span>}
+      </button>
+    )
+  }
+
   return (
     <>
       <div className="page-head">
-        <h1>{t('nav.calendar')}</h1>
+        <div>
+          <h1>{t('nav.calendar')}</h1>
+          <p className="muted small calendar-subtitle">{t('study.calendarSubtitle', { zone })}</p>
+        </div>
       </div>
-      <section className="card study-calendar" aria-label={t('nav.calendar')}>
-        <div className="row wrap study-filters">
-          <label className="field">
-            <span>{t('study.calendarView')}</span>
+      <section className="card study-calendar" aria-label={t('nav.calendar')} data-tour="calendar">
+        <div className="calendar-toolbar">
+          <div className="row wrap calendar-heading">
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label={t(`study.previous_${view}`)}
+              onClick={() => setDate(stepCalendar(date, view, -1, zone))}
+            >
+              ‹
+            </button>
+            <button type="button" className="btn" onClick={() => setDate(new Date())}>
+              {t('stats.presets.today')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label={t(`study.next_${view}`)}
+              onClick={() => setDate(stepCalendar(date, view, 1, zone))}
+            >
+              ›
+            </button>
+            <label className="calendar-date-picker">
+              <span>{title}</span>
+              <input
+                aria-label={t('manual.date')}
+                className="input"
+                type="date"
+                value={dateKey(date, zone)}
+                onChange={(event) => {
+                  const next = fromDateKey(event.target.value, zone)
+                  if (next && dateKey(next, zone) === event.target.value) setDate(next)
+                }}
+              />
+            </label>
+          </div>
+          <div className="row wrap calendar-controls">
             <select
               className="input"
+              aria-label={t('study.member')}
+              value={member}
+              onChange={(event) => setMember(event.target.value)}
+            >
+              <option value="">{t('study.allMembers')}</option>
+              {members.map((login) => (
+                <option key={login} value={login}>
+                  {login === user.login ? t('study.myCalendar') : login}
+                </option>
+              ))}
+            </select>
+            <select
+              className="input"
+              aria-label={t('study.calendarView')}
               value={view}
               onChange={(event) => setView(event.target.value as CalendarView)}
             >
@@ -86,94 +308,63 @@ export default function CalendarPage() {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="field">
-            <span>{t('manual.date')}</span>
-            <input
-              className="input"
-              type="date"
-              value={dateKey(date)}
-              onChange={(event) => {
-                const next = fromDateKey(event.target.value)
-                if (next) setDate(next)
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>{t('study.member')}</span>
-            <select
-              className="input"
-              value={member}
-              onChange={(event) => setMember(event.target.value)}
-            >
-              <option value="">{t('study.allMembers')}</option>
-              {members.map((login) => (
-                <option key={login}>{login}</option>
-              ))}
-            </select>
-          </label>
-          <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
+            {view !== 'month' && (
+              <div className="row calendar-zoom" role="group" aria-label={t('study.zoom')}>
+                <button
+                  className="btn btn-icon"
+                  type="button"
+                  aria-label={t('study.zoomOut')}
+                  disabled={zoom === 0}
+                  onClick={() => setZoom(zoom - 1)}
+                >
+                  −
+                </button>
+                <button
+                  className="btn btn-icon"
+                  type="button"
+                  aria-label={t('study.zoomIn')}
+                  disabled={zoom === ZOOM_LEVELS.length - 1}
+                  onClick={() => setZoom(zoom + 1)}
+                >
+                  +
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="row wrap calendar-heading">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setDate(stepCalendar(date, view, -1))}
-          >
-            {t('study.previous')}
-          </button>
-          <button type="button" className="btn" onClick={() => setDate(new Date())}>
-            {t('stats.presets.today')}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setDate(stepCalendar(date, view, 1))}
-          >
-            {t('study.next')}
-          </button>
-          <h2>{title}</h2>
-        </div>
-        {query.isError && (
-          <p role="alert" className="muted">
+        {(query.isError || timers.isError) && (
+          <p role="alert" className="muted calendar-notice">
             {t('study.syncError')}
           </p>
         )}
-        {query.isPending ? (
+        {query.isPending || timers.isPending ? (
           <Spinner label={t('common.loading')} />
+        ) : view !== 'month' ? (
+          <TimeGrid
+            key={`${view}/${dateKey(days[0]!.start, zone)}/${member}`}
+            days={days}
+            zone={zone}
+            today={today}
+            hourHeight={ZOOM_LEVELS[zoom]!}
+            renderSession={renderSession}
+          />
         ) : (
-          <div className={`calendar-grid calendar-${view}`}>
-            {days.map((day) => (
-              <section
-                key={day.start.getTime()}
-                className={
-                  view === 'month' && !day.inMonth ? 'calendar-day outside-month' : 'calendar-day'
-                }
-              >
-                <h3>{format(day.start, 'EEE d', { locale })}</h3>
-                {day.blocks.map(({ entry, start, end }) => {
-                  const project = lookups.project(entry.projectId)
-                  return (
-                    <button
-                      className="calendar-entry"
-                      type="button"
-                      key={sessionKey(entry)}
-                      style={{ '--calendar-color': project?.color } as CSSProperties}
-                      onClick={() => setSelected(entry)}
-                    >
-                      <strong>{project?.name ?? t('common.noProject')}</strong>
-                      <span className="calendar-entry-description">
-                        {entry.description || t('common.noDescription')}
-                      </span>
-                      <span className="small muted">
-                        {time(start)} – {time(end)} · {formatHM(end - start)}
-                      </span>
-                      <span className="small muted">{entry.login}</span>
-                    </button>
-                  )
-                })}
-              </section>
-            ))}
+          <div className="calendar-month-scroll">
+            <div className="calendar-grid calendar-month">
+              {days.map((day) => (
+                <section
+                  key={day.start.getTime()}
+                  className={day.inMonth ? 'calendar-day' : 'calendar-day outside-month'}
+                  data-today={dateKey(day.start, zone) === today || undefined}
+                >
+                  <h3>
+                    {format(day.start, 'EEE d', { locale }, zone)}{' '}
+                    <span className="muted small">{formatHM(day.totalMs)}</span>
+                  </h3>
+                  {day.blocks.map(({ entry, start, end }) => renderSession(entry, start, end))}
+                </section>
+              ))}
+            </div>
           </div>
         )}
       </section>
@@ -188,14 +379,24 @@ export default function CalendarPage() {
                 {selected.description || t('common.noDescription')}
               </p>
               <p className="muted small">
-                {selected.login} · {dateTime(selected.start)} – {dateTime(selected.end)} ·{' '}
+                {selected.login} · {dateTime(selected.start)} –{' '}
+                {liveKeys.has(selectedKey) ? t('study.running') : dateTime(selected.end)} ·{' '}
                 {formatHM(durationMs(selected.start, selected.end))}
               </p>
-              {canEdit && (
-                <button className="btn" type="button" onClick={() => setEditing(true)}>
-                  {t('entries.editTitle')}
+              <div className="modal-actions">
+                <button className="btn" type="button" onClick={close}>
+                  {t('common.close')}
                 </button>
-              )}
+                {canEdit && (
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={() => setEditing(true)}
+                  >
+                    {t('entries.editTitle')}
+                  </button>
+                )}
+              </div>
             </div>
           </Modal>
         ))}

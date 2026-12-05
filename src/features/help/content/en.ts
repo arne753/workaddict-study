@@ -3,12 +3,12 @@ import type { HelpContent } from './types'
 const en: HelpContent = {
   tracking: {
     summary:
-      'Start a timer while you work, or add a time afterwards. Every entry can have a project, tags and an issue link.',
+      'Start a timer while you study, or add study time afterwards. Choose a subject if you like.',
     sections: [
       {
         heading: 'Timer',
         blocks: [
-          'Type what you are working on, choose a project and tags if you like, and click Start. The timer keeps running when you close the page and shows on every device you are signed in on.',
+          'Type what you are working on, choose a project if you like, and click Start. The timer keeps running when you close the page and shows on every device you are signed in on.',
           'Click Stop to save the time as an entry. While a timer runs, the header shows the elapsed time and a stop button on every page.',
         ],
       },
@@ -22,7 +22,7 @@ const en: HelpContent = {
       {
         heading: 'Changing entries',
         blocks: [
-          'Click the description, project, tags or times of an entry in the list to change them right there. Press Enter to save or Esc to discard.',
+          'Click the description, project or times of an entry in the list to change them right there. Press Enter to save or Esc to discard.',
           'Use “Me” and “Everyone” above the list to switch between your entries and the whole team’s.',
         ],
       },
@@ -33,7 +33,7 @@ const en: HelpContent = {
         ],
       },
     ],
-    related: ['work-groups', 'issue-links', 'time-zone'],
+    related: ['work-groups', 'calendar', 'time-zone'],
     keywords: ['timer', 'start', 'stop', 'manual', 'entry', 'edit', 'duration', 'overnight'],
   },
   token: {
@@ -43,7 +43,7 @@ const en: HelpContent = {
       {
         heading: 'The data repository',
         blocks: [
-          'All entries, projects, tags and running timers are JSON files in a private repository that you control, for example my-team/time-data.',
+          'All entries, projects and running timers are JSON files in a private repository that you control, for example my-team/time-data.',
           'Every change is a commit with a readable message, so the repository is also a history you can look at and revert.',
           'In Workaddict Study, members write only their own entry and timer files unless they are Leaders. Collaborators with GitHub Write access can still edit the files on GitHub.',
         ],
@@ -110,7 +110,7 @@ const en: HelpContent = {
       {
         heading: 'Optional password',
         blocks: [
-          'Settings → Workspaces → “Lock with a password” makes the app ask for a password on every visit. It is meant for computers that other people use too.',
+          'Settings → Saved sign-ins and recovery → “Lock with a password” makes the app ask for a password on every visit. It is meant for computers that other people use too.',
           {
             note: 'The password cannot be recovered. If you forget it, reset the workspaces on this device and sign in again. Nothing on GitHub changes.',
           },
@@ -127,7 +127,7 @@ const en: HelpContent = {
       {
         heading: 'Moving to another device',
         blocks: [
-          'Settings → Workspaces → “Export workspaces” asks for a file password and downloads an encrypted file. Import it on the other device with that file password.',
+          'Settings → Saved sign-ins and recovery → “Export workspaces” asks for a file password and downloads an encrypted file. Import it on the other device with that file password.',
         ],
       },
     ],
@@ -145,217 +145,111 @@ const en: HelpContent = {
     ],
   },
   roles: {
-    summary:
-      'Every member has one role: worker, editor or team leader. Owners of the data repository are always team leaders.',
+    summary: 'People shows every member, their study groups, and their role.',
     sections: [
       {
-        heading: 'What each role may do',
+        heading: 'Workers and Team Leaders',
         blocks: [
-          {
-            list: [
-              'Worker: tracks and edits their own time, uses assigned projects, and can view the entire team’s activity and reports.',
-              'Editor: retained for compatibility; has the same permissions as a Worker in the study edition.',
-              'Team leader: also manages projects and groups, changes other members’ entries and timers, and manages workspace settings and imports. Only a repository owner may assign roles.',
-            ],
-          },
-          'A member without an assigned role is a worker.',
+          'Workers track and edit their own time, choose their assigned subjects, and view team activity, calendars and statistics.',
+          'Team Leaders also manage projects, study groups, imports and history, and can edit other members’ entries or stop their timers.',
         ],
       },
       {
-        heading: 'Assigning roles',
+        heading: 'Who can change roles?',
         blocks: [
-          'Owners assign roles in Settings → Team & roles. Each change is saved as a commit that names who changed what.',
-        ],
-      },
-      {
-        heading: 'Good to know',
-        blocks: [
+          'Only authorized GitHub repository admins change roles in People. They are always Team Leaders. A Team Leader without GitHub admin rights cannot promote anyone.',
           {
-            note: 'Roles are enforced by the app only. A member with write access to the repository can edit files on GitHub directly, but every change stays visible in the commit history.',
+            note: 'GitHub Write collaborators can bypass these application rules by editing repository files directly. Give repository access only to people you trust.',
           },
         ],
       },
     ],
-    related: ['team-now', 'work-groups'],
-    keywords: ['permission', 'owner', 'admin', 'leader', 'editor', 'worker', 'rights', 'team'],
+    related: ['work-groups', 'team-now'],
+    keywords: ['permission', 'admin', 'worker', 'leader', 'people', 'berechtigung', 'mitglieder'],
   },
   'work-groups': {
     summary:
-      'Projects say what you work on, tags add keywords. Team leaders manage projects, study groups and tags on the Projects & Groups page.',
+      'A project is a subject. Use Projects to assign subjects and People to organize study groups.',
     sections: [
       {
-        heading: 'Projects',
+        heading: 'Create or assign subjects',
         blocks: [
-          'Every entry has at most one project. A project has a unique name and a color.',
-          'Archive a project you no longer use: old entries keep it, but it is no longer offered for new ones.',
-          'A project can be linked to GitHub repositories and a project board, so issue links are short to type.',
-          'Imported projects start shared. In Study groups, choose a group, select several projects, check “Remove … selected projects from Projects for everyone”, then save the group. This changes assignments, not past entries or reporting visibility.',
+          'Create a subject with a name and a color. Choose Everyone in the workspace or select one or more study groups before saving.',
+          'To move imported subjects in bulk, select them, click Assign access, and choose Selected study groups only. This replaces sharing and old individual exceptions for just the selected subjects.',
         ],
       },
       {
-        heading: 'Tags',
+        heading: 'Manage group membership',
         blocks: [
-          'An entry can have any number of tags, for example “meeting” or “bugfix”. Statistics can group by tag.',
-        ],
-      },
-      {
-        heading: 'Deleting',
-        blocks: [
-          'Before deleting, the app says how many entries use the project or tag. The entries stay, without the reference.',
+          'Use Edit groups by a name on People to add or remove that person. Select several names and click Add to group to add them together. Past entries and team activity stay visible.',
+          {
+            link: '/people',
+            label: 'Open People',
+          },
         ],
       },
     ],
-    related: ['issue-links', 'roles'],
-    keywords: ['project', 'tag', 'label', 'color', 'archive', 'category'],
+    related: ['roles', 'calendar'],
+    keywords: [
+      'project',
+      'subject',
+      'group',
+      'color',
+      'archive',
+      'assign',
+      'projekt',
+      'fach',
+      'gruppe',
+    ],
   },
   'team-now': {
     summary:
-      'Team now shows all members who is tracking right now and how much everyone tracked today.',
+      'Dashboard shows what the whole team is studying and how much time everyone tracked today.',
     sections: [
       {
-        heading: 'What you see',
+        heading: 'Read the table',
         blocks: [
-          'See current and latest activities, with descriptions, projects and elapsed times. Use the filters to compare members’ totals over a selected period.',
-          'A timer running longer than 10 hours or since before midnight is marked as running too long.',
-        ],
-      },
-      {
-        heading: 'Stopping or discarding a timer',
-        blocks: [
-          'Only team leaders may stop or discard another member’s timer. Stopping saves the timer with an end time you choose. The member is told who stopped their timer.',
-        ],
-      },
-      {
-        heading: 'Hiding the block',
-        blocks: ['You can hide Team now; the choice is remembered in this browser.'],
-      },
-      {
-        heading: 'Good to know',
-        blocks: [
+          'Running timers appear first. Others are ordered by most recent activity. Today’s bars compare study time against the busiest member, including active time.',
           {
-            note: 'To share a message without stopping, edit your description and select Save description. Changes appear in Team now on the next successful sync.',
+            link: '/dashboard',
+            label: 'Open Dashboard',
           },
         ],
       },
+      {
+        heading: 'Edit a live description',
+        blocks: [
+          'Use Edit description by your timer on the Dashboard, or save the description in Tracker. The timer keeps running and other members see the edit after automatic sync.',
+          'Team Leaders can stop others’ timers. Use Calendar or Statistics for previous days.',
+        ],
+      },
     ],
-    related: ['roles', 'tracking'],
-    keywords: ['live', 'running', 'who', 'today', 'stop', 'discard', 'too long'],
+    related: ['tracking', 'calendar', 'roles'],
+    keywords: ['live', 'running', 'team today', 'dashboard', 'übersicht'],
   },
-  'issue-links': {
+  calendar: {
     summary:
-      'Connect an entry to the GitHub issue or pull request it belongs to. Statistics and exports show the link.',
+      'Calendar starts on the current Monday–Sunday week and shows your own sessions on an hourly grid.',
     sections: [
       {
-        heading: 'What you can paste',
+        heading: 'Find a study session',
         blocks: [
+          'Use the arrows, Today, or the date picker to move to another period. Choose Day, Week or Month. The + and − controls change the hour height.',
+          'Select another member, or All members, to inspect their activity. Click a block to see details; Workers can only edit their own completed entries.',
+        ],
+      },
+      {
+        heading: 'Read totals and overlaps',
+        blocks: [
+          'Colored blocks show project and duration. Overlaps sit side by side. Overnight sessions split at local midnight and each heading shows that day’s tracked time.',
           {
-            list: [
-              'owner/repo#42',
-              'An issue or pull request link from GitHub',
-              'The link of a card on a GitHub Projects board',
-              '#42 or 42, when the entry’s project is linked to a repository',
-            ],
+            note: 'The grid uses the displayed time zone. Clock changes leave skipped hours empty and place repeated times side by side. Totals always use elapsed time.',
           },
-          'The app shows the link as owner/repo#42 and opens it on GitHub. It never reads your issues through the API.',
-        ],
-      },
-      {
-        heading: 'Short form #42',
-        blocks: [
-          'For #42 the app uses the project’s first linked repository. Without one, it uses the repository of the project’s latest issue link.',
-          'Use name#42 to pick another linked repository by its name.',
-        ],
-      },
-      {
-        heading: 'Project boards',
-        blocks: [
-          'A project can link one GitHub Projects board. Open a card on the board, copy the address and paste it into the issue field.',
         ],
       },
     ],
-    related: ['work-groups', 'export'],
-    keywords: [
-      'issue',
-      'pull request',
-      'pr',
-      'board',
-      'card',
-      'github projects',
-      'link',
-      'repository',
-    ],
-  },
-  'connect-ai': {
-    summary:
-      'Your own AI assistant, such as Claude Code, can create projects and suggest entries for your day. Beta.',
-    sections: [
-      {
-        heading: 'How it works',
-        blocks: [
-          {
-            note: 'Not available yet: the workaddict-mcp package is not published on npm. AI agents in the browser already work.',
-          },
-          'The assistant runs the Workaddict MCP server on your computer with a token of your own. Workaddict has no server and sees no AI key.',
-          'Suggested entries are saved only after you confirm them.',
-        ],
-      },
-      {
-        heading: 'Setting it up',
-        blocks: [
-          'The “Connect AI” page has the commands to copy for Claude Code and the configuration for other assistants.',
-          { link: '/connect-ai', label: 'Open Connect AI' },
-        ],
-      },
-      {
-        heading: 'Privacy',
-        blocks: [
-          'Claude Code transcripts are read on your computer only. Only the description you confirm is saved, and the whole team can see it.',
-          'The assistant can read and add data but cannot delete anything or change roles.',
-        ],
-      },
-    ],
-    related: ['browser-ai', 'token', 'tracking'],
-    keywords: ['ai', 'claude', 'mcp', 'assistant', 'cursor', 'plugin', 'log today', 'automation'],
-  },
-  'browser-ai': {
-    summary:
-      'An AI agent that controls your browser, such as Claude Code with Claude in Chrome, can log your time in the open Workaddict tab by calling functions instead of clicking. Beta.',
-    sections: [
-      {
-        heading: 'How it works',
-        blocks: [
-          'While the setting is on, the open app offers tools on window.workaddict: read projects, tags, entries and your timer, add entries, and start or stop your timer. Where the browser supports WebMCP, the same tools are registered there too.',
-          'The agent uses your current sign-in. No extra token, no MCP server, nothing to install in Workaddict.',
-        ],
-      },
-      {
-        heading: 'Turning it on',
-        blocks: [
-          {
-            steps: [
-              'Settings → AI assistants: turn on “Let AI agents in this browser use Workaddict”.',
-              'Click “Copy prompt for Claude”, paste it into Claude Code and add your task, e.g. “log 9–12 on Website”.',
-              'Claude works in your open Workaddict tab. New entries appear right away with a notice.',
-            ],
-          },
-          { link: '/settings', label: 'Open Settings' },
-          'The setting applies to this browser only. While it is on, the header shows “Beta: AI tools on”.',
-        ],
-      },
-      {
-        heading: 'Limits and safety',
-        blocks: [
-          'The tools cannot delete or archive anything, discard a timer, or change roles or team settings. Overlapping entries are refused.',
-          'Every change names the agent in the commit message, and AI entries are marked when the team leader turns that on.',
-          {
-            note: 'While it is on, any AI agent or extension with access to this tab can read your data and add entries as you. Turn it off when you do not use it, and check what an agent proposes before it saves.',
-          },
-          'In demo mode you can try it without touching real data.',
-        ],
-      },
-    ],
-    related: ['connect-ai', 'tracking'],
-    keywords: ['ai', 'claude', 'chrome', 'browser', 'agent', 'webmcp', 'extension', 'automation'],
+    related: ['time-zone', 'roles', 'team-now'],
+    keywords: ['calendar', 'week', 'day', 'month', 'overlap', 'kalender', 'woche', 'zoom'],
   },
   export: {
     summary: 'Download statistics as a report or spreadsheet, or all data as a backup.',
@@ -377,24 +271,24 @@ const en: HelpContent = {
       {
         heading: 'Backup',
         blocks: [
-          'Settings → Data → “Download backup” saves all entries of all members, projects and tags as one JSON file.',
+          'Settings → Advanced / Data Management → “Download backup” saves all entries and workspace data as one JSON file.',
           'Your data is also safe in the data repository and its commit history.',
         ],
       },
     ],
-    related: ['issue-links', 'clockify-import'],
+    related: ['calendar', 'clockify-import'],
     keywords: ['pdf', 'excel', 'xlsx', 'ods', 'csv', 'download', 'report', 'backup', 'json'],
   },
   'clockify-import': {
     summary:
-      'Team leaders can move projects, tags and time entries from Clockify to Workaddict in one go.',
+      'Team leaders can move projects and time entries from Clockify to Workaddict in one go.',
     sections: [
       {
         heading: 'Before you start',
         blocks: [
           'You need a Clockify API key: account menu (top right) → Preferences → Advanced → Manage API keys → Generate. The key is sent only to Clockify and is not saved.',
           {
-            note: 'The import replaces existing entries, projects and tags in the data repository. The app warns you and shows how much will be replaced.',
+            note: 'The import replaces existing entries and workspace data in the data repository. The app warns you and shows how much will be replaced.',
           },
         ],
       },
@@ -403,7 +297,7 @@ const en: HelpContent = {
         blocks: [
           {
             steps: [
-              'Settings → Data → start the Clockify import.',
+              'Settings → Advanced / Data Management → start the Clockify import.',
               'Choose the Clockify workspace.',
               'Map each Clockify user to a GitHub login, keep them as a former member, or skip them.',
               'Check the preview and confirm. Everything is written in one commit.',
@@ -416,7 +310,7 @@ const en: HelpContent = {
       {
         heading: 'Afterwards',
         blocks: [
-          'Mapped someone wrongly? Settings → Data → “Reassign entries” moves all entries of one member to another.',
+          'Mapped someone wrongly? Settings → Advanced / Data Management → “Reassign entries” moves all entries of one member to another.',
         ],
       },
     ],
@@ -444,7 +338,7 @@ const en: HelpContent = {
         heading: 'Browser reports UTC?',
         blocks: [
           'Some browsers hide the real time zone and report UTC. Then times look shifted. Ask your team leader to set the team time zone.',
-          'If times were saved in the wrong zone, team leaders can shift them under Settings → Data → “Shift entry times”.',
+          'If times were saved in the wrong zone, team leaders can shift them under Settings → Advanced / Data Management → “Shift entry times”.',
         ],
       },
     ],

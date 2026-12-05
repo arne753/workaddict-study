@@ -15,8 +15,8 @@ import { useStoppedByNotice } from '../features/tracker/useStoppedByNotice'
 import { useTimerActions } from '../features/tracker/useTimerActions'
 import { useTimerTitle } from '../features/tracker/useTimerTitle'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
-import { useAccess, useTeamRoles } from '../features/data/hooks'
-import { RoleBadge, TEAM_SECTION_ID } from '../features/settings/TeamRoles'
+import { useAccess } from '../features/data/hooks'
+import { RoleBadge } from '../features/workgroups/RoleBadge'
 import { fixPathForProfile } from '../features/profiles/profileNav'
 import { ProfileName } from '../features/profiles/StartScreens'
 import { NotSavedNotice, PasswordQuestion } from '../features/profiles/VaultNotices'
@@ -27,14 +27,14 @@ import { useOpenHelp } from '../features/help/HelpOverlayProvider'
 import { PageErrorBoundary } from './lazyPage'
 import { Tour } from '../features/help/Tour'
 import { Welcome } from '../features/help/Welcome'
-import { BrowserAiChip, BrowserAiTools } from '../ai/BrowserAiTools'
 
 const NAV: { to: string; key: string; icon: IconName; tour: string }[] = [
-  { to: '/dashboard', key: 'nav.dashboard', icon: 'users', tour: 'nav-dashboard' },
+  { to: '/dashboard', key: 'nav.dashboard', icon: 'home', tour: 'nav-dashboard' },
   { to: '/', key: 'nav.tracker', icon: 'clock', tour: 'nav-tracker' },
   { to: '/calendar', key: 'nav.calendar', icon: 'calendar', tour: 'nav-calendar' },
   { to: '/stats', key: 'nav.stats', icon: 'chart', tour: 'nav-stats' },
-  { to: '/groups', key: 'nav.workGroups', icon: 'folder', tour: 'nav-groups' },
+  { to: '/projects', key: 'nav.projects', icon: 'folder', tour: 'nav-groups' },
+  { to: '/people', key: 'nav.people', icon: 'users', tour: 'nav-people' },
   { to: '/settings', key: 'nav.settings', icon: 'settings', tour: 'nav-settings' },
 ]
 
@@ -273,52 +273,11 @@ function UserMenu() {
   )
 }
 
-const ROLES_HINT_KEY = 'workaddict.rolesHintDismissed'
-
-function readDismissed(): boolean {
-  try {
-    return localStorage.getItem(ROLES_HINT_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-/** Reminds owners to assign roles until roles.json exists or the hint is dismissed. */
-function RolesHint() {
-  const { t } = useI18n()
-  const { adapter } = useSessionData()
-  const access = useAccess()
-  const [dismissed, setDismissed] = useState(readDismissed)
-  const show = access.owner && !adapter.readOnly && !dismissed
-  const team = useTeamRoles({ enabled: show })
-  if (!show || team.data?.configured !== false) return null
-
-  const dismiss = () => {
-    setDismissed(true)
-    try {
-      localStorage.setItem(ROLES_HINT_KEY, '1')
-    } catch {
-      // storage unavailable: hidden for this session only
-    }
-  }
-  return (
-    <div className="banner banner-info row">
-      <span>{t('roles.banner')}</span>
-      <span className="spacer" />
-      <Link className="btn btn-sm" to="/settings" state={{ scrollTo: TEAM_SECTION_ID }}>
-        {t('roles.bannerAction')}
-      </Link>
-      <TipButton className="btn btn-icon btn-sm" onClick={dismiss} tip={t('common.close')}>
-        <Icon name="x" size={14} />
-      </TipButton>
-    </div>
-  )
-}
-
 export function Layout() {
   const { t } = useI18n()
   const { adapter, session } = useSessionData()
   const { pathname } = useLocation()
+  const wide = ['/dashboard', '/calendar', '/projects', '/people'].includes(pathname)
   useStoppedByNotice()
   useTimerTitle()
 
@@ -338,20 +297,17 @@ export function Layout() {
           ))}
         </nav>
         <span className="spacer" />
-        <BrowserAiChip />
         <HeaderTimer />
         <ThemeToggle />
         <UserMenu />
       </header>
 
-      <main className="main">
+      <main className={wide ? 'main main-wide' : 'main'}>
         {adapter.readOnly && <div className="banner banner-warning">{t('readOnly')}</div>}
         <NotSavedNotice />
         <PasswordQuestion />
         <DataProblemsNotice />
-        <RolesHint />
         <StopOnClosePrompt />
-        <BrowserAiTools />
         {/* Keyed by path so an error on one page clears when the user navigates away. */}
         <PageErrorBoundary key={pathname}>
           <Suspense fallback={<Spinner />}>

@@ -10,7 +10,6 @@ import { setLabel, tokenOf, type VaultProfile } from './vault'
 import { emptyNewPassword, newPasswordError } from './password'
 import { NewPasswordFields, NewPasswordForm, UnlockForm } from './VaultForms'
 import { useVault } from './vaultStore'
-import { HelpButton } from '../help/Term'
 
 /** "Lock with a password": the vault moves from the device key to a password. */
 function SetPasswordDialog({ onClose }: { onClose: () => void }) {
@@ -227,10 +226,6 @@ function RenameRow({ profile, onDone }: { profile: VaultProfile; onDone: () => v
 type Dialog =
   'export' | 'import' | 'setPassword' | 'changePassword' | 'removePassword' | 'unlockSave' | null
 
-/**
- * Settings → Workspaces: saved workspaces, the optional password, export, import and "Forget all";
- * for tab-only sessions "Sign out" and saving as a workspace.
- */
 export function ProfilesSection() {
   const { t } = useI18n()
   const { logout, removeProfile, forgetAll, saveCurrentAsProfile } = useAuth()
@@ -268,111 +263,122 @@ export function ProfilesSection() {
   }
 
   const profiles = status === 'unlocked' && data ? data.profiles : []
-  const tabOnly = session.mode === 'github' && !profileId
+  const active = profiles.find((profile) => profile.id === profileId)
 
   return (
-    <section className="section" aria-labelledby="profiles-title">
-      <div className="head-with-help">
-        <h2 id="profiles-title">{t('profiles.title')}</h2>
-        <HelpButton topic="workspaces" />
-      </div>
-      <div className="card settings-list">
-        {profiles.map((p) =>
-          renaming === p.id ? (
-            <RenameRow key={p.id} profile={p} onDone={() => setRenaming(null)} />
-          ) : (
-            <div key={p.id} className="settings-row">
-              <ProfileName profile={p} />
-              {tokenOf(data!, p)?.rejected && (
-                <span className="chip chip-warning">{t('profiles.tokenRejected')}</span>
-              )}
-              {p.id === profileId && <span className="chip">{t('profiles.current')}</span>}
-              <button
-                className="btn btn-sm"
-                onClick={() => setRenaming(p.id)}
-                aria-label={`${t('profiles.rename')}: ${p.label}`}
-              >
-                <Icon name="edit" size={14} />
-                {t('profiles.rename')}
+    <>
+      <div className="card settings-list settings-account-access">
+        {session.mode === 'github' && (
+          <div className="settings-row">
+            <span>{t('settings.savedSignIn')}</span>
+            <span className="muted small">
+              {t(profileId ? 'settings.savedSignInOn' : 'settings.savedSignInOff')}
+            </span>
+            {!profileId && (
+              <button className="btn" onClick={() => void saveCurrent()}>
+                {t('profiles.saveCurrent')}
               </button>
-              <button className="btn btn-sm" onClick={() => void remove(p.id, p.label)}>
-                <Icon name="trash" size={14} />
-                {t('profiles.remove')}
-              </button>
-            </div>
-          ),
-        )}
-
-        {status === 'unlocked' && (
-          <>
-            {protection === 'device' ? (
-              <div className="settings-row">
-                <span className="muted small" style={{ flex: '1 1 260px' }}>
-                  {t('profiles.setPasswordHint')}
-                </span>
-                <button className="btn" onClick={() => setDialog('setPassword')}>
-                  <Icon name="lock" size={16} />
-                  {t('profiles.setPassword')}
-                </button>
-              </div>
-            ) : (
-              <div className="settings-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <span className="muted small" style={{ flex: '1 1 260px' }}>
-                  {t('profiles.passwordHint')}
-                </span>
-                <button className="btn" onClick={() => setDialog('changePassword')}>
-                  {t('profiles.changePassword')}
-                </button>
-                <button className="btn" onClick={() => setDialog('removePassword')}>
-                  {t('profiles.removePassword')}
-                </button>
-              </div>
             )}
-            <div className="settings-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <button className="btn" onClick={() => setDialog('export')}>
-                <Icon name="download" size={16} />
-                {t('profiles.export')}
-              </button>
-              <button className="btn" onClick={() => setDialog('import')}>
-                <Icon name="import" size={16} />
-                {t('profiles.import')}
+          </div>
+        )}
+        <div className="settings-row">
+          <span className="muted small">
+            {t(profileId ? 'settings.savedLogoutHint' : 'settings.logoutHint')}
+          </span>
+          <button
+            className="btn"
+            onClick={() =>
+              profileId
+                ? void remove(
+                    profileId,
+                    active?.label ?? (session.mode === 'github' ? session.repo : ''),
+                  )
+                : void logout()
+            }
+          >
+            <Icon name="logout" size={16} /> {t('nav.logout')}
+          </button>
+        </div>
+      </div>
+      {session.mode === 'github' && status !== 'none' && (
+        <details className="card settings-disclosure settings-account-access">
+          <summary>{t('settings.localSignInRecovery')}</summary>
+          <div className="settings-list">
+            {profiles.map((p) =>
+              renaming === p.id ? (
+                <RenameRow key={p.id} profile={p} onDone={() => setRenaming(null)} />
+              ) : (
+                <div key={p.id} className="settings-row">
+                  <ProfileName profile={p} />
+                  {tokenOf(data!, p)?.rejected && (
+                    <span className="chip chip-warning">{t('profiles.tokenRejected')}</span>
+                  )}
+                  {p.id === profileId && <span className="chip">{t('profiles.current')}</span>}
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => setRenaming(p.id)}
+                    aria-label={`${t('profiles.rename')}: ${p.label}`}
+                  >
+                    <Icon name="edit" size={14} />
+                    {t('profiles.rename')}
+                  </button>
+                  <button className="btn btn-sm" onClick={() => void remove(p.id, p.label)}>
+                    <Icon name="trash" size={14} />
+                    {t('profiles.remove')}
+                  </button>
+                </div>
+              ),
+            )}
+
+            {status === 'unlocked' && (
+              <>
+                {protection === 'device' ? (
+                  <div className="settings-row">
+                    <span className="muted small" style={{ flex: '1 1 260px' }}>
+                      {t('profiles.setPasswordHint')}
+                    </span>
+                    <button className="btn" onClick={() => setDialog('setPassword')}>
+                      <Icon name="lock" size={16} />
+                      {t('profiles.setPassword')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="settings-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <span className="muted small" style={{ flex: '1 1 260px' }}>
+                      {t('profiles.passwordHint')}
+                    </span>
+                    <button className="btn" onClick={() => setDialog('changePassword')}>
+                      {t('profiles.changePassword')}
+                    </button>
+                    <button className="btn" onClick={() => setDialog('removePassword')}>
+                      {t('profiles.removePassword')}
+                    </button>
+                  </div>
+                )}
+                <div className="settings-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <button className="btn" onClick={() => setDialog('export')}>
+                    <Icon name="download" size={16} />
+                    {t('profiles.export')}
+                  </button>
+                  <button className="btn" onClick={() => setDialog('import')}>
+                    <Icon name="import" size={16} />
+                    {t('profiles.import')}
+                  </button>
+                </div>
+              </>
+            )}
+
+            <div className="settings-row">
+              <span className="muted small" style={{ flex: '1 1 260px' }}>
+                {t('profiles.forgetHint')}
+              </span>
+              <button className="btn btn-danger" onClick={() => void forget()}>
+                {t('profiles.forgetAll')}
               </button>
             </div>
-          </>
-        )}
-
-        {tabOnly && (
-          <div className="settings-row">
-            <span className="muted small" style={{ flex: '1 1 260px' }}>
-              {t('profiles.tabOnlyHint')}
-            </span>
-            <button className="btn" onClick={() => void saveCurrent()}>
-              {t('profiles.saveCurrent')}
-            </button>
           </div>
-        )}
-        {!profileId && (
-          <div className="settings-row">
-            <span className="muted small" style={{ flex: '1 1 260px' }}>
-              {t('settings.logoutHint')}
-            </span>
-            <button className="btn" onClick={() => void logout()}>
-              <Icon name="logout" size={16} />
-              {t('nav.logout')}
-            </button>
-          </div>
-        )}
-        {status !== 'none' && (
-          <div className="settings-row">
-            <span className="muted small" style={{ flex: '1 1 260px' }}>
-              {t('profiles.forgetHint')}
-            </span>
-            <button className="btn btn-danger" onClick={() => void forget()}>
-              {t('profiles.forgetAll')}
-            </button>
-          </div>
-        )}
-      </div>
+        </details>
+      )}
 
       {dialog === 'export' && <ExportDialog onClose={close} />}
       {dialog === 'import' && <ImportDialog onClose={close} />}
@@ -380,6 +386,6 @@ export function ProfilesSection() {
       {dialog === 'changePassword' && <ChangePasswordDialog onClose={close} />}
       {dialog === 'removePassword' && <RemovePasswordDialog onClose={close} />}
       {dialog === 'unlockSave' && <UnlockAndSaveDialog onClose={close} />}
-    </section>
+    </>
   )
 }

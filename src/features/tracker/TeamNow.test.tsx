@@ -46,20 +46,21 @@ describe('team now block', () => {
 
   it('allows workers to see descriptions but not stop or discard other timers', async () => {
     const { adapter } = setup(bob, [timer('carol', new Date(Date.now() - 60_000), 'Review')])
-    await renderWithSession(<TrackerPage />, adapter)
+    await renderWithSession(<TeamNow />, adapter)
     expect(await screen.findByRole('heading', { name: 'Team now' })).toBeInTheDocument()
     expect(await screen.findByText('Review')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: "Stop carol's timer" })).toBeNull()
     expect(screen.queryByRole('button', { name: "Discard carol's timer" })).toBeNull()
   })
 
-  it('is shown to team leaders on the tracker page', async () => {
+  it('does not duplicate the dashboard on the tracker page', async () => {
     const { adapter } = setup(alice, [])
     await renderWithSession(<TrackerPage />, adapter)
-    expect(await screen.findByRole('heading', { name: 'Team now' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Tracker' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Team now' })).toBeNull()
   })
 
-  it('lists running members first and includes me unless I opt out', async () => {
+  it('lists the whole team, active first, with no live filters', async () => {
     const { adapter } = setup(alice, [
       timer('bob', new Date(Date.now() - 10 * 60_000), 'Short task'),
       timer('carol', new Date(Date.now() - 60 * 60_000), 'Long task'),
@@ -69,8 +70,11 @@ describe('team now block', () => {
     const logins = [...document.querySelectorAll('.team-login')].map((n) => n.textContent)
     expect(logins).toEqual(['carol', 'bob', 'alice'])
     expect(screen.getByText('2 tracking')).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide me' }))
-    expect([...document.querySelectorAll('.team-login')].map((node) => node.textContent)).toEqual(['carol', 'bob'])
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByLabelText('From')).toBeNull()
+    expect(screen.queryByLabelText('To')).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getAllByRole('progressbar')).toHaveLength(3)
   })
 
   it('stops a member timer at the chosen end and attributes the entry', async () => {
@@ -117,35 +121,15 @@ describe('team now block', () => {
   })
 })
 
-describe('hiding the team now block', () => {
-  afterEach(() => localStorage.clear())
-
-  it('hides the list and remembers it after a reload', async () => {
-    const { adapter } = setup(alice, [timer('bob', new Date(Date.now() - 60_000), 'Review')])
-    const first = await renderWithSession(<TeamNow />, adapter)
-    await screen.findByText('Review')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide team now' }))
-    expect(screen.queryByText('Review')).toBeNull()
-    first.unmount()
-
-    await renderWithSession(<TeamNow />, adapter)
-    await screen.findByRole('heading', { name: 'Team now' })
-    expect(screen.queryByText('Review')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show team now' }))
-    expect(await screen.findByText('Review')).toBeInTheDocument()
-  })
-
-  it('still hides for this page view when storage is blocked', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
-    })
-    const { adapter } = setup(alice, [timer('bob', new Date(Date.now() - 60_000), 'Review')])
-    await renderWithSession(<TeamNow />, adapter)
-    await screen.findByText('Review')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide team now' }))
-    expect(screen.queryByText('Review')).toBeNull()
-    vi.restoreAllMocks()
-  })
+it('edits the current user’s description without replacing or stopping the timer', async () => {
+  const active = timer('bob', new Date(Date.now() - 60_000), 'Review')
+  const { adapter } = setup(bob, [active])
+  await renderWithSession(<TeamNow />, adapter)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit description' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Edit description' }), { target: { value: 'Review exercise 4' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save description' }))
+  await waitFor(async () => expect(await adapter.listTimers()).toEqual([{ ...active, description: 'Review exercise 4' }]))
+  expect(await adapter.listAllEntries()).toEqual([])
 })
 
 describe('entry list filter', () => {

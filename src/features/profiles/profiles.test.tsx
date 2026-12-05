@@ -372,7 +372,9 @@ describe('password in settings', () => {
     const store = newStore()
     await store.create(sample())
     renderApp('/settings')
-    const section = await screen.findByRole('region', { name: 'Workspaces' })
+    const summary = await screen.findByText('Saved sign-ins and recovery', { selector: 'summary' })
+    fireEvent.click(summary)
+    const section = summary.closest('details')!
     expect(within(section).queryByRole('button', { name: 'Change password' })).toBeNull()
     expect(within(section).queryByRole('radio')).toBeNull()
 

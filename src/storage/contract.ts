@@ -466,10 +466,10 @@ export function runAdapterContract(name: string, setup: ContractSetup) {
 
       it('lets the owner assign roles and names member, role, and owner in the commit', async () => {
         await alice.setRole('bob', 'editor')
-        expect(await bob.getAccess()).toMatchObject({ role: 'editor', owner: false })
+      expect(await bob.getAccess()).toMatchObject({ role: 'worker', owner: false })
         const team = await alice.listRoles()
         expect(team.configured).toBe(true)
-        expect(team.members.find((m) => m.login === 'bob')).toMatchObject({ role: 'editor' })
+      expect(team.members.find((m) => m.login === 'bob')).toMatchObject({ role: 'worker' })
       })
 
       it('refuses role changes by non-owners, even team leaders', async () => {

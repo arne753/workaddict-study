@@ -19,7 +19,7 @@ import {
 } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
 import {
-  GroupPickers,
+  AssignedProjectPicker,
   resolveEditedTimes,
   resolveTimeFields,
   TimeInputs,
@@ -28,14 +28,12 @@ import {
   type WorkFields,
 } from './EntryFields'
 import { InlineEdit } from './InlineFields'
-import { IssueField } from './IssueInput'
-import { useResolveIssue } from './useResolveIssue'
 import { usePref } from '../../prefs'
 import { useNow } from './useNow'
 import { useTimerActions } from './useTimerActions'
 import { TipButton } from '../../components/InfoTip'
 
-const EMPTY: WorkFields = { description: '', projectId: null, tagIds: [] }
+const EMPTY: WorkFields = { description: '', projectId: null }
 
 /** "Running since 09:12" with the start time editable in place. */
 function TimerStart({ timer }: { timer: RunningTimer }) {
@@ -88,22 +86,6 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
   const pending = timer.id === 'pending'
   const [draft, setDraft] = useState<string | null>(null)
   const desc = draft ?? timer.description
-  const [issue, setIssue] = useState(timer.issueRef)
-  const [remoteIssue, setRemoteIssue] = useState(timer.issueRef)
-  const resolveIssue = useResolveIssue(timer.projectId)
-
-  // Follow remote changes (other device) to the description and issue.
-  if (timer.issueRef !== remoteIssue) {
-    setRemoteIssue(timer.issueRef)
-    setIssue(timer.issueRef)
-  }
-
-  /** The issue to save, if it was changed here and resolves. */
-  const issuePatch = (): { issueRef: string | undefined } | null => {
-    const r = resolveIssue(issue?.trim() || undefined)
-    const ref = r.ok ? (r.ref ?? undefined) : timer.issueRef
-    return ref !== timer.issueRef ? { issueRef: ref } : null
-  }
 
   const saveDesc = async () => {
     if (desc === timer.description || pending || update.isPending) return
@@ -113,11 +95,6 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
     } catch (error) {
       onError(error)
     }
-  }
-
-  const saveIssue = () => {
-    const patch = issuePatch()
-    if (patch && !pending && !update.isPending) update.mutate(patch, { onError })
   }
 
   return (
@@ -138,19 +115,11 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
           </button>
         </div>
         <div className="timer-meta">
-          <GroupPickers
+          <AssignedProjectPicker
             value={timer}
             disabled={pending || update.isPending}
             onChange={(patch) => update.mutate(patch, { onError })}
           />
-          <span onBlur={saveIssue}>
-            <IssueField
-              value={issue}
-              projectId={timer.projectId}
-              onChange={setIssue}
-              disabled={pending || update.isPending}
-            />
-          </span>
         </div>
       </div>
       <div className="timer-foot">
@@ -176,14 +145,9 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
           <button
             className="btn btn-danger btn-lg"
             onClick={async () => {
-              // Persist pending description and issue edits before the stop reads the timer.
-              const patch = {
-                ...(desc !== timer.description ? { description: desc } : {}),
-                ...issuePatch(),
-              }
-              if (Object.keys(patch).length) {
+              if (desc !== timer.description) {
                 try {
-                  await update.mutateAsync(patch)
+                  await update.mutateAsync({ description: desc })
                 } catch (e) {
                   onError(e)
                   return
@@ -203,7 +167,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
 }
 
 interface DraftProps {
-  /** Description, project and tags shared by the timer and manual forms. */
+  /** Description and project shared by the timer and manual forms. */
   draft: WorkFields
   setDraft: (draft: WorkFields) => void
 }
@@ -211,19 +175,11 @@ interface DraftProps {
 function StartTimerView({ draft, setDraft }: DraftProps) {
   const { t } = useI18n()
   const { startTimer, busy } = useTimerActions()
-  const resolveIssue = useResolveIssue(draft.projectId)
-  const [showErrors, setShowErrors] = useState(false)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const issue = resolveIssue(draft.issueRef?.trim() || undefined)
-    if (!issue.ok) {
-      setShowErrors(true)
-      return
-    }
-    startTimer({ ...draft, issueRef: issue.ref ?? undefined })
+    startTimer({ ...draft, tagIds: [] })
     setDraft(EMPTY)
-    setShowErrors(false)
   }
 
   return (
@@ -236,13 +192,7 @@ function StartTimerView({ draft, setDraft }: DraftProps) {
         onChange={(e) => setDraft({ ...draft, description: e.target.value })}
       />
       <div className="timer-meta">
-        <GroupPickers value={draft} onChange={(p) => setDraft({ ...draft, ...p })} />
-        <IssueField
-          value={draft.issueRef}
-          projectId={draft.projectId}
-          onChange={(issueRef) => setDraft({ ...draft, issueRef })}
-          showError={showErrors}
-        />
+        <AssignedProjectPicker value={draft} onChange={(p) => setDraft({ ...draft, ...p })} />
         <span className="timer-clock faint">0:00:00</span>
         <button className="btn btn-primary btn-lg" disabled={busy}>
           <Icon name="play" size={16} filled />
@@ -387,7 +337,6 @@ function ManualEntryView({
   const [timeInput, setTimeInput] = usePref('manualTimeInput')
   const [showErrors, setShowErrors] = useState(false)
   const [finishing, setFinishing] = useState(false)
-  const resolveIssue = useResolveIssue(fields.projectId)
   const shownTimes = { ...times, useDuration: timeInput === 'duration' }
   const resolved =
     span && initialTimes
@@ -399,13 +348,12 @@ function ManualEntryView({
         )
       : resolveTimeFields(shownTimes)
 
-  const finishTimer = async (start: Date, end: Date, issueRef: string | undefined) => {
+  const finishTimer = async (start: Date, end: Date) => {
     setFinishing(true)
     try {
       // Apply the edits first so the stop writes them; null means the timer is gone.
       const updated = await update.mutateAsync({
         ...fields,
-        issueRef,
         description: fields.description.trim(),
         start: start.toISOString(),
       })
@@ -424,14 +372,12 @@ function ManualEntryView({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const r = resolved
-    const issue = resolveIssue(fields.issueRef?.trim() || undefined)
-    if (!r.ok || !issue.ok) {
+    if (!r.ok) {
       setShowErrors(true)
       return
     }
-    const issueRef = issue.ref ?? undefined
     if (timer) {
-      void finishTimer(r.start, r.end, issueRef)
+      void finishTimer(r.start, r.end)
       return
     }
     if (single === null && !many) return
@@ -443,7 +389,7 @@ function ManualEntryView({
       end: r.end.toISOString(),
       ...fields,
       description: fields.description.trim(),
-      issueRef,
+      tagIds: [],
       createdAt: now,
       updatedAt: now,
     })
@@ -477,13 +423,7 @@ function ManualEntryView({
           onChange={(e) => setFields({ ...fields, description: e.target.value })}
         />
         <div className="timer-meta">
-          <GroupPickers logins={forLogins} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
-          <IssueField
-            value={fields.issueRef}
-            projectId={fields.projectId}
-            onChange={(issueRef) => setFields({ ...fields, issueRef })}
-            showError={showErrors}
-          />
+          <AssignedProjectPicker logins={forLogins} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
         </div>
       </div>
       <TimeInputs
@@ -537,18 +477,13 @@ function workFieldsOf(timer: RunningTimer): WorkFields {
   return {
     description: timer.description,
     projectId: timer.projectId,
-    tagIds: timer.tagIds,
-    issueRef: timer.issueRef,
   }
 }
-
-const sameValue = (a: WorkFields[keyof WorkFields], b: WorkFields[keyof WorkFields]) =>
-  Array.isArray(a) && Array.isArray(b) ? a.join('\n') === b.join('\n') : a === b
 
 /** The fields of `next` that differ from `base`, or null if none do. */
 function changedFields(base: WorkFields, next: WorkFields): Partial<WorkFields> | null {
   const keys = (Object.keys(next) as (keyof WorkFields)[]).filter(
-    (k) => !sameValue(base[k], next[k]),
+    (k) => base[k] !== next[k],
   )
   return keys.length ? Object.fromEntries(keys.map((k) => [k, next[k]])) : null
 }
@@ -561,7 +496,6 @@ export function TimerBar() {
   const update = useUpdateTimer(ownTimer?.id)
   const [mode, setMode] = usePref('entryMode')
   const [draft, setDraft] = useState<WorkFields>(EMPTY)
-  const resolveIssue = useResolveIssue(draft.projectId)
   // The running timer the manual form was filled from, and its values at that point.
   const [seed, setSeed] = useState<{ id: string; fields: WorkFields } | null>(null)
   // Whose entries the manual form creates; kept across saves, reset when leaving manual mode.
@@ -597,13 +531,9 @@ export function TimerBar() {
   const switchTo = (next: 'timer' | 'manual') => {
     if (next === mode) return
     if (next === 'timer' && timer && seed?.id === timer.id) {
-      // Keep the running timer, with the description, project, tags and issue edited here
-      // (an issue that does not resolve is left as it was).
-      const issue = resolveIssue(draft.issueRef?.trim() || undefined)
       const patch = changedFields(workFieldsOf(timer), {
         ...draft,
         description: draft.description.trim(),
-        issueRef: issue.ok ? (issue.ref ?? undefined) : timer.issueRef,
       })
       if (patch && timer.id !== 'pending') update.mutate(patch, { onError })
       setDraft(EMPTY)

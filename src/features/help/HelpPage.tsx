@@ -7,6 +7,7 @@ import { SiteFooter } from '../../components/SiteFooter'
 import i18n, { useI18n } from '../../i18n'
 import { PublicHeader } from '../auth/PublicHeader'
 import { TokenHelpSections } from '../auth/TokenHelpPage'
+import { HelpGuideSection } from './HelpGuideSection'
 import type { HelpBlock } from './content/types'
 import { searchHelp, topicContent } from './search'
 import {
@@ -39,7 +40,7 @@ export default function HelpPage({ shell = 'app' }: { shell?: 'app' | 'public' }
   else if (topic === 'shortcuts') body = <ShortcutsPage />
   else body = <TopicPage id={topic} />
 
-  if (shell === 'app') return <div className="help-page">{body}</div>
+  if (shell === 'app') return <div className="help-page">{body}{!topic && <HelpGuideSection />}</div>
   return (
     <div className="landing">
       <PublicHeader />

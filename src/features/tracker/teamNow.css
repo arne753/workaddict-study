@@ -1,0 +1,164 @@
+.team-now {
+  overflow: hidden;
+}
+
+.team-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  padding: 0.85rem 1rem;
+}
+
+.team-tracking {
+  margin-inline-end: auto;
+}
+
+.team-sync {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+}
+
+.team-sync[data-live]::before,
+.team-running::before {
+  content: '';
+  display: inline-block;
+  align-self: center;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.team-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.team-table :is(th, td) {
+  padding: 0.55rem 1rem;
+  text-align: start;
+  border-top: 1px solid var(--border);
+}
+
+.team-table thead th {
+  color: var(--text-muted);
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.team-person-cell {
+  width: 19%;
+}
+
+.team-timing-cell {
+  width: 18%;
+}
+
+.team-today-cell {
+  width: 17%;
+  min-width: 7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-today-cell progress {
+  display: block;
+  width: min(100%, 12rem);
+  height: 0.42rem;
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+}
+
+.team-activity {
+  display: grid;
+  justify-items: start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.team-activity-description,
+.team-person-cell .team-login {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.team-description-edit .input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.team-running {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-family: var(--mono);
+  font-weight: 650;
+}
+
+.team-action-col {
+  width: 6rem;
+}
+
+.team-table tfoot {
+  background: var(--surface-2);
+}
+
+@media (max-width: 680px) {
+  .team-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .team-table,
+  .team-table :is(tbody, tfoot) {
+    display: block;
+  }
+
+  .study-team-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6.5rem, auto);
+    align-items: center;
+    gap: 0.35rem 0.65rem;
+    padding: 0.65rem 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .team-table .study-team-row :is(th, td) {
+    border: 0;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .team-person-cell {
+    grid-area: 1 / 1;
+  }
+  .team-activity-cell {
+    grid-area: 2 / 1;
+  }
+  .team-timing-cell {
+    grid-area: 1 / 2;
+  }
+  .team-today-cell {
+    grid-area: 2 / 2;
+  }
+  .team-action-cell {
+    grid-column: 2;
+  }
+  .team-action-cell:empty {
+    display: none;
+  }
+  .team-table tfoot tr {
+    display: block;
+  }
+  .team-table tfoot td {
+    display: block;
+  }
+}

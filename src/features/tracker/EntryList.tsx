@@ -18,11 +18,7 @@ import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useDeleteEntry, useLookups, useSaveEntry } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
 import { EntryEditModal, type EntryDraft } from './EntryEditModal'
-import { useCreateTag } from './EntryFields'
-import { InlineEdit, InlineProject, InlineTags } from './InlineFields'
-import { InlineIssue } from './IssueInput'
-import { aiClientLabel } from '../../domain/aiClient'
-import { isIssueRef } from '../../domain/issueRef'
+import { InlineEdit, InlineProject } from './InlineFields'
 import { useTimerActions } from './useTimerActions'
 import { TipButton } from '../../components/InfoTip'
 
@@ -46,7 +42,7 @@ export function groupByDay(entries: TimeEntry[]): DayGroup[] {
     .map((g) => ({ ...g, entries: g.entries.sort((a, b) => b.start.localeCompare(a.start)) }))
 }
 
-type InlineField = 'description' | 'date' | 'issue' | InlineTimeField
+type InlineField = 'description' | 'date' | InlineTimeField
 
 /** The one field being edited inline in the whole list. */
 interface Editing {
@@ -69,21 +65,18 @@ function EntryRow({
 }) {
   const { t, time, locale } = useI18n()
   const { user, adapter } = useSessionData()
-  const { project, tag, member, workspace } = useLookups()
+  const { project, member, workspace } = useLookups()
   const confirm = useConfirm()
   const toast = useToast()
   const onError = useErrorToast()
   const errorText = useErrorText()
   const del = useDeleteEntry({ onSuccess: () => toast.info(t('entries.deleted')), onError })
   const save = useSaveEntry()
-  const onCreateTag = useCreateTag()
   const { startTimer, busy } = useTimerActions()
   const access = useAccess()
   const editable =
     !adapter.readOnly && (entry.login === user.login || access.can('editOthersEntries'))
   const canContinue = !workspace || isProjectAllowed(workspace, user.login, entry.projectId)
-  const tags = entry.tagIds.map(tag).filter((x) => x !== undefined)
-  const via = aiClientLabel(entry.addedVia)
 
   /** Saves a change; resolves to an error message for the field, or null on success. */
   const saveFields = async (patch: Partial<TimeEntry>): Promise<string | null> => {
@@ -173,8 +166,7 @@ function EntryRow({
               startTimer({
                 description: entry.description,
                 projectId: entry.projectId,
-                tagIds: entry.tagIds,
-                issueRef: isIssueRef(entry.issueRef) ? entry.issueRef : undefined,
+                tagIds: [],
               })
             }
           >
@@ -206,40 +198,18 @@ function EntryRow({
       </div>
       <div className="entry-meta">
         {editable ? (
-          <>
-            <InlineProject
-              projects={workspace?.projects.filter((item) => item.id === entry.projectId || isProjectAllowed(workspace, entry.login, item.id)) ?? []}
-              value={entry.projectId}
-              onSave={(projectId) => void saveFields({ projectId })}
-            />
-            <InlineTags
-              tags={workspace?.tags ?? []}
-              value={entry.tagIds}
-              onCreate={onCreateTag}
-              onSave={(tagIds) => void saveFields({ tagIds })}
-            />
-          </>
+          <InlineProject
+            projects={workspace?.projects.filter((item) => item.id === entry.projectId || isProjectAllowed(workspace, entry.login, item.id)) ?? []}
+            value={entry.projectId}
+            onSave={(projectId) => void saveFields({ projectId })}
+          />
         ) : (
-          <>
-            <ProjectChip project={project(entry.projectId)} />
-            {tags.map((x) => (
-              <span key={x.id} className="chip">
-                {x.name}
-              </span>
-            ))}
-          </>
+          <ProjectChip project={project(entry.projectId)} />
         )}
-        <InlineIssue
-          {...field('issue')}
-          value={entry.issueRef}
-          projectId={entry.projectId}
-          onSave={(issueRef) => saveFields({ issueRef })}
-        />
         {showMember && <MemberLabel member={member(entry.login)} />}
         {entry.addedBy && entry.addedBy !== entry.login && (
           <span className="small muted">{t('entries.addedBy', { login: entry.addedBy })}</span>
         )}
-        {via && <span className="small muted">{t('entries.addedVia', { client: via })}</span>}
       </div>
     </div>
   )

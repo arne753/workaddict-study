@@ -1,0 +1,126 @@
+.study-management {
+  overflow: hidden;
+}
+
+.study-management-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.85rem 1rem;
+}
+
+.study-management-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.study-table-scroll {
+  overflow-x: auto;
+}
+
+.study-management-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.study-management-table :is(th, td) {
+  text-align: start;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.study-management-table thead th {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.study-management-table .study-select-cell {
+  width: 1%;
+  padding-inline-end: 0;
+}
+
+.study-person,
+.study-project-name {
+  min-width: 7rem;
+}
+
+.study-project-color {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.25rem;
+  flex: none;
+}
+
+.study-owner {
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.study-management-table .btn-sm {
+  white-space: nowrap;
+}
+
+.study-management-note {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.study-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.study-group-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.study-group-list p {
+  margin: 0.2rem 0 0;
+}
+
+.study-project-tools .input {
+  width: min(12rem, 100%);
+}
+
+.study-management-table .chip[data-shared] {
+  background: var(--accent-soft);
+}
+
+.study-choices {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.study-choices legend {
+  padding-inline: 0.25rem;
+  font-weight: 650;
+}
+
+@media (max-width: 680px) {
+  .study-management-table :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+  .people-table {
+    min-width: 37rem;
+  }
+  .projects-table {
+    min-width: 30rem;
+  }
+}

@@ -6,7 +6,6 @@ import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useEntries, useMembers } from '../data/hooks'
 import { EntryList } from './EntryList'
 import { MemberFilter } from './MemberFilter'
-import { TeamNow } from './TeamNow'
 import { TimerBar } from './TimerBar'
 import { usePref } from '../../prefs'
 import { UtcZoneNotice } from './UtcZoneNotice'
@@ -111,7 +110,6 @@ export function TrackerPage() {
         <FirstSteps hasOwnEntry={(all ?? []).some((e) => e.login === user.login)} />
       )}
       <TimerBar />
-      {access.can('viewLiveActivity') && <TeamNow />}
 
       <div className="page-head">
         <h1>{t('nav.tracker')}</h1>

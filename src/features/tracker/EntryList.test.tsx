@@ -49,6 +49,17 @@ async function stored(adapter: StorageAdapter) {
 }
 
 describe('inline entry editing', () => {
+  it('keeps hidden imported tag IDs, issue references and unknown fields when editing', async () => {
+    const historical = { ...entry('bob', { tagIds: ['clockify-label'], issueRef: 'example/course#7' }), legacySource: 'clockify' }
+    const { adapter } = await setup(bob, [historical])
+    expect(screen.queryByRole('button', { name: /tags?|issue/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'Exercise review' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect(await stored(adapter)).toMatchObject({
+      tagIds: historical.tagIds, issueRef: historical.issueRef, legacySource: historical.legacySource, description: 'Exercise review',
+    }))
+  })
   it('saves a new description on Enter without opening a dialog', async () => {
     const { adapter } = await setup(bob, [entry('bob')])
     fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))

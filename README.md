@@ -12,14 +12,17 @@ A collaborative study tracker and Clockify alternative. This is a separately mai
 - **Stay signed in:** the hosted Study App has no scheduled token expiration. Check **Stay signed in on this device** on a trusted device to save your workspace in the local encrypted vault. If GitHub revokes access, sign in again with the same account. See [SECURITY.md](SECURITY.md) for revocation and shared-device advice.
 - **Personal access token alternative:** where GitHub supports it, use a fine-grained token limited to **one** private repository, with **Contents: Read and write**, **Metadata: Read**, and a short expiration. Outside collaborators on a personal repository should use the GitHub App. Don't share tokens or save a workspace on a shared device.
 
-The production acceptance gate is in [REVIEW.md](REVIEW.md): a Pages deployment and the demo do not verify real GitHub App authentication or cross-account synchronization.
+The owner reported signing in with the GitHub App and opening the private test workspace. [Production acceptance](REVIEW.md) still requires live synchronization between two independent accounts; a Pages deployment and the demo do not prove this.
 
 ## Manage a study group
 
-- The selected private data repository stores projects, tags, entries, running timers and roles as JSON. GitHub commits provide history. In the app, Leaders manage the workspace and other members' entries; Workers and Editors cannot edit other members' entries. GitHub Write access can bypass these app checks. Only invite trusted collaborators.
-- In **Projects & Groups → Study groups**, choose or create a group, select its members and projects, then opt into **Remove … selected projects from Projects for everyone** before saving if those projects should no longer be shared. This is one workspace update. Other grants and historical records stay unchanged.
-- To map imported Clockify identities, use **Settings → Data → Reassign entries**. Pick a `clockify.` source and a verified collaborator, preview the expected counts, and start with synthetic data. Never re-import an already imported history to rename people. Follow the [backup and identity mapping procedure](DEPLOYMENT.md#identity-mapping-rehearsal-and-verification).
-- Browser AI tools are opt-in and off by default. AI assistants, MCP setup and extensions are not required to sign in, track time or synchronize.
+- **Dashboard** shows everyone’s latest activity, live timers and time today. **Tracker** is for tracking and editing; **Calendar** shows time blocks across a day, week or month; **Statistics** keeps historical comparisons and exports.
+- In **People**, create groups, then select members and choose **Add to group**. Workers edit their own time; Team Leaders also manage projects, groups and other members’ time. Authorized GitHub repository admins alone assign roles. A stored Editor has Worker permissions. GitHub Write access can bypass app checks; only invite trusted collaborators.
+- In **Projects**, choose who can use a subject when creating it. To make imported projects exclusive, select them, click **Assign access**, and choose **Selected study groups only**. Saving replaces shared, group, and individual access for those projects in one update; past activity remains visible.
+- Use **Settings → Advanced / Data Management → Reassign entries** to map a `clockify.` identity to a verified collaborator after checking the preview counts. Back up first. Never re-import a history just to rename people. Follow the [identity mapping procedure](DEPLOYMENT.md#identity-mapping-rehearsal-and-verification).
+- Legacy tags, issue links and other metadata stay in existing records and backups, but are no longer tracking features. AI and MCP setup are not exposed in the Study interface.
+
+[Synthetic desktop and mobile screenshots](docs/screenshots/README.md).
 
 ## Develop and verify
 

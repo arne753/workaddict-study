@@ -67,15 +67,14 @@ describe('suggestedStopEnd', () => {
 describe('buildTeamRows', () => {
   const now = at(12)
 
-  it('excludes the current user and orders running first, then by login', () => {
+  it('includes the current user and orders running first, then by last activity', () => {
     const rows = buildTeamRows({
       members,
       timers: [timer('bob', at(11, 18)), timer('carol', at(8, 45)), timer('alice', at(9))],
-      entries: [],
-      me: 'alice',
+      entries: [entry('erin', at(8), at(11)), entry('dave', at(6), at(9))],
       now,
     })
-    expect(rows.map((r) => r.member.login)).toEqual(['carol', 'bob', 'dave', 'erin', 'frank'])
+    expect(rows.map((r) => r.member.login)).toEqual(['carol', 'alice', 'bob', 'erin', 'dave', 'frank'])
   })
 
   it('sums entries starting today plus the running timer', () => {
@@ -86,7 +85,6 @@ describe('buildTeamRows', () => {
         entry('bob', at(6), at(10, 28)),
         entry('bob', at(9, 0, 20), at(17, 0, 20)), // yesterday, ignored
       ],
-      me: 'alice',
       now,
     })
     const bob = rows.find((r) => r.member.login === 'bob')!
@@ -99,7 +97,6 @@ describe('buildTeamRows', () => {
       members,
       timers: [],
       entries: [entry('erin', at(8), at(11)), entry('erin', at(12, 30), at(14))],
-      me: 'alice',
       now: at(15),
     })
     const erin = rows.find((r) => r.member.login === 'erin')!
@@ -115,7 +112,6 @@ describe('buildTeamRows', () => {
       members,
       timers: [timer('dave', at(9, 0, 20))],
       entries: [],
-      me: 'alice',
       now,
     })
     // Only the part since midnight counts toward today.
@@ -127,7 +123,6 @@ describe('buildTeamRows', () => {
       members: [],
       timers: [timer('zoe', at(11))],
       entries: [],
-      me: 'alice',
       now,
     })
     expect(rows.map((r) => r.member.login)).toEqual(['zoe'])

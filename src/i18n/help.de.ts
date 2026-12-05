@@ -15,11 +15,9 @@ const help: Resources['help'] = {
     token: 'Anmeldung & Daten-Repository',
     workspaces: 'Arbeitsbereiche & Passwort',
     roles: 'Rollen',
-    'work-groups': 'Projekte & Labels',
+    'work-groups': 'Projekte & Lerngruppen',
     'team-now': 'Team jetzt',
-    'issue-links': 'Issue-Links & Project-Boards',
-    'connect-ai': 'KI-Assistent verbinden',
-    'browser-ai': 'KI-Agenten im Browser (Beta)',
+    calendar: 'Lernkalender',
     export: 'Export & Sicherung',
     'clockify-import': 'Import aus Clockify',
     'time-zone': 'Zeitzone',
@@ -75,7 +73,7 @@ const help: Resources['help'] = {
       },
       role: {
         term: 'Rolle',
-        short: 'Legt fest, was ein Mitglied darf: Mitarbeiter, Bearbeiter oder Teamleitung.',
+        short: 'Legt fest, was ein Mitglied darf: Mitarbeiter oder Teamleitung.',
       },
       owner: {
         term: 'Owner',
@@ -87,42 +85,18 @@ const help: Resources['help'] = {
         short:
           'Verwaltet Projekte und Lerngruppen, die Team-Zeitzone und Einträge anderer Mitglieder. Nur Owner vergeben Rollen.',
       },
-      editor: {
-        term: 'Bearbeiter',
-        short:
-          'Eine bestehende Rolle mit denselben Rechten wie Mitarbeiter in der Studienversion.',
-      },
       worker: {
         term: 'Mitarbeiter',
-        short: 'Erfasst die eigene Zeit und nutzt die vorhandenen Projekte und Labels.',
+        short: 'Erfasst die eigene Zeit und nutzt die vorhandenen zugewiesene Projekte.',
       },
       project: {
         term: 'Projekt',
         short: 'Woran du arbeitest; jeder Eintrag hat höchstens ein Projekt.',
       },
-      tag: {
-        term: 'Label',
-        short: 'Ein Stichwort wie „Meeting“ oder „Bugfix“; ein Eintrag kann mehrere Labels haben.',
-      },
       'team-now': {
         term: 'Team jetzt',
         short:
           'Zeigt allen Mitgliedern, wer gerade erfasst und wie viel alle heute erfasst haben.',
-      },
-      'issue-link': {
-        term: 'Issue-Link',
-        short:
-          'Verbindet einen Eintrag mit einem GitHub-Issue oder Pull Request, z. B. owner/repo#42.',
-      },
-      'project-board': {
-        term: 'Project-Board',
-        short:
-          'Ein GitHub-Projects-Board, das mit einem Projekt verknüpft ist; ein eingefügter Karten-Link füllt das Issue aus.',
-      },
-      mcp: {
-        term: 'MCP',
-        short:
-          'Das Model Context Protocol: So spricht ein KI-Assistent wie Claude Code mit Workaddict.',
       },
       backup: {
         term: 'Sicherung',
@@ -172,15 +146,19 @@ const help: Resources['help'] = {
       },
       teamNow: {
         title: 'Team jetzt',
-        body: 'Sieh, wer gerade erfasst und wie viel alle heute erfasst haben. Einen zu lange laufenden Timer kannst du stoppen.',
+        body: 'Sieh, wer gerade lernt und wie viel Lernzeit alle heute erfasst haben.',
       },
       workGroups: {
-        title: 'Projekte & Labels',
-        body: 'Projekte und Labels ordnen deine Einträge. Hier werden sie angelegt, eingefärbt und archiviert.',
+        title: 'Projekte & Lerngruppen',
+        body: 'Lege Fächer an, wähle Farben und teile den Zugriff Lerngruppen oder allen zu.',
+      },
+      calendar: {
+        title: 'Kalender',
+        body: 'Finde Lernzeiten im Stundenraster. Wechsle zwischen deinem Kalender und dem anderer Mitglieder.',
       },
       stats: {
         title: 'Statistik',
-        body: 'Wähle Zeitraum und Filter, um zu sehen, wohin die Zeit ging: nach Projekt, Label und Mitglied.',
+        body: 'Wähle Zeitraum und Filter, um zu sehen, wohin die Zeit ging: nach Projekt, Gruppe und Mitglied.',
       },
       export: {
         title: 'Export',
@@ -196,16 +174,16 @@ const help: Resources['help'] = {
       },
       roles: {
         title: 'Team & Rollen',
-        body: 'Lege fest, wer Mitarbeiter, Bearbeiter oder Teamleitung ist.',
+        body: 'Sieh unter Mitglieder, wie Personen, Gruppen und Rollen organisiert sind.',
       },
       help: {
         title: 'Hilfe gibt es immer',
-        body: 'Drücke überall ?, um die Hilfe zu öffnen. In diesem Abschnitt startest du die Tour neu oder schaltest den Expertenmodus ein.',
+        body: 'Drücke überall ?, um die Hilfe zu öffnen. Unter Hilfe findest du Anleitungen und die Tour.',
       },
     },
   },
   welcome: {
-    title: 'Willkommen bei Workaddict',
+    title: 'Willkommen bei Workaddict Study',
     intro:
       'Möchtest du eine kurze Tour? Sie dauert etwa eine Minute und zeigt, wo alles ist. An deinen Daten wird nichts geändert.',
     demoIntro: 'Möchtest du eine kurze Tour durch die Demo? Sie dauert etwa eine Minute.',
@@ -214,9 +192,9 @@ const help: Resources['help'] = {
     no: 'Nein danke',
     expert: 'Ich kenne mich aus',
     expertHint:
-      'Schaltet den Expertenmodus ein: weniger Hinweise. Du kannst das in den Einstellungen ändern.',
+      'Schaltet den Expertenmodus ein: weniger Hinweise. Du kannst das unter Hilfe ändern.',
     existingNotice:
-      'Neu: Hilfeseiten und eine geführte Tour. Du findest sie unter Einstellungen → Hilfe & Tour.',
+      'Anleitungen und die Tour findest du unter Hilfe.',
   },
   checklist: {
     title: 'Erste Schritte',
@@ -224,9 +202,6 @@ const help: Resources['help'] = {
     dismiss: 'Erste Schritte ausblenden',
     track: 'Erste Zeit erfassen',
     project: 'Projekt anlegen',
-    tag: 'Label anlegen',
-    team: 'Team einladen',
-    ai: 'KI-Assistent verbinden (optional)',
     projectWorker:
       'Projekte und Labels legt die Teamleitung an. So funktioniert es',
     open: 'Öffnen',

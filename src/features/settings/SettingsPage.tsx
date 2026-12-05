@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Suspense, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   APP_VERSION,
   AUTHOR_NAME,
@@ -23,17 +24,14 @@ import { tokenKind } from '../auth/session'
 import { githubLinks } from '../onboarding/githubLinks'
 import { useAccess } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
-import { TeamHelper } from '../onboarding/TeamHelper'
 import { downloadBackup } from '../export/backup'
 import { ProfilesSection } from '../profiles/ProfilesSection'
 import { setStopOnClose, useStopOnClose } from '../tracker/stopOnClose'
 import { ReassignEntriesModal } from './ReassignEntries'
 import { ShiftEntriesModal } from './ShiftEntries'
-import { RoleBadge, TeamRolesSection } from './TeamRoles'
+import { RoleBadge } from '../workgroups/RoleBadge'
 import { TimeZoneSection } from './TimeZoneSection'
-import { AiSection } from './AiSection'
-import { HelpGuideSection } from '../help/HelpGuideSection'
-import { HelpButton, Term } from '../help/Term'
+import './settings.css'
 
 const ImportWizard = lazyWithReload(() => import('../import/ImportWizard'))
 
@@ -49,10 +47,12 @@ export default function SettingsPage() {
   const [importing, setImporting] = useState(false)
   const [reassigning, setReassigning] = useState(false)
   const [shifting, setShifting] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const canManageData = access.can('import')
   const repoEmpty = useQuery({
     queryKey: ['importAvailable'],
     queryFn: () => adapter.isEmpty(),
-    enabled: access.can('import'),
+    enabled: advancedOpen && canManageData && !adapter.readOnly,
   }).data
 
   const backup = async () => {
@@ -70,6 +70,9 @@ export default function SettingsPage() {
     <>
       <div className="page-head">
         <h1>{t('settings.title')}</h1>
+        <Link className="btn" to="/help" data-tour="help-link">
+          {t('settings.helpLink')}
+        </Link>
       </div>
 
       <section className="section">
@@ -81,9 +84,7 @@ export default function SettingsPage() {
             </div>
           ) : (
             <div className="settings-row">
-              <span>
-                <Term id="data-repo">{t('settings.repo')}</Term>
-              </span>
+              <span>{t('settings.repo')}</span>
               <a href={`https://github.com/${session.repo}`} target="_blank" rel="noreferrer">
                 <code>{session.repo}</code>
               </a>
@@ -112,12 +113,11 @@ export default function SettingsPage() {
             <span className="row">
               <Avatar member={user} />
               <strong>{user.login}</strong>
-              <Term id={access.owner ? 'owner' : access.role}>
-                <RoleBadge role={access.role} owner={access.owner} />
-              </Term>
+              <RoleBadge role={access.role} owner={access.owner} />
             </span>
           </div>
         </div>
+        <ProfilesSection />
       </section>
 
       <section className="section">
@@ -184,77 +184,89 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <HelpGuideSection />
-
-      <TeamRolesSection />
-      <AiSection />
-      <TeamHelper />
-
-      <section className="section">
-        <h2>{t('settings.data')}</h2>
-        <div className="card settings-list">
-          <div className="settings-row">
-            <span className="muted small" style={{ flex: '1 1 260px' }}>
-              <Term id="backup" /> · {t('settings.backupHint')}
-            </span>
-            <button className="btn" onClick={backup} disabled={backingUp}>
-              <Icon name="download" size={16} />
-              {t('settings.downloadBackup')}
-            </button>
-          </div>
-          {access.can('import') && (
-            <div className="settings-row">
-              <span className="muted small" style={{ flex: '1 1 260px' }}>
-                {t('import.settingsHint')}
-                <HelpButton topic="clockify-import" />
-                {repoEmpty === false && (
-                  <>
-                    <br />
-                    <strong>{t('import.replaceHint')}</strong>
-                  </>
-                )}
-              </span>
-              <button
-                className="btn"
-                onClick={() => setImporting(true)}
-                disabled={adapter.readOnly}
-              >
-                {t('import.start')}
-              </button>
+      {canManageData && (
+        <details
+          className="card settings-disclosure"
+          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+        >
+          <summary>{t('settings.advancedData')}</summary>
+          {advancedOpen && (
+            <div className="settings-list">
+              <div className="settings-row">
+                <span className="muted small" style={{ flex: '1 1 260px' }}>
+                  {t('settings.backupHint')}
+                </span>
+                <button className="btn" onClick={backup} disabled={backingUp}>
+                  <Icon name="download" size={16} />
+                  {t('settings.downloadBackup')}
+                </button>
+              </div>
+              <div className="settings-row">
+                <Link to="/stats">{t('settings.statisticsExport')}</Link>
+                <a
+                  href={`${REPO_URL}/blob/main/DEPLOYMENT.md#real-data-backup-cutover-and-rollback-approval-required`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('settings.recoveryGuide')} ↗
+                </a>
+              </div>
+              {!adapter.readOnly && access.can('import') && (
+                <div className="settings-row">
+                  <span className="muted small" style={{ flex: '1 1 260px' }}>
+                    {t('import.settingsHint')}
+                    {repoEmpty === false && (
+                      <>
+                        <br />
+                        <strong>{t('import.replaceHint')}</strong>
+                      </>
+                    )}
+                  </span>
+                  <button
+                    className="btn"
+                    onClick={() => setImporting(true)}
+                    disabled={adapter.readOnly}
+                  >
+                    {t('import.start')}
+                  </button>
+                </div>
+              )}
+              {!adapter.readOnly && access.can('reassignEntries') && (
+                <div className="settings-row">
+                  <span className="muted small" style={{ flex: '1 1 260px' }}>
+                    {t('reassign.settingsHint')}
+                  </span>
+                  <button
+                    className="btn"
+                    onClick={() => setReassigning(true)}
+                    disabled={adapter.readOnly}
+                  >
+                    {t('reassign.start')}
+                  </button>
+                </div>
+              )}
+              {!adapter.readOnly && access.can('shiftEntries') && (
+                <div className="settings-row">
+                  <span className="muted small" style={{ flex: '1 1 260px' }}>
+                    {t('shift.settingsHint')}
+                  </span>
+                  <button
+                    className="btn"
+                    onClick={() => setShifting(true)}
+                    disabled={adapter.readOnly}
+                  >
+                    {t('shift.start')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
-          {access.can('reassignEntries') && (
-            <div className="settings-row">
-              <span className="muted small" style={{ flex: '1 1 260px' }}>
-                {t('reassign.settingsHint')}
-              </span>
-              <button
-                className="btn"
-                onClick={() => setReassigning(true)}
-                disabled={adapter.readOnly}
-              >
-                {t('reassign.start')}
-              </button>
-            </div>
-          )}
-          {access.can('shiftEntries') && (
-            <div className="settings-row">
-              <span className="muted small" style={{ flex: '1 1 260px' }}>
-                {t('shift.settingsHint')}
-              </span>
-              <button className="btn" onClick={() => setShifting(true)} disabled={adapter.readOnly}>
-                {t('shift.start')}
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
+        </details>
+      )}
 
-      <ProfilesSection />
-
-      <section className="section">
-        <h2>{t('settings.about')}</h2>
-        <div className="card settings-list">
+      <details className="card settings-disclosure">
+        <summary>{t('settings.about')}</summary>
+        <div className="settings-list">
           <div className="settings-row">
             <span>{t('settings.version')}</span>
             <code>v{APP_VERSION}</code>
@@ -291,15 +303,19 @@ export default function SettingsPage() {
             </a>
           </div>
         </div>
-      </section>
+      </details>
 
-      {importing && (
+      {canManageData && !adapter.readOnly && importing && (
         <Suspense fallback={null}>
           <ImportWizard onClose={() => setImporting(false)} />
         </Suspense>
       )}
-      {reassigning && <ReassignEntriesModal onClose={() => setReassigning(false)} />}
-      {shifting && <ShiftEntriesModal onClose={() => setShifting(false)} />}
+      {canManageData && !adapter.readOnly && reassigning && (
+        <ReassignEntriesModal onClose={() => setReassigning(false)} />
+      )}
+      {canManageData && !adapter.readOnly && shifting && (
+        <ShiftEntriesModal onClose={() => setShifting(false)} />
+      )}
     </>
   )
 }

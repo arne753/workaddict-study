@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import '../../i18n'
@@ -30,9 +31,10 @@ const orgSession: Session = {
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 describe('TeamHelper', () => {
-  it('gives owners of an organization repo the invite link, member helper and approvals', async () => {
+  it('gives owners of an organization repo the sign-in link and GitHub invite destination', async () => {
     await renderWithSession(<TeamHelper />, adapterFor(alice), client(), orgSession)
-    expect(await screen.findByRole('heading', { name: 'Invite members' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite a member' }))
+    expect(screen.getByRole('dialog', { name: 'Invite a member' })).toBeInTheDocument()
     expect((screen.getByRole('textbox', { name: 'Copy link' }) as HTMLInputElement).value).toMatch(
       /#\/join\?repo=my-team\/time-data$/,
     )
@@ -40,16 +42,13 @@ describe('TeamHelper', () => {
       'href',
       'https://github.com/orgs/my-team/people',
     )
-    expect(screen.getByRole('link', { name: /Open pending requests/ })).toHaveAttribute(
-      'href',
-      'https://github.com/organizations/my-team/settings/personal-access-token-requests',
-    )
+    expect(screen.queryByRole('link', { name: /Open pending requests/ })).toBeNull()
   })
 
   it('is hidden for members without admin permission', async () => {
     await renderWithSession(<TeamHelper />, adapterFor(bob), client(), orgSession)
     await new Promise((r) => setTimeout(r, 50))
-    expect(screen.queryByRole('heading', { name: 'Invite members' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Invite a member' })).toBeNull()
   })
 
   it('gives owners of a personal repo the invite link for collaborators', async () => {
@@ -58,7 +57,8 @@ describe('TeamHelper', () => {
       repo: 'alice/time-data',
       ownerType: 'User',
     })
-    expect(await screen.findByRole('heading', { name: 'Invite members' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite a member' }))
+    expect(screen.getByRole('dialog', { name: 'Invite a member' })).toBeInTheDocument()
     expect((screen.getByRole('textbox', { name: 'Copy link' }) as HTMLInputElement).value).toMatch(
       /#\/join\?repo=alice\/time-data&kind=user$/,
     )
@@ -71,16 +71,16 @@ describe('TeamHelper', () => {
 
   it('invites members of a personal repo without a token when they can sign in with GitHub', async () => {
     enableGitHubApp()
+    const user = userEvent.setup()
     await renderWithSession(<TeamHelper />, adapterFor(alice), client(), {
       ...orgSession,
       repo: 'alice/time-data',
       ownerType: 'User',
     })
-    const message = (await screen.findByRole('textbox', {
-      name: 'Copy message',
-    })) as HTMLTextAreaElement
-    expect(message.value).toMatch(/sign in with your GitHub account/)
-    expect(message.value).not.toMatch(/classic/)
+    await user.click(await screen.findByRole('button', { name: 'Invite a member' }))
+    await user.click(screen.getByRole('button', { name: 'Copy message' }))
+    expect(await navigator.clipboard.readText()).toMatch(/sign in with your GitHub account/)
+    expect(await navigator.clipboard.readText()).not.toMatch(/classic|AI assistant/)
   })
 
   it('is hidden for old sessions without an owner type', async () => {
@@ -89,6 +89,6 @@ describe('TeamHelper', () => {
       ownerType: undefined,
     })
     await new Promise((r) => setTimeout(r, 50))
-    expect(screen.queryByRole('heading', { name: 'Invite members' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Invite a member' })).toBeNull()
   })
 })

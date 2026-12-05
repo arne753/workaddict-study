@@ -1,91 +1,115 @@
 import { addDays, setHours, setMinutes, startOfDay } from 'date-fns'
 import { monthKey } from '../../domain/month'
-import { SCHEMA_VERSION, type RunningTimer, type TimeEntry, type Workspace } from '../../domain/types'
+import {
+  SCHEMA_VERSION,
+  type RunningTimer,
+  type TimeEntry,
+  type Workspace,
+} from '../../domain/types'
 import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
 
 const workspace: Workspace = {
   projects: [
-    { id: 'p-web', name: 'Website', color: '#4f46e5', archived: false, repos: ['acme/website'] },
-    {
-      id: 'p-app',
-      name: 'Mobile app',
-      color: '#14b8a6',
-      archived: false,
-      repos: ['acme/mobile-app', 'acme/api'],
-    },
-    { id: 'p-int', name: 'Internal', color: '#f97316', archived: false },
+    { id: 'numerical', name: 'Numerical Methods', color: '#818cf8', archived: false },
+    { id: 'thermo', name: 'Thermodynamics', color: '#2dd4bf', archived: false },
+    { id: 'dynamics', name: 'Dynamics', color: '#60a5fa', archived: false },
+    { id: 'anatomy', name: 'Anatomy', color: '#fb7185', archived: false },
+    { id: 'physiology', name: 'Physiology', color: '#c084fc', archived: false },
+    { id: 'stats', name: 'Statistics', color: '#fbbf24', archived: false },
+    { id: 'skills', name: 'Study Skills', color: '#4ade80', archived: false },
+    { id: 'practice', name: 'Practice Week', color: '#94a3b8', archived: true },
   ],
-  tags: [
-    { id: 't-meet', name: 'meeting', archived: false },
-    { id: 't-dev', name: 'development', archived: false },
-    { id: 't-bug', name: 'bugfix', archived: false },
-  ],
+  tags: [],
+  study: {
+    groups: [
+      {
+        id: 'engineering',
+        name: 'Industrial Engineering',
+        members: ['you', 'sam'],
+        projectIds: ['numerical', 'thermo', 'dynamics', 'stats'],
+      },
+      {
+        id: 'physio',
+        name: 'Physiotherapy',
+        members: ['kim', 'alex'],
+        projectIds: ['anatomy', 'physiology', 'stats'],
+      },
+    ],
+    sharedProjectIds: ['skills', 'practice'],
+    direct: [],
+  },
 }
 
-const templates: [string, string | null, string[], string?][] = [
-  ['Landing page redesign', 'p-web', ['t-dev'], 'acme/website#12'],
-  ['Weekly planning', 'p-int', ['t-meet']],
-  ['Fix login redirect', 'p-app', ['t-bug', 't-dev'], 'acme/api#87'],
-  ['Push notifications', 'p-app', ['t-dev'], 'acme/mobile-app#34'],
-  ['Client call', 'p-web', ['t-meet']],
-  ['Code review', null, []],
-]
+const engineering = [
+  ['Newton’s method exercises', 'numerical'],
+  ['Energy balance practice', 'thermo'],
+  ['Free-body diagrams', 'dynamics'],
+  ['Probability review', 'stats'],
+  ['Past exam questions', 'thermo'],
+  ['Plan next week', 'skills'],
+] as const
+const physiotherapy = [
+  ['Shoulder anatomy flashcards', 'anatomy'],
+  ['Respiration lecture review', 'physiology'],
+  ['Confidence interval exercises', 'stats'],
+  ['Lab prep', 'anatomy'],
+  ['Nervous system notes', 'physiology'],
+  ['Practice quiz', 'skills'],
+] as const
+const demoMembers = ['you', 'sam', 'kim', 'alex']
 
-/** Deterministic sample data for the last three weeks (two members). */
 function sampleEntries(): TimeEntry[] {
   const entries: TimeEntry[] = []
-  const today = startOfDay(new Date())
-  let n = 0
-  for (let d = 20; d >= 0; d--) {
-    const day = addDays(today, -d)
-    if (day.getDay() === 0 || day.getDay() === 6) continue
-    for (const login of ['you', 'sam']) {
-      let hour = login === 'you' ? 8 : 9
-      for (let k = 0; k < 3; k++) {
-        const [description, projectId, tagIds, issueRef] = templates[(n + k) % templates.length]!
-        const minutes = 45 + ((n * 37 + k * 53) % 150)
-        const start = setMinutes(setHours(day, hour), (n * 15) % 60)
+  const now = new Date()
+  const today = startOfDay(now)
+  const slots = [8, 11, 14]
+  for (let offset = 20; offset >= 0; offset--) {
+    const day = addDays(today, -offset)
+    for (const [memberIndex, login] of demoMembers.entries()) {
+      const templates = memberIndex < 2 ? engineering : physiotherapy
+      for (const [slot, hour] of slots.entries()) {
+        const [description, projectId] =
+          templates[(offset + memberIndex + slot * 2) % templates.length]!
+        const minutes = 45 + ((offset + memberIndex + slot * 3) % 6) * 15
+        const start = setMinutes(
+          setHours(day, hour + ((offset + slot + memberIndex) % 2)),
+          ((offset + slot * 2 + memberIndex) % 4) * 15,
+        )
         const end = new Date(start.getTime() + minutes * 60_000)
-        if (d === 0 && end > new Date()) break
+        if (end > now) break
         entries.push({
-          id: `demo-${n}-${k}`,
+          id: `demo-${offset}-${memberIndex}-${slot}`,
           login,
           start: start.toISOString(),
           end: end.toISOString(),
           description,
           projectId,
-          tagIds,
-          ...(issueRef ? { issueRef } : {}),
+          tagIds: [],
           createdAt: start.toISOString(),
           updatedAt: start.toISOString(),
         })
-        hour += Math.ceil(minutes / 60) + 1
       }
-      n++
     }
   }
   return entries
 }
 
-/** Running timers of other members, so the "Team now" block has something to show. */
 function sampleTimers(): RunningTimer[] {
-  const yesterday = addDays(startOfDay(new Date()), -1)
   return [
     {
       id: 'demo-timer-sam',
       login: 'sam',
       start: new Date(Date.now() - 42 * 60_000).toISOString(),
-      description: 'Client call',
-      projectId: 'p-web',
-      tagIds: ['t-meet'],
+      description: 'Heat transfer problem set',
+      projectId: 'thermo',
+      tagIds: [],
     },
     {
-      // Forgotten since yesterday: flagged as running too long.
       id: 'demo-timer-kim',
       login: 'kim',
-      start: setMinutes(setHours(yesterday, 16), 30).toISOString(),
-      description: 'Support tickets',
-      projectId: 'p-int',
+      start: new Date(Date.now() - 23 * 60_000).toISOString(),
+      description: 'Respiration practice questions',
+      projectId: 'physiology',
       tagIds: [],
     },
   ]
@@ -109,6 +133,7 @@ export function createDemoAdapter() {
   const files: Record<string, unknown> = {
     'tracker.json': { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOString() },
     'workspace.json': workspace,
+    'roles.json': { roles: { alex: 'leader' } },
   }
   for (const e of sampleEntries()) {
     const path = `entries/${e.login}/${monthKey(e.start)}.json`
@@ -119,12 +144,7 @@ export function createDemoAdapter() {
     { login: 'you', avatarUrl: null },
     {
       store: new DemoFileStore(files),
-      collaborators: [
-        { login: 'you', avatarUrl: null },
-        { login: 'sam', avatarUrl: null },
-        { login: 'kim', avatarUrl: null },
-        { login: 'alex', avatarUrl: null },
-      ],
+      collaborators: demoMembers.map((login) => ({ login, avatarUrl: null })),
       admins: ['you'],
     },
   )

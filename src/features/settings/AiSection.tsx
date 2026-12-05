@@ -8,7 +8,6 @@ import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useSetMarkAiEntries, useWorkspace } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
-import { HelpButton } from '../help/Term'
 
 /** Team setting for entries that AI assistants add through the MCP server. */
 export function AiSection() {
@@ -33,7 +32,6 @@ export function AiSection() {
         <h2>
           {t('ai.title')} <span className="chip chip-beta">{t('ai.beta')}</span>
         </h2>
-        <HelpButton topic="connect-ai" />
       </div>
       <div className="card settings-list">
         <div className="settings-row">
@@ -92,7 +90,6 @@ function BrowserAiRow() {
               {t('ai.browser.toggle')} <span className="chip chip-beta">{t('ai.beta')}</span>
             </span>
           </label>
-          <HelpButton topic="browser-ai" />
         </div>
         <span className="muted small">{t('ai.browser.hint')}</span>
         {on && (

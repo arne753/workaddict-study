@@ -65,7 +65,6 @@ describe('help content', () => {
     for (const id of used(/<HelpButton[^>]*topic="([^"]+)"/g)) expect(TOPIC_IDS).toContain(id)
     for (const id of used(/<WhatIs[^>]*topic="([^"]+)"/g)) expect(TOPIC_IDS).toContain(id)
     for (const id of used(/<Term id="([^"]+)"/g)) expect(TERM_IDS).toContain(id)
-    expect(used(/<HelpButton[^>]*topic="([^"]+)"/g).length).toBeGreaterThan(8)
   })
 
   it('uses the German terms of the app', () => {
@@ -127,11 +126,10 @@ describe('help search', () => {
     )
   })
 
-  it('finds the browser AI tools topic (beta) in both languages', () => {
-    expect(searchHelp('webmcp', 'en', i18n.getFixedT('en')).map((r) => r.id)).toContain(
-      'browser-ai',
-    )
-    expect(searchHelp('chrome', 'de', t).map((r) => r.id)).toContain('browser-ai')
+  it('finds the calendar and does not advertise retired integration topics', () => {
+    expect(searchHelp('calendar', 'en', i18n.getFixedT('en')).map((r) => r.id)).toContain('calendar')
+    expect(searchHelp('stundenraster', 'de', t).map((r) => r.id)).toContain('calendar')
+    expect(searchHelp('webmcp', 'en', i18n.getFixedT('en'))).toEqual([])
   })
 
   it('returns nothing for an empty query', () => {
@@ -146,7 +144,7 @@ describe('icon buttons', () => {
       .flatMap(([path, src]) =>
         [...src.matchAll(/<button\b[^>]*?\btitle=/gs)]
           // The workspace chip shows its name and reveals the full name in its title.
-          .filter((m) => !m[0].includes('project-chip-btn'))
+          .filter((m) => !m[0].includes('project-chip-btn') && !m[0].includes('calendar-entry'))
           .map(() => path),
       )
     expect(offenders).toEqual([])

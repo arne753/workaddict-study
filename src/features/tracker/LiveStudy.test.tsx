@@ -52,7 +52,7 @@ it('refreshes two independent sessions and keeps a stopped timer’s last messag
     await advance(TIMER_POLL_MS)
     expect(observerPage.getByText('Can anyone explain exercise 4?')).toBeInTheDocument()
     expect(observerPage.getByText('0 tracking')).toBeInTheDocument()
-    expect(observerPage.getByText(/Last timer sync:/)).toBeInTheDocument()
+    expect(observerPage.getByTitle(/Last timer sync:/)).toHaveTextContent('Live')
   } finally {
     vi.useRealTimers()
   }

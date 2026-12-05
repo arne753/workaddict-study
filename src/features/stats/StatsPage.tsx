@@ -20,11 +20,9 @@ import {
   allTimeRange,
   byMember,
   byProject,
-  byTag,
   filterEntries,
   granularityFor,
   NO_PROJECT,
-  NO_TAG,
   presetRange,
   RANGE_PRESETS,
   summarize,
@@ -86,7 +84,7 @@ const PAGE = 200
 
 function DetailTable({ entries }: { entries: TimeEntry[] }) {
   const { t, locale } = useI18n()
-  const { project, tag, member } = useLookups()
+  const { project, member } = useLookups()
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true })
   const [limit, setLimit] = useState(PAGE)
 
@@ -140,7 +138,6 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
               {header('date', t('stats.date'))}
               {header('member', t('stats.member'))}
               {header('project', t('stats.project'))}
-              <th>{t('stats.tagsCol')}</th>
               {header('description', t('stats.description'))}
               {header('duration', t('stats.duration'), true)}
             </tr>
@@ -156,15 +153,6 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
                 </td>
                 <td>
                   <ProjectChip project={project(e.projectId)} />
-                </td>
-                <td>
-                  <div className="row wrap" style={{ gap: 4 }}>
-                    {e.tagIds.map((id) => tag(id)).filter((x) => x !== undefined).map((x) => (
-                      <span key={x.id} className="chip">
-                        {x.name}
-                      </span>
-                    ))}
-                  </div>
                 </td>
                 <td className={e.description ? undefined : 'faint'}>
                   {e.description || t('common.noDescription')}
@@ -228,22 +216,17 @@ export default function StatsPage() {
     ...ws.projects.map((p) => ({ id: p.id, label: p.name, color: p.color })),
     { id: NO_PROJECT, label: t('common.noProject'), color: '#9ca3af' },
   ]
-  const tagOptions = [
-    ...ws.tags.map((x) => ({ id: x.id, label: x.name })),
-    { id: NO_TAG, label: t('common.noTag') },
-  ]
-
-  // Remembered ids of deleted members, projects or tags are dropped once the workspace has loaded.
+  // Ignore any legacy tag filter and drop stale member/project selections after loading.
   const loaded = lookups.workspace !== undefined && lookups.members.length > 0
   const filters = useMemo(
     () =>
       loaded
-        ? pruneFilters(state.filters, {
+        ? pruneFilters({ ...state.filters, tags: null }, {
             members: memberLogins,
             projects: [...ws.projects.map((p) => p.id), NO_PROJECT],
-            tags: [...ws.tags.map((x) => x.id), NO_TAG],
+            tags: [],
           })
-        : state.filters,
+        : { ...state.filters, tags: null },
     [loaded, state.filters, memberLogins, ws],
   )
 
@@ -251,7 +234,6 @@ export default function StatsPage() {
   const summary = useMemo(() => summarize(filtered), [filtered])
   const projectRows = useMemo(() => byProject(filtered, ws, t('common.noProject')), [filtered, ws, t])
   const memberRows = useMemo(() => byMember(filtered), [filtered])
-  const tagRows = useMemo(() => byTag(filtered, ws, t('common.noTag')), [filtered, ws, t])
   const granularity = resolution ?? granularityFor(range)
   const buckets = useMemo(() => timeBuckets(filtered, range, ws, granularity), [filtered, range, ws, granularity])
 
@@ -265,7 +247,6 @@ export default function StatsPage() {
     return [
       part(t('stats.members'), filters.members, memberOptions),
       part(t('stats.projects'), filters.projects, projectOptions),
-      part(t('stats.tags'), filters.tags, tagOptions),
       selectedGroup && `${t('study.group')}: ${selectedGroup.name}`,
     ].filter(Boolean).join(' · ')
   }
@@ -360,12 +341,6 @@ export default function StatsPage() {
           value={filters.projects}
           onChange={(projects) => setFilters({ ...filters, projects })}
         />
-        <FilterPicker
-          label={t('stats.tags')}
-          options={tagOptions}
-          value={filters.tags}
-          onChange={(tags) => setFilters({ ...filters, tags })}
-        />
         <span className="spacer" />
         <span className="muted small" style={{ alignSelf: 'center' }}>
           {format(range.from, 'PP', { locale })} – {format(range.to, 'PP', { locale })}
@@ -427,7 +402,6 @@ export default function StatsPage() {
           <div className="breakdowns">
             <BreakdownTable title={t('stats.byProject')} rows={projectRows} />
             <BreakdownTable title={t('stats.byMember')} rows={memberRows} />
-            <BreakdownTable title={t('stats.byTag')} rows={tagRows} note={t('stats.tagNote')} />
           </div>
 
           <DetailTable entries={filtered} />

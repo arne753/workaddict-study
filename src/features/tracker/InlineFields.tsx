@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ProjectPicker, TagPicker } from '../../components/Pickers'
-import type { Project, Tag } from '../../domain/types'
+import { ProjectPicker } from '../../components/Pickers'
+import type { Project } from '../../domain/types'
 import { timeInputAttrs, useTimeFormat } from '../../timeFormat'
 import { TipButton } from '../../components/InfoTip'
 
@@ -106,7 +106,6 @@ export function InlineEdit(p: InlineEditProps) {
     </span>
   )
 }
-
 /** Project picker that saves on selection. */
 export function InlineProject({
   projects,
@@ -125,41 +124,6 @@ export function InlineProject({
       value={value}
       disabled={disabled}
       onChange={(id) => id !== value && onSave(id)}
-    />
-  )
-}
-
-/** Tag picker that collects changes while open and saves them once when it closes. */
-export function InlineTags({
-  tags,
-  value,
-  onSave,
-  onCreate,
-  disabled,
-}: {
-  tags: Tag[]
-  value: string[]
-  onSave: (tagIds: string[]) => void
-  onCreate?: (name: string) => Promise<string>
-  disabled?: boolean
-}) {
-  // While the picker is open, changes collect in the draft; otherwise the saved value is shown.
-  const [draft, setDraft] = useState<string[] | null>(null)
-
-  const same = (a: string[], b: string[]) =>
-    a.length === b.length && [...a].sort().join() === [...b].sort().join()
-
-  return (
-    <TagPicker
-      tags={tags}
-      value={draft ?? value}
-      disabled={disabled}
-      onCreate={onCreate}
-      onChange={setDraft}
-      onClose={() => {
-        if (draft && !same(draft, value)) onSave(draft)
-        setDraft(null)
-      }}
     />
   )
 }

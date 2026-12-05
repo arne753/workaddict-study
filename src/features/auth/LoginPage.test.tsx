@@ -33,7 +33,7 @@ describe('landing page', () => {
   it('says the app is free and open source', () => {
     renderLanding()
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Free time tracking. Your data stays yours.' }),
+      screen.getByRole('heading', { level: 1, name: 'Track study time together.' }),
     ).toBeInTheDocument()
     expect(screen.getByText(/No paid plans/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Read the code on GitHub' })).toHaveAttribute(
@@ -76,7 +76,8 @@ describe('landing page', () => {
   it('lists the benefit highlights and setup steps', () => {
     renderLanding()
     const highlights = screen.getByRole('region', { name: 'Everything a small team needs' })
-    expect(within(highlights).getAllByRole('listitem')).toHaveLength(7)
+    expect(within(highlights).getAllByRole('listitem')).toHaveLength(6)
+    expect(within(highlights).queryByText(/AI agent/i)).not.toBeInTheDocument()
     expect(within(highlights).getByText('Switch from Clockify')).toBeInTheDocument()
     expect(within(highlights).getByText(/PDF, Excel, OpenDocument or CSV/)).toBeInTheDocument()
     const steps = screen.getByRole('region', { name: 'How it works' })
@@ -159,7 +160,7 @@ describe('landing page', () => {
       expect(
         screen.getByRole('heading', {
           level: 1,
-          name: 'Kostenlose Zeiterfassung. Deine Daten bleiben bei dir.',
+          name: 'Lernzeit gemeinsam erfassen.',
         }),
       ).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Kostenlos einrichten' })).toBeInTheDocument()

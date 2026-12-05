@@ -13,7 +13,6 @@ const HIGHLIGHTS: { key: string; icon: IconName }[] = [
   { key: 'timer', icon: 'clock' },
   { key: 'reports', icon: 'chart' },
   { key: 'import', icon: 'import' },
-  { key: 'ai', icon: 'sparkle' },
 ]
 
 /** Headline, key facts, the start page's buttons (`actions`) and the way to sign in (`signIn`). */
@@ -55,7 +54,7 @@ export function Highlights() {
       <h2 id="landing-highlights">{t('landing.highlightsTitle')}</h2>
       <ul className="highlights">
         {HIGHLIGHTS.map((h) => (
-          <li key={h.key} className={`card highlight${h.key === 'ai' ? ' highlight-wide' : ''}`}>
+          <li key={h.key} className="card highlight">
             <span className="highlight-icon">
               <Icon name={h.icon} size={20} />
             </span>

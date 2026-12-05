@@ -7,7 +7,7 @@ import { useToast } from '../../components/Toasts'
 import { useErrorToast } from '../data/useErrorText'
 import { readPref, writePref } from '../../prefs'
 import {
-  GroupPickers,
+  AssignedProjectPicker,
   resolveEditedTimes,
   TimeInputs,
   timeFieldsFrom,
@@ -15,9 +15,6 @@ import {
   type TimeFields,
   type WorkFields,
 } from './EntryFields'
-import { IssueField } from './IssueInput'
-import { useResolveIssue } from './useResolveIssue'
-import { isIssueRef } from '../../domain/issueRef'
 
 /** What the user typed in the dialog, kept to reopen it after a failed save. */
 export interface EntryDraft {
@@ -46,12 +43,8 @@ export function EntryEditModal({
     draft?.fields ?? {
       description: entry.description,
       projectId: entry.projectId,
-      tagIds: entry.tagIds,
-      // A malformed stored value is not offered for editing; saving replaces it.
-      issueRef: isIssueRef(entry.issueRef) ? entry.issueRef : undefined,
     },
   )
-  const resolveIssue = useResolveIssue(fields.projectId)
   const [times, setTimes] = useState<TimeFields>(
     () =>
       draft?.times ?? { ...initialTimes, useDuration: readPref('manualTimeInput') === 'duration' },
@@ -77,8 +70,7 @@ export function EntryEditModal({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const issue = resolveIssue(fields.issueRef?.trim() || undefined)
-    if (!resolved.ok || !issue.ok) {
+    if (!resolved.ok) {
       setShowErrors(true)
       return
     }
@@ -92,7 +84,6 @@ export function EntryEditModal({
         ...entry,
         ...fields,
         description: fields.description.trim(),
-        issueRef: issue.ref ?? undefined,
         start,
         end,
       },
@@ -113,13 +104,7 @@ export function EntryEditModal({
           onChange={(e) => setFields({ ...fields, description: e.target.value })}
         />
         <div className="row wrap">
-          <GroupPickers logins={[entry.login]} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
-          <IssueField
-            value={fields.issueRef}
-            projectId={fields.projectId}
-            onChange={(issueRef) => setFields({ ...fields, issueRef })}
-            showError={showErrors}
-          />
+          <AssignedProjectPicker logins={[entry.login]} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
         </div>
         <TimeInputs
           value={times}

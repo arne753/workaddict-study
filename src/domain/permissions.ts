@@ -13,9 +13,10 @@ export type Action =
   | 'filterByMember'
   | 'assignRoles'
 
-const RANK: Record<Role, number> = { worker: 0, editor: 1, leader: 2 }
+export const STUDY_ROLES = ['worker', 'leader'] as const
+type StudyRole = (typeof STUDY_ROLES)[number]
 
-const MIN_ROLE: Record<Exclude<Action, 'assignRoles'>, Role> = {
+const MIN_ROLE: Record<Exclude<Action, 'assignRoles'>, StudyRole> = {
   editOthersEntries: 'leader',
   manageWorkspace: 'leader',
   import: 'leader',
@@ -43,9 +44,8 @@ export function parseRoles(raw: unknown): Record<string, Role> {
   return roles
 }
 
-export function effectiveRole(login: string, roles: Record<string, Role>, owners: ReadonlySet<string>): Role {
-  if (owners.has(login)) return 'leader'
-  return roles[login] ?? 'worker'
+export function effectiveRole(login: string, roles: Record<string, Role>, owners: ReadonlySet<string>): StudyRole {
+  return owners.has(login) || roles[login] === 'leader' ? 'leader' : 'worker'
 }
 
 export function accessFor(login: string, roles: Record<string, Role>, owners: ReadonlySet<string>): Access {
@@ -55,5 +55,5 @@ export function accessFor(login: string, roles: Record<string, Role>, owners: Re
 /** Whether `access` allows `action`. Assigning roles is reserved for owners, not a role. */
 export function can(access: Access, action: Action): boolean {
   if (action === 'assignRoles') return access.owner
-  return RANK[access.role] >= RANK[MIN_ROLE[action]]
+  return MIN_ROLE[action] === 'worker' || (MIN_ROLE[action] === 'leader' && access.role === 'leader')
 }

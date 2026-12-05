@@ -30,7 +30,7 @@ describe('members fallback', () => {
     const team = await a.listRoles()
     expect(team.members.map((m) => [m.login, m.role, m.owner])).toEqual([
       ['alice', 'leader', true],
-      ['erin', 'editor', false],
+      ['erin', 'worker', false],
     ])
   })
 

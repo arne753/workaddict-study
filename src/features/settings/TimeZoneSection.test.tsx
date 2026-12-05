@@ -150,6 +150,7 @@ describe('Shift entry times', () => {
 
   it('is offered to team leaders', async () => {
     await renderWithSession(<SettingsPage />, createMemoryAdapter(alice, team()))
+    fireEvent.click(await screen.findByText('Advanced / Data Management', { selector: 'summary' }))
     expect(await screen.findByRole('button', { name: 'Shift entry times' })).toBeEnabled()
   })
 
@@ -160,8 +161,9 @@ describe('Shift entry times', () => {
     await owner.setRole('bob', 'editor')
 
     await renderWithSession(<SettingsPage />, createMemoryAdapter(bob, team(store)))
-    await screen.findAllByText('Editor')
+    await screen.findByText('Worker')
     await screen.findByRole('heading', { name: 'Time zone' })
+    expect(screen.queryByText('Advanced / Data Management')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Shift entry times' })).toBeNull()
   })
 })

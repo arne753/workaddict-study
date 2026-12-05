@@ -11,20 +11,18 @@ export interface TourStep {
   roles?: Role[]
 }
 
-const TEAM: Role[] = ['editor', 'leader']
-
 export const TOUR_STEPS: TourStep[] = [
   { text: 'timer', target: 'timer', route: '/' },
   { text: 'entries', target: 'entries', route: '/' },
-  { text: 'filter', target: 'filter', route: '/', roles: TEAM },
-  { text: 'teamNow', target: 'team-now', route: '/', roles: TEAM },
-  { text: 'workGroups', target: 'work-groups', route: '/groups' },
+  { text: 'teamNow', target: 'team-now', route: '/dashboard' },
+  { text: 'calendar', target: 'calendar', route: '/calendar' },
+  { text: 'workGroups', target: 'work-groups', route: '/projects' },
   { text: 'stats', target: 'stats', route: '/stats' },
   { text: 'export', target: 'export', route: '/stats' },
   { text: 'workspace', target: 'workspace' },
   { text: 'menu', target: 'menu' },
-  { text: 'roles', target: 'roles', route: '/settings', roles: ['leader'] },
-  { text: 'help', target: 'help-guide', route: '/settings' },
+  { text: 'roles', target: 'roles', route: '/people' },
+  { text: 'help', target: 'help-link', route: '/settings' },
 ]
 
 export function stepsFor(role: Role): TourStep[] {

@@ -1,11 +1,25 @@
 # Workaddict Study: external reviewer log
 
-**Decision: provisionally accepted; not production-ready.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, original repository links, or study records.
+**Decision: earlier implementation provisionally accepted; redesigned UI ready for review, not production acceptance.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, original repository links, or study records.
 
 ## External review received
 
 - The reviewer inspected `HANDOFF.md`, the source repo, [permissions](src/domain/permissions.ts), [data hooks](src/features/data/hooks.ts), [study assignments](src/domain/study.ts), the [Pages workflow](.github/workflows/deploy.yml), and the [OAuth helper](login-helper/src/index.ts).
 - The reviewer independently confirmed the [earlier final Pages run](https://github.com/arne753/workaddict-study/actions/runs/47381562308) succeeded and the original data repository was private at that check. The implementation was provisionally accepted, not approved for production. Codex has **not** opened, cloned, or queried the original repository in this follow-up.
+
+## Study interface redesign — December 5, 2026
+
+**Owner update:** GitHub App sign-in now works and the owner opened the sandbox. A second account was unavailable. The UI iteration did not reauthorize either account, change the authentication settings, deploy the Worker, or access the original data repository. It used the in-memory study demo and test fixtures only.
+
+| Area | Codex response and evidence |
+| --- | --- |
+| Team Now and navigation | Dashboard is the live table. Tracker keeps the timer and history. Tests cover no filters, active-first ordering, daily elapsed totals and live description changes without restarting or duplicating a timer. The eight-second foreground poll is unchanged; the two-session regression uses synthetic storage. |
+| Calendar | Seven Monday–Sunday columns and a 24-hour wall-clock axis. Tests cover the 14:30–16:00 position and 90-minute height, summed days, navigation, overlap lanes, overnight data, spring/fall and half-hour clock changes, active timers and read-only details for Workers. |
+| People and Projects | Bulk group membership and bulk subject access each save through the guarded workspace adapter. Exclusive projects are excluded from other members’ tracking pickers, while everyone can inspect team history. The tests cover shared access, one or multiple groups, owner-only role changes, and legacy Editor as Worker. |
+| Simplification and compatibility | Removed tracking tags, issue inputs, project boards, and AI/MCP UI. Preserved historical metadata and Clockify imports. Retained stay-signed-in and recovery controls, moved workspace data tools behind a collapsed admin control, and updated invite/help copy. |
+| Browser visual review | [Synthetic captures](docs/screenshots/README.md), at 1440 × 900 and 390 × 844. The populated calendar shows three sessions per day; Day fits the mobile viewport, and Week, People, and Projects scroll inside their own containers. Opened and dismissed session details, opened the bulk assignment dialog, and checked Settings’ collapsed data actions. The pasted attachment did not contain reference images; compared against [Clockify’s public Calendar example](https://clockify.me/features/calendar) for alignment, height, totals, and overlaps. |
+
+**Still open:** Real Worker ↔ Team Leader synchronization and persistence/revocation after a fresh browser session. Storage **Write** collaborators remain trusted by design. Only use the private sandbox for acceptance; no live identity reassignment or real data cutover was performed.
 
 ## Live OAuth incident — December 4, 2026
 
@@ -39,7 +53,8 @@ Release note: the [first follow-up Pages run](https://github.com/arne753/workadd
 Follow the [owner and friend runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox), not a demo or the GitHub management credential. Use only the sandbox. Report pass/fail, time observed, and sandbox commit SHAs (no secrets).
 
 - [x] Exact Pages callback, deployed CSP/CORS, and GitHub rejection of an inert code through the live Worker verified. No valid user authorization was used in the smoke.
-- [ ] Fresh owner GitHub App sign-in issues a user credential, lists the sandbox, and opens it. Saved workspace stays signed in after reopening the browser; no original repository is selected.
+- [x] The owner reported successful GitHub App sign-in and opening the private sandbox after the fix. This was not repeated by Codex in the UI work.
+- [ ] Confirm a saved workspace remains signed in after reopening the browser, and only the permitted private workspace is offered.
 - [ ] Two different GitHub App user identities authorize; each sees only the intended private sandbox and can read/write it. Owner is Leader; friend is Worker. A non-invited account cannot open the data.
 - [ ] Worker → Leader: start, description edit, project change, stop and completed entry all arrive without refresh.
 - [ ] Leader → Worker: same sequence, independently signed in and without refresh. GitHub sandbox commits confirm both accounts' writes.

@@ -550,6 +550,12 @@ textarea {
   flex-direction: column;
   gap: 20px;
 }
+.main-wide {
+  max-width: 1680px;
+}
+.study-page-subtitle {
+  margin: 0.25rem 0 0;
+}
 .page-head {
   display: flex;
   align-items: center;
@@ -2214,7 +2220,8 @@ a.btn {
     bottom: 0;
     z-index: 20;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--surface);
@@ -2230,6 +2237,8 @@ a.btn {
     text-decoration: none;
     font-size: 0.7rem;
     font-weight: 550;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .bottom-nav a.active {
     color: var(--accent);
@@ -2245,6 +2254,12 @@ a.btn {
   .select.select-compact,
   .input.inline-input {
     font-size: 16px; /* below 16px iOS Safari zooms in on focus */
+  }
+}
+
+@media (max-width: 430px) {
+  .bottom-nav a {
+    font-size: 0.61rem;
   }
 }
 

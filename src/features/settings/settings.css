@@ -1,0 +1,17 @@
+.settings-disclosure > summary {
+  cursor: pointer;
+  padding: 0.8rem 1rem;
+  font-weight: 650;
+}
+
+.settings-disclosure[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-disclosure .settings-list {
+  min-width: 0;
+}
+
+.settings-account-access {
+  margin-block-start: 0.6rem;
+}

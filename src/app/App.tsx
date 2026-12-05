@@ -11,7 +11,7 @@ import { JoinPage } from '../features/onboarding/JoinPage'
 import { SetupPage } from '../features/onboarding/SetupPage'
 import { AddProjectPage, ReplaceTokenPage } from '../features/profiles/ProfilePages'
 import { TrackerPage } from '../features/tracker/TrackerPage'
-import { TeamNow } from '../features/tracker/TeamNow'
+import { DashboardPage } from '../features/tracker/TeamNow'
 import { HelpOverlayProvider } from '../features/help/HelpOverlayProvider'
 import { useI18n } from '../i18n'
 import { Layout } from './Layout'
@@ -21,10 +21,10 @@ import { ZoneScope } from './ZoneScope'
 // Secondary pages are split out so the tracker loads fast.
 const StatsPage = lazyWithReload(() => import('../features/stats/StatsPage'))
 const CalendarPage = lazyWithReload(() => import('../features/calendar/CalendarPage'))
-const WorkGroupsPage = lazyWithReload(() => import('../features/workgroups/WorkGroupsPage'))
+const ProjectsPage = lazyWithReload(() => import('../features/workgroups/ProjectsPage'))
+const PeoplePage = lazyWithReload(() => import('../features/workgroups/PeoplePage'))
 const SettingsPage = lazyWithReload(() => import('../features/settings/SettingsPage'))
 const StartPage = lazyWithReload(() => import('../features/auth/StartPage'))
-const ConnectAiPage = lazyWithReload(() => import('../features/settings/ConnectAiPage'))
 const HelpPage = lazyWithReload(() => import('../features/help/HelpPage'))
 
 /** Help pages for visitors who are not signed in, with the public header. */
@@ -83,12 +83,14 @@ export function App() {
               }
             >
               <Route index element={<TrackerPage />} />
-              <Route path="dashboard" element={<TeamNow />} />
+              <Route path="dashboard" element={<DashboardPage />} />
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="stats" element={<StatsPage />} />
-              <Route path="groups" element={<WorkGroupsPage />} />
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="groups" element={<Navigate to="/projects" replace />} />
+              <Route path="people" element={<PeoplePage />} />
               <Route path="settings" element={<SettingsPage />} />
-              <Route path="connect-ai" element={<ConnectAiPage />} />
+              <Route path="connect-ai" element={<Navigate to="/settings" replace />} />
               <Route path="help" element={<HelpPage />} />
               <Route path="help/:topic" element={<HelpPage />} />
               <Route path="token-help" element={<Navigate to="/help/token" replace />} />

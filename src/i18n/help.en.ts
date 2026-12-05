@@ -15,11 +15,9 @@ const help = {
     token: 'Sign-in & data repository',
     workspaces: 'Workspaces & password',
     roles: 'Roles',
-    'work-groups': 'Projects & tags',
+    'work-groups': 'Projects & study groups',
     'team-now': 'Team now',
-    'issue-links': 'Issue links & project boards',
-    'connect-ai': 'Connecting an AI assistant',
-    'browser-ai': 'AI agents in the browser (Beta)',
+    calendar: 'Study calendar',
     export: 'Export & backup',
     'clockify-import': 'Importing from Clockify',
     'time-zone': 'Time zone',
@@ -51,12 +49,12 @@ const help = {
       'data-repo': {
         term: 'Data repository',
         short:
-          'A private GitHub repository that holds all entries, projects and tags as files; Workaddict has no server of its own.',
+          'A private GitHub repository that holds workspace files. The hosted login helper performs sign-in only and never stores study data.',
       },
       token: {
         term: 'Token',
         short:
-          'A key you create on GitHub for the data repository. Only needed if you don’t use “Sign in with GitHub”, and for the AI assistant server.',
+          'A key you create on GitHub for the data repository. Only needed for the manual fallback if you cannot use “Sign in with GitHub”.',
       },
       workspace: {
         term: 'Workspace',
@@ -74,7 +72,7 @@ const help = {
       },
       role: {
         term: 'Role',
-        short: 'Decides what a member may do: worker, editor or team leader.',
+        short: 'Decides what a member may do: Worker or Team Leader.',
       },
       owner: {
         term: 'Owner',
@@ -86,40 +84,18 @@ const help = {
         short:
           'Manages projects and groups, the team time zone and other members’ entries. Only owners assign roles.',
       },
-      editor: {
-        term: 'Editor',
-        short: 'A legacy role with the same permissions as Worker in the study edition.',
-      },
       worker: {
         term: 'Worker',
-        short: 'Tracks their own time and uses the existing projects and tags.',
+        short: 'Tracks their own time and uses the projects assigned to them.',
       },
       project: {
         term: 'Project',
         short: 'What you work on; every entry has at most one project.',
       },
-      tag: {
-        term: 'Tag',
-        short: 'A keyword such as “meeting” or “bugfix”; an entry can have several tags.',
-      },
       'team-now': {
         term: 'Team now',
         short:
           'Shows all members who is tracking right now and how much everyone tracked today.',
-      },
-      'issue-link': {
-        term: 'Issue link',
-        short: 'Connects an entry to a GitHub issue or pull request, e.g. owner/repo#42.',
-      },
-      'project-board': {
-        term: 'Project board',
-        short:
-          'A GitHub Projects board linked to a project; pasting a card link fills in the issue.',
-      },
-      mcp: {
-        term: 'MCP',
-        short:
-          'The Model Context Protocol: how an AI assistant such as Claude Code talks to Workaddict.',
       },
       backup: {
         term: 'Backup',
@@ -168,15 +144,19 @@ const help = {
       },
       teamNow: {
         title: 'Team now',
-        body: 'See who is tracking right now and how much everyone tracked today. You can stop a timer that runs too long.',
+        body: 'See who is studying now and how much everyone tracked today.',
       },
       workGroups: {
-        title: 'Projects & tags',
-        body: 'Projects and tags sort your entries. Here they are created, colored and archived.',
+        title: 'Projects & study groups',
+        body: 'Create academic subjects, pick their colors, and assign access to groups or everyone.',
+      },
+      calendar: {
+        title: 'Calendar',
+        body: 'Find sessions on the hourly grid. Switch between your calendar and another member’s.',
       },
       stats: {
         title: 'Statistics',
-        body: 'Choose a period and filters to see where the time went, per project, tag and member.',
+        body: 'Choose a period and filters to see where the time went, by project, group and member.',
       },
       export: {
         title: 'Export',
@@ -192,16 +172,16 @@ const help = {
       },
       roles: {
         title: 'Team & roles',
-        body: 'Decide who is a worker, editor or team leader.',
+        body: 'See how People organizes members, study groups and roles.',
       },
       help: {
         title: 'Help is always here',
-        body: 'Press ? anywhere for help. You can restart this tour or turn on Expert mode in this section.',
+        body: 'Press ? anywhere for help, or visit the Help page for guides and the tour.',
       },
     },
   },
   welcome: {
-    title: 'Welcome to Workaddict',
+    title: 'Welcome to Workaddict Study',
     intro:
       'Want a short tour? It takes about a minute and shows where everything is. Nothing is changed in your data.',
     demoIntro: 'Want a short tour of the demo? It takes about a minute.',
@@ -209,8 +189,8 @@ const help = {
     later: 'Later',
     no: 'No thanks',
     expert: 'I know my way around',
-    expertHint: 'Turns on Expert mode: fewer tips. You can change it in Settings.',
-    existingNotice: 'New: help pages and a guided tour. You find them in Settings → Help & guide.',
+    expertHint: 'Turns on Expert mode: fewer tips. You can change it in the Help center.',
+    existingNotice: 'Find the guides and tour in Help.',
   },
   checklist: {
     title: 'First steps',
@@ -218,10 +198,7 @@ const help = {
     dismiss: 'Hide first steps',
     track: 'Track your first time',
     project: 'Create a project',
-    tag: 'Create a tag',
-    team: 'Invite your team',
-    ai: 'Connect an AI assistant (optional)',
-    projectWorker: 'Team leaders create projects and tags. How it works',
+    projectWorker: 'Team Leaders assign subjects. How it works',
     open: 'Open',
   },
   settings: {

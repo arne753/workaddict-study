@@ -23,13 +23,14 @@ describe('German terminology', () => {
     )
     expect(offenders).toEqual([])
     expect(de.stats.byTag).toBe('Nach Label')
-    expect(de.nav.workGroups).toBe('Projekte & Gruppen')
+    expect(de.nav.projects).toBe('Projekte')
+    expect(de.nav.people).toBe('Mitglieder')
   })
 
   it('uses one word each for owner, team leader and user', () => {
     const offenders = all.filter(([, text]) => /Besitzer|Teamleiter\b|\bNutzer/.test(text))
     expect(offenders).toEqual([])
-    expect(de.roles.owner).toBe('Owner')
+    expect(de.roles.owner).toBe('Repository-Admin')
   })
 
   it('labels the timer buttons with verbs', () => {

@@ -8,7 +8,7 @@ import { renderWithSession } from '../../test/renderWithSession'
 import { setTeamZone } from '../../timeZone'
 import { summarize, timeBuckets } from '../stats/stats'
 import CalendarPage from './CalendarPage'
-import { calendarDays } from './calendar'
+import { calendarDays, dayTimeline } from './calendar'
 
 const session: TimeEntry = {
   id: 'overnight',
@@ -45,6 +45,65 @@ describe('study periods across midnight and daylight saving', () => {
     ])
   })
 
+  it('uses the wall-clock start, elapsed height, and separate lanes only for overlaps', () => {
+    const make = (id: string, start: string, end: string) => ({
+      ...session,
+      id,
+      start: `2026-06-08T${start}:00Z`,
+      end: `2026-06-08T${end}:00Z`,
+    })
+    const days = calendarDays(
+      new Date('2026-06-08T12:00:00Z'),
+      'week',
+      [
+        make('long', '14:30', '16:00'),
+        make('overlap', '15:00', '15:45'),
+        make('after', '16:00', '17:00'),
+      ],
+      'UTC',
+    )
+    expect(days).toHaveLength(7)
+    expect(days.map(({ totalMs }) => totalMs / HOUR_MS)).toEqual([3.25, 0, 0, 0, 0, 0, 0])
+    expect(dayTimeline(days[0]!, 'UTC').blocks).toMatchObject([
+      { minute: 870, minutes: 90, lane: 0, lanes: 2 },
+      { minute: 900, minutes: 45, lane: 1, lanes: 2 },
+      { minute: 960, minutes: 60, lane: 0, lanes: 1 },
+    ])
+  })
+
+  it('leaves the spring gap empty and shows both instances of the repeated fall hour', () => {
+    const zone = 'Europe/Brussels'
+    const [spring] = calendarDays(new Date(session.end), 'day', [session], zone)
+    expect(dayTimeline(spring!, zone)).toMatchObject({
+      clockChange: true,
+      blocks: [
+        { minute: 0, minutes: 120 },
+        { minute: 180, minutes: 90 },
+      ],
+    })
+    const fallSession = { ...session, start: '2026-10-25T00:00:00Z', end: '2026-10-25T02:00:00Z' }
+    const [fall] = calendarDays(new Date(fallSession.start), 'day', [fallSession], zone)
+    expect(fall?.totalMs).toBe(2 * HOUR_MS)
+    expect(dayTimeline(fall!, zone)).toMatchObject({
+      clockChange: true,
+      blocks: [
+        { minute: 120, minutes: 60, lane: 0, lanes: 2 },
+        { minute: 120, minutes: 60, lane: 1, lanes: 2 },
+      ],
+    })
+  })
+
+  it('handles a half-hour DST change at the exact transition', () => {
+    const zone = 'Australia/Lord_Howe'
+    const active = { ...session, start: '2026-10-03T15:15:00Z', end: '2026-10-03T15:45:00Z' }
+    const [day] = calendarDays(new Date(active.start), 'day', [active], zone)
+    expect(day?.totalMs).toBe(0.5 * HOUR_MS)
+    expect(dayTimeline(day!, zone).blocks).toMatchObject([
+      { minute: 105, minutes: 15 },
+      { minute: 150, minutes: 15 },
+    ])
+  })
+
   it('shows historical blocks and opens read-only details for a worker', async () => {
     setTeamZone('Europe/Brussels')
     const adapter = createMemoryAdapter(
@@ -61,12 +120,53 @@ describe('study periods across midnight and daylight saving', () => {
     )
     await renderWithSession(<CalendarPage />, adapter)
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-03-29' } })
+    expect(screen.getByRole('combobox', { name: 'Member' })).toHaveValue('bob')
+    expect(screen.queryByRole('button', { name: /Overnight revision/ })).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Member' }), {
+      target: { value: 'alice' },
+    })
     const blocks = await screen.findAllByRole('button', { name: /Overnight revision/ })
-    expect(blocks).toHaveLength(2)
+    expect(blocks).toHaveLength(3)
+    expect(blocks[0]).toHaveStyle({ top: '97.91666666666666%', height: '2.083333333333333%' })
+    expect(
+      within(screen.getByRole('region', { name: 'Sunday, March 29th, 2026' })).getAllByRole(
+        'button',
+      ),
+    ).toHaveLength(2)
     fireEvent.click(blocks[1]!)
     const details = screen.getByRole('dialog', { name: 'Entry details' })
     expect(within(details).getByText('Math')).toBeInTheDocument()
     expect(within(details).getByText(/4:00/)).toBeInTheDocument()
-    expect(within(details).queryByRole('button', { name: 'Edit entry' })).toBeNull()
+    expect(within(details).queryByRole('button', { name: 'Edit time entry' })).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-04-05')
+    expect(screen.queryByRole('button', { name: /Overnight revision/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous week' }))
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-03-29')
+    expect(screen.getAllByRole('button', { name: /Overnight revision/ })).toHaveLength(3)
+  })
+
+  it('shows a live timer without offering the completed-entry edit action', async () => {
+    const timer = {
+      id: 'ongoing',
+      login: 'bob',
+      description: 'Live study',
+      projectId: null,
+      tagIds: [],
+      start: new Date(Date.now() - 10 * 60_000).toISOString(),
+    }
+    const adapter = createMemoryAdapter(
+      { login: 'bob', avatarUrl: null },
+      { store: new MemoryFileStore({ 'timers/bob.json': timer }) },
+    )
+    await renderWithSession(<CalendarPage />, adapter)
+    const [block] = await screen.findAllByRole('button', { name: /Live study.*Running/ })
+    fireEvent.click(block!)
+    const details = screen.getByRole('dialog', { name: 'Entry details' })
+    expect(within(details).getByText(/Running/)).toBeInTheDocument()
+    expect(within(details).queryByRole('button', { name: 'Edit time entry' })).toBeNull()
+    fireEvent.click(within(details).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

@@ -90,7 +90,5 @@ export function inviteMessage(t: TFunction, m: InviteMessageInput): string {
     `2. ${t(m.app ? 'onboarding.inviteMsg.openApp' : 'onboarding.inviteMsg.open', { link: m.link })}`,
     ...(m.kind === 'user' && !m.app ? ['', t('onboarding.inviteMsg.classic')] : []),
     ...(m.approvalRequired && !m.app ? ['', t('onboarding.inviteMsg.approval')] : []),
-    '',
-    t('onboarding.inviteMsg.ai'),
   ].join('\n')
 }

@@ -38,8 +38,9 @@ describe('effective role', () => {
     expect(effectiveRole('bob', {}, new Set())).toBe('worker')
   })
 
-  it('uses the assigned role', () => {
-    expect(effectiveRole('carol', { carol: 'editor' }, new Set())).toBe('editor')
+  it('resolves a legacy Editor to Worker and keeps explicit Leader assignments', () => {
+    expect(effectiveRole('carol', { carol: 'editor' }, new Set())).toBe('worker')
+    expect(effectiveRole('carol', { carol: 'leader' }, new Set())).toBe('leader')
   })
 
   it('keeps owners team leaders regardless of roles.json', () => {

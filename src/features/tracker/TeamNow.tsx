@@ -1,6 +1,7 @@
 import { dateKey, format } from '../../domain/zoned'
 import { useMemo, useState, type FormEvent } from 'react'
 import { formatDistanceStrict } from 'date-fns'
+import { Link } from 'react-router-dom'
 import { rangeFromDateKeys } from '../../domain/intervals'
 import { Avatar, ProjectChip } from '../../components/bits'
 import { Icon } from '../../components/Icon'
@@ -34,13 +35,30 @@ import {
   useLookups,
   useStopOthersTimer,
   useTimers,
+  useUpdateTimer,
 } from '../data/hooks'
-import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { useErrorToast } from '../data/useErrorText'
-import { usePref } from '../../prefs'
 import { useNow } from './useNow'
 import { TipButton } from '../../components/InfoTip'
-import { HelpButton } from '../help/Term'
+import './teamNow.css'
+
+export function DashboardPage() {
+  const { t } = useI18n()
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>{t('nav.dashboard')}</h1>
+          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
+        </div>
+        <Link className="btn" to="/">
+          {t('study.openTracker')}
+        </Link>
+      </div>
+      <TeamNow />
+    </>
+  )
+}
 
 export function TeamNow() {
   const { t, dateTime } = useI18n()
@@ -52,51 +70,33 @@ export function TeamNow() {
   const confirm = useConfirm()
   const lookups = useLookups()
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
-  const [hidden, setHidden] = usePref('teamNowHidden')
-  const [hideSelf, setHideSelf] = usePref('teamNowHideSelf')
-  const [selected, setSelected] = useState('')
-  const [group, setGroup] = useState('')
-  const [sort, setSort] = useState('activity')
-  const [dates, setDates] = useState<{ from: string; to: string }>()
   const timers = useTimers()
-  const history = useAllEntries({ enabled: hidden !== 'yes', live: true })
+  const history = useAllEntries({ live: true })
   const lastSync = useLastTimerSync()
-  const [openedAt] = useState(Date.now)
-  const now = useNow(hidden !== 'yes') || openedAt
+  const now = useNow()
   const today = dateKey(now, zone)
-  const from = dates?.from ?? today
-  const to = dates?.to ?? today
-  const range = useMemo(() => rangeFromDateKeys(from, to, zone), [from, to, zone])
   const dailyRange = useMemo(() => rangeFromDateKeys(today, today, zone)!, [today, zone])
-  const totals = useMemo(() => teamHistory(history.data ?? [], dailyRange.from.getTime(), dailyRange.to.getTime() + 1, range ?? undefined), [history.data, dailyRange, range])
-  const groups = lookups.workspace?.study?.groups ?? []
-  const groupMembers = groups.find((item) => item.id === group)?.members
+  const totals = useMemo(
+    () => teamHistory(history.data ?? [], dailyRange.from.getTime(), dailyRange.to.getTime() + 1),
+    [history.data, dailyRange],
+  )
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
     roster.set(user.login, user)
-    for (const timer of timers.data ?? []) {
-      if (!roster.has(timer.login)) roster.set(timer.login, { login: timer.login, avatarUrl: null })
-    }
-    return [...roster.values()].sort((first, second) => first.login.localeCompare(second.login))
-  }, [lookups.members, timers.data, user])
+    return [...roster.values()]
+  }, [lookups.members, user])
   const rows = useMemo(
     () =>
       buildTeamRows({
         members,
         timers: timers.data ?? [],
         entries: [],
-        me: hideSelf === 'yes' ? user.login : undefined,
         now: new Date(now),
         history: totals,
       }),
-    [members, timers.data, totals, hideSelf, user.login, now],
+    [members, timers.data, totals, now],
   )
-  const visible = rows.filter(({ member }) =>
-    (!selected || member.login === selected) && (!groupMembers || groupMembers.includes(member.login)),
-  )
-  if (sort === 'member') visible.sort((first, second) => first.member.login.localeCompare(second.member.login))
-  if (sort === 'total') visible.sort((first, second) => second.periodMs - first.periodMs)
-  const maxDuration = Math.max(1, ...visible.map((row) => row.periodMs))
+  const maxDuration = Math.max(1, ...rows.map((row) => row.todayMs))
 
   const stop = useStopOthersTimer({
     onSuccess: (entry) =>
@@ -112,6 +112,8 @@ export function TeamNow() {
 
   const canAct = access.can('stopOthersTimer') && !adapter.readOnly
   const tracking = rows.filter((r) => r.timer).length
+  const syncError = timers.isError || history.isError
+  const live = lastSync !== undefined && !history.isPending && !syncError
 
   const onDiscard = async (timer: RunningTimer) => {
     const ok = await confirm({
@@ -123,76 +125,71 @@ export function TeamNow() {
   }
 
   return (
-    <section
-      className={`card team-now${hidden === 'yes' ? ' is-collapsed' : ''}`}
-      aria-labelledby="team-now-title"
-    >
-      <div className="card-head" data-tour="team-now">
+    <section className="card team-now" aria-labelledby="team-now-title">
+      <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
-        <HelpButton topic="team-now" />
-        <span className="small muted">{t('team.tracking', { count: tracking })}</span>
-        <button
-          type="button"
-          className="link-btn small team-now-toggle"
-          aria-label={t(hidden === 'yes' ? 'team.showLabel' : 'team.hideLabel')}
-          aria-expanded={hidden !== 'yes'}
-          onClick={() => setHidden(hidden === 'yes' ? 'no' : 'yes')}
+        <span className="small muted team-tracking">{t('team.tracking', { count: tracking })}</span>
+        <span
+          className="team-sync small muted"
+          role="status"
+          data-live={live || undefined}
+          title={
+            lastSync === undefined ? undefined : t('study.lastSync', { time: dateTime(lastSync) })
+          }
         >
-          {t(hidden === 'yes' ? 'team.show' : 'team.hide')}
-        </button>
+          {t(syncError ? 'study.syncError' : live ? 'study.syncLive' : 'study.syncing')}
+        </span>
       </div>
-      {hidden !== 'yes' && (
-        <>
-          <div className="row wrap study-filters">
-            <label className="field">
-              <span>{t('study.member')}</span>
-              <select className="input" value={selected} onChange={(event) => setSelected(event.target.value)}>
-                <option value="">{t('study.allMembers')}</option>
-                {members.map((member) => <option key={member.login}>{member.login}</option>)}
-              </select>
-            </label>
-            <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
-            <label className="field">
-              <span>{t('stats.from')}</span>
-              <input className="input" type="date" value={from} max={to} onChange={(event) => setDates({ from: event.target.value, to })} />
-            </label>
-            <label className="field">
-              <span>{t('stats.to')}</span>
-              <input className="input" type="date" value={to} min={from} onChange={(event) => setDates({ from, to: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>{t('study.sort')}</span>
-              <select className="input" value={sort} onChange={(event) => setSort(event.target.value)}>
-                <option value="activity">{t('study.activity')}</option>
-                <option value="member">{t('study.member')}</option>
-                <option value="total">{t('stats.total')}</option>
-              </select>
-            </label>
-            <label className="row small">
-              <input type="checkbox" checked={hideSelf === 'yes'} onChange={(event) => setHideSelf(event.target.checked ? 'yes' : 'no')} />
-              {t('study.hideSelf')}
-            </label>
-          </div>
-          {!range && <p role="alert" className="small muted">{t('study.invalidDates')}</p>}
-          <p className="small muted study-sync" role="status">
-            {t(timers.isError || history.isError ? 'study.syncError' : !lastSync || history.isPending ? 'study.syncing' : 'study.syncLive')}
-            {lastSync !== undefined && <> · {t('study.lastSync', { time: dateTime(lastSync) })}</>}
-          </p>
-          {visible.length === 0 && <p className="team-note small muted">{t('study.noMembers')}</p>}
-          {visible.map((row) => (
+      <table className="team-table" role="table" aria-labelledby="team-now-title">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              {t('study.member')}
+            </th>
+            <th role="columnheader" scope="col">
+              {t('study.activity')}
+            </th>
+            <th role="columnheader" scope="col">
+              {t('study.timerStatus')}
+            </th>
+            <th role="columnheader" scope="col">
+              {t('study.todayStudy')}
+            </th>
+            {canAct && (
+              <th role="columnheader" scope="col" className="team-action-col">
+                {t('study.actions')}
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {rows.map((row) => (
             <TeamNowRow
               key={row.member.login}
               row={row}
               now={now}
               maxDuration={maxDuration}
-              canAct={canAct && row.member.login !== user.login}
+              own={row.member.login === user.login}
+              canEditOwn={!adapter.readOnly}
+              showActions={canAct}
+              project={lookups.project((row.timer ?? row.latest)?.projectId ?? null)}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
           ))}
-          <p className="small faint team-note">{t('team.note')}</p>
-        </>
-      )}
+        </tbody>
+        <tfoot role="rowgroup">
+          <tr role="row">
+            <td role="cell" colSpan={canAct ? 5 : 4}>
+              <span className="small muted">
+                {t('study.teamToday', {
+                  time: formatHM(rows.reduce((total, row) => total + row.todayMs, 0)),
+                })}
+              </span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
       {stopping && (
         <StopOthersTimerDialog
           timer={stopping}
@@ -211,89 +208,152 @@ function TeamNowRow({
   row,
   now,
   maxDuration,
-  canAct,
+  own,
+  canEditOwn,
+  showActions,
+  project,
   onStop,
   onDiscard,
 }: {
   row: TeamRow
   now: number
   maxDuration: number
-  canAct: boolean
+  own: boolean
+  canEditOwn: boolean
+  showActions: boolean
+  project: Parameters<typeof ProjectChip>[0]['project']
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
   const { t, dateTime, locale } = useI18n()
-  const { project, tag } = useLookups()
   const { member, timer } = row
   const activity = timer ?? row.latest
-  const tags = activity ? activity.tagIds.map(tag).filter((item) => item !== undefined) : []
-
   return (
-    <div className={`team-row${timer ? ' running' : ''}${row.tooLong ? ' too-long' : ''}`}>
-      <span className="team-status" aria-hidden="true" />
-      <Avatar member={member} />
-      <div className="team-main">
-        <div className="team-line">
+    <tr role="row" className="study-team-row" data-running={Boolean(timer) || undefined}>
+      <th role="rowheader" scope="row" className="team-person-cell">
+        <div className="row">
+          <Avatar member={member} />
           <span className="team-login">{member.login}</span>
-          {activity ? (
-            <span className={`team-desc${activity.description ? '' : ' faint'}`}>
-              {activity.description || t('common.noDescription')}
-            </span>
-          ) : (
-            <span className="small muted">{t('study.noActivity')}</span>
-          )}
+          {own && <span className="small muted">{t('study.you')}</span>}
         </div>
+      </th>
+      <td role="cell" className="team-activity-cell">
         {activity && (
-          <div className="entry-meta">
-            <ProjectChip project={project(activity.projectId)} />
-            {tags.map((x) => (
-              <span key={x.id} className="chip">
-                {x.name}
-              </span>
-            ))}
-            {row.tooLong && (
-              <span className="chip chip-warning">
-                <Icon name="clock" size={12} />
-                {t('team.tooLong')}
+          <div className="team-activity">
+            <ProjectChip project={project} />
+            {timer && own && canEditOwn ? (
+              <LiveDescription key={timer.id} timer={timer} />
+            ) : (
+              <span className="team-activity-description">
+                {activity.description || t('common.noDescription')}
               </span>
             )}
           </div>
         )}
-      </div>
-      <div className="team-side">
-        <div className="team-times">
-          <span className="team-clock">{timer ? formatClock(row.elapsedMs) : t('study.idle')}</span>
-          {!timer && row.lastEnd && Date.parse(row.lastEnd) <= now && (
-            <span className="small muted" title={dateTime(row.lastEnd)}>
-              {t('study.lastActive', { time: formatDistanceStrict(new Date(row.lastEnd), new Date(now), { locale }) })}
-            </span>
-          )}
-          <span className="small muted">{t('team.today', { time: formatHM(row.todayMs) })}</span>
-        </div>
-        <div className="team-progress">
-          <span className="small muted">{t('study.periodTotal', { time: formatHM(row.periodMs) })}</span>
-          <progress aria-label={t('study.memberProgress', { login: member.login })} max={maxDuration} value={row.periodMs} />
-        </div>
-        {canAct && timer && (
-          <div className="entry-actions">
-            <TipButton
-              className="btn btn-icon"
-              tip={t('team.stop', { login: member.login })}
-              onClick={() => onStop(timer)}
-            >
-              <Icon name="stop" size={16} filled />
-            </TipButton>
-            <TipButton
-              className="btn btn-icon"
-              tip={t('team.discard', { login: member.login })}
-              onClick={() => onDiscard(timer)}
-            >
-              <Icon name="trash" size={16} />
-            </TipButton>
-          </div>
+        {!activity && <span className="small muted">{t('study.noActivity')}</span>}
+      </td>
+      <td role="cell" className="team-timing-cell">
+        {timer ? (
+          <span
+            className="team-running"
+            aria-label={`${t('study.running')} ${formatClock(row.elapsedMs)}`}
+          >
+            {formatClock(row.elapsedMs)}
+          </span>
+        ) : row.lastEnd && Date.parse(row.lastEnd) <= now ? (
+          <span className="small muted" title={dateTime(row.lastEnd)}>
+            {t('study.lastActive', {
+              time: formatDistanceStrict(new Date(row.lastEnd), new Date(now), { locale }),
+            })}
+          </span>
+        ) : (
+          <span className="small muted">{t('study.idle')}</span>
         )}
+        {row.tooLong && <div className="small muted">{t('team.tooLong')}</div>}
+      </td>
+      <td role="cell" className="team-today-cell">
+        <span aria-label={t('team.today', { time: formatHM(row.todayMs) })}>
+          {formatHM(row.todayMs)}
+        </span>
+        <progress
+          aria-label={t('study.memberProgress', { login: member.login })}
+          max={maxDuration}
+          value={row.todayMs}
+        />
+      </td>
+      {showActions && (
+        <td role="cell" className="team-action-cell">
+          {!own && timer && (
+            <div className="row">
+              <TipButton
+                className="btn btn-icon"
+                tip={t('team.stop', { login: member.login })}
+                onClick={() => onStop(timer)}
+              >
+                <Icon name="stop" size={16} filled />
+              </TipButton>
+              <TipButton
+                className="btn btn-icon"
+                tip={t('team.discard', { login: member.login })}
+                onClick={() => onDiscard(timer)}
+              >
+                <Icon name="trash" size={16} />
+              </TipButton>
+            </div>
+          )}
+        </td>
+      )}
+    </tr>
+  )
+}
+
+function LiveDescription({ timer }: { timer: RunningTimer }) {
+  const { t } = useI18n()
+  const [draft, setDraft] = useState<string | null>(null)
+  const update = useUpdateTimer(timer.id)
+  const onError = useErrorToast()
+  if (draft === null)
+    return (
+      <div className="row team-description-view">
+        <span className="team-activity-description">
+          {timer.description || t('common.noDescription')}
+        </span>
+        <TipButton
+          className="btn btn-icon btn-sm"
+          tip={t('study.editDescription')}
+          onClick={() => setDraft(timer.description)}
+        >
+          <Icon name="edit" size={14} />
+        </TipButton>
       </div>
-    </div>
+    )
+  return (
+    <form
+      className="row wrap team-description-edit"
+      onSubmit={(event) => {
+        event.preventDefault()
+        update.mutate({ description: draft.trim() }, { onSuccess: () => setDraft(null), onError })
+      }}
+    >
+      <input
+        className="input"
+        autoFocus
+        aria-label={t('study.editDescription')}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button className="btn btn-sm" disabled={update.isPending}>
+        {t('study.saveDescription')}
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        disabled={update.isPending}
+        onClick={() => setDraft(null)}
+      >
+        {t('common.cancel')}
+      </button>
+    </form>
   )
 }
 

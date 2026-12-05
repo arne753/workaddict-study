@@ -1,5 +1,5 @@
 import { format, isSameDay } from '../../domain/zoned'
-import { ProjectPicker, TagPicker } from '../../components/Pickers'
+import { ProjectPicker } from '../../components/Pickers'
 import { TimeInput } from '../../components/TimeInput'
 import {
   durationMs,
@@ -12,69 +12,37 @@ import {
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { assignedProjectIds } from '../../domain/study'
-import { useAccess, useWorkspace } from '../data/hooks'
-import { useWorkspaceActions } from '../data/workspaceActions'
-import { useErrorToast } from '../data/useErrorText'
+import { useWorkspace } from '../data/hooks'
 
 export interface WorkFields {
   description: string
   projectId: string | null
-  tagIds: string[]
-  /** `owner/repo#42`, or the text typed so far until it is resolved on save. */
-  issueRef?: string
 }
 
-/** Inline tag creation for editors and team leaders; undefined for workers. */
-export function useCreateTag(): ((name: string) => Promise<string>) | undefined {
-  const { createTag } = useWorkspaceActions()
-  const onError = useErrorToast()
-  const allowed = useAccess().can('manageWorkspace')
-  if (!allowed) return undefined
-  return async (name) => {
-    try {
-      return await createTag(name)
-    } catch (e) {
-      onError(e)
-      throw e
-    }
-  }
-}
-
-/** Project + tag pickers bound to the shared workspace (editors can create tags inline). */
-export function GroupPickers({
+export function AssignedProjectPicker({
   value,
   onChange,
   disabled,
   logins,
 }: {
-  value: Pick<WorkFields, 'projectId' | 'tagIds'>
+  value: Pick<WorkFields, 'projectId'>
   onChange: (patch: Partial<WorkFields>) => void
   disabled?: boolean
   logins?: string[]
 }) {
   const ws = useWorkspace().data
   const { user } = useSessionData()
-  const onCreate = useCreateTag()
   const assignments = ws?.study && (logins?.length ? logins : [user.login]).map((login) => assignedProjectIds(ws, login))
   const projects = (ws?.projects ?? []).filter((project) =>
     project.id === value.projectId || !assignments || assignments.every((ids) => ids.has(project.id)),
   )
   return (
-    <>
-      <ProjectPicker
-        projects={projects}
-        value={value.projectId}
-        onChange={(projectId) => onChange({ projectId })}
-        disabled={disabled}
-      />
-      <TagPicker
-        tags={ws?.tags ?? []}
-        value={value.tagIds}
-        onChange={(tagIds) => onChange({ tagIds })}
-        onCreate={onCreate}
-        disabled={disabled}
-      />
-    </>
+    <ProjectPicker
+      projects={projects}
+      value={value.projectId}
+      onChange={(projectId) => onChange({ projectId })}
+      disabled={disabled}
+    />
   )
 }
 

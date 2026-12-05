@@ -201,7 +201,7 @@ describe('inviteMessage', () => {
   it('says to sign in with GitHub instead of mentioning tokens to create', () => {
     const text = inviteMessage(t, { ...m, approvalRequired: true, kind: 'user', app: true })
     expect(text).toMatch(/sign in with your GitHub account/)
-    expect(text).toMatch(/AI assistant/)
+    expect(text).not.toMatch(/AI assistant|MCP/)
     expect(text).not.toMatch(/classic|approve/)
   })
 

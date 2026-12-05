@@ -12,7 +12,7 @@ import { TimerBar } from './TimerBar'
 const alice = { login: 'alice', avatarUrl: null }
 const at = (h: number, m = 0) => new Date(2026, 8, 23, h, m)
 
-async function setup(start: Date) {
+async function setup(start: Date, extra: Partial<RunningTimer> = {}) {
   const timer: RunningTimer = {
     id: 't1',
     login: 'alice',
@@ -20,6 +20,7 @@ async function setup(start: Date) {
     description: 'Design review',
     projectId: null,
     tagIds: [],
+    ...extra,
   }
   const adapter = createMemoryAdapter(alice, {
     store: new MemoryFileStore({ 'timers/alice.json': timer }),
@@ -180,10 +181,17 @@ describe('switching between timer and manual mode', () => {
     expect(desc().value).toBe('')
   })
 
-  it('stops a running timer with corrected times', async () => {
+  it('stops a running timer with corrected times and retains hidden legacy metadata', async () => {
     vi.useFakeTimers({ now: at(10, 40), toFake: ['Date'] })
-    const { adapter } = await setup(at(9))
+    const metadata = {
+      tagIds: ['clockify-label'],
+      issueRef: 'example/course#7',
+      legacySource: 'clockify',
+    }
+    const { adapter } = await setup(at(9), metadata)
     await switchToManual()
+    expect(screen.queryByLabelText('Issue')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tags' })).toBeNull()
     expect((screen.getByLabelText('Start') as HTMLInputElement).value).toBe('09:00')
     expect((screen.getByLabelText('End') as HTMLInputElement).value).toBe('10:40')
     fireEvent.change(screen.getByLabelText('Start'), { target: { value: '08:50' } })
@@ -193,6 +201,7 @@ describe('switching between timer and manual mode', () => {
     const entries = await adapter.listAllEntries()
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({
+      ...metadata,
       description: 'Design review',
       start: at(8, 50).toISOString(),
       end: at(10, 30).toISOString(),

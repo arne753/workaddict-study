@@ -4,7 +4,7 @@ import { TipButton } from '../../components/InfoTip'
 import { useIsExpert } from '../../hintLevel'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
-import { useAccess, useMembers, useMyTimer, useWorkspace } from '../data/hooks'
+import { useAccess, useMyTimer, useWorkspace } from '../data/hooks'
 import { dismissChecklist, useChecklistState } from './checklistState'
 import { helpPath } from './topics'
 import { useWelcome } from './tourStore'
@@ -13,7 +13,6 @@ interface Item {
   id: string
   label: string
   done: boolean
-  optional?: boolean
   /** Where the item is done, or the help topic when the role cannot do it. */
   to: string
 }
@@ -29,9 +28,8 @@ export function FirstSteps({ hasOwnEntry }: { hasOwnEntry: boolean }) {
   const expert = useIsExpert()
   const access = useAccess()
   const welcome = useWelcome(false)
-  const { dismissed, aiOpened } = useChecklistState()
+  const { dismissed } = useChecklistState()
   const workspace = useWorkspace().data
-  const members = useMembers().data
   const timer = useMyTimer()
 
   if (expert || dismissed || welcome.existing || session.mode === 'demo' || !workspace) return null
@@ -46,37 +44,19 @@ export function FirstSteps({ hasOwnEntry }: { hasOwnEntry: boolean }) {
         id: 'project',
         label: t('help.checklist.project'),
         done: workspace.projects.length > 0,
-        to: '/groups',
+        to: '/projects',
       },
-      { id: 'tag', label: t('help.checklist.tag'), done: workspace.tags.length > 0, to: '/groups' },
     )
   }
-  if (access.owner || access.role === 'leader') {
-    items.push({
-      id: 'team',
-      label: t('help.checklist.team'),
-      done: (members?.length ?? 0) > 1,
-      to: '/settings',
-    })
-  }
-  items.push({
-    id: 'ai',
-    label: t('help.checklist.ai'),
-    done: aiOpened,
-    optional: true,
-    to: '/connect-ai',
-  })
-
-  const required = items.filter((i) => !i.optional)
-  const doneCount = required.filter((i) => i.done).length
-  if (doneCount === required.length) return null
+  const doneCount = items.filter((i) => i.done).length
+  if (doneCount === items.length) return null
 
   return (
     <section className="card checklist" aria-labelledby="first-steps-title">
       <div className="checklist-head">
         <h2 id="first-steps-title">{t('help.checklist.title')}</h2>
         <span className="small muted">
-          {t('help.checklist.progress', { done: doneCount, total: required.length })}
+          {t('help.checklist.progress', { done: doneCount, total: items.length })}
         </span>
         <span className="spacer" />
         <TipButton
@@ -91,11 +71,11 @@ export function FirstSteps({ hasOwnEntry }: { hasOwnEntry: boolean }) {
         className="checklist-progress"
         role="progressbar"
         aria-valuemin={0}
-        aria-valuemax={required.length}
+        aria-valuemax={items.length}
         aria-valuenow={doneCount}
         aria-label={t('help.checklist.title')}
       >
-        <span style={{ width: `${(doneCount / required.length) * 100}%` }} />
+        <span style={{ width: `${(doneCount / items.length) * 100}%` }} />
       </div>
       <ul>
         {items.map((i) => (
