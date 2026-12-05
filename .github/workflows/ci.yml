@@ -31,8 +31,22 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - run: npm test -- --maxWorkers=2
+      - name: Build synthetic preview without App configuration
+        env:
+          VITE_GITHUB_APP_CLIENT_ID: ''
+          VITE_GITHUB_APP_SLUG: ''
+          VITE_LOGIN_HELPER_URL: ''
+        run: |
+          npm run build -- --outDir dist-preview
+          node scripts/isolate-study-preview.mjs
       # MCP server (mcp/): its tests run with `npm test`; type-check and bundle it here.
       - run: npm run typecheck -w mcp
       - run: npm run build -w mcp
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: study-synthetic-preview
+          path: dist-preview/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Production launch preparation — 2026-12-05
+
+- Recorded the owner's successful two-account sandbox acceptance separately from the independently verified production backup, data compatibility, access model and public deployment checks. No study records, projects or historical identities were changed.
+- Added a demo-only preview on a separate origin, an isolated PR build artifact, a main-only production release guard and a read-only tool for verifying restored Git snapshots. Documented backups, invitations, cutover and rollback. The owner still needs to select the production repository in the existing App and confirm live production sign-in.
+
 ## Time entry editing — 2026-12-05
 
 - Start, end, and duration select on click and accept free typing. Use `0900` or `09:00` for clocks and `1:10`, `1h 10m`, or `70m` for durations. Enter or valid focus loss confirms; Escape cancels the draft. The dialog and manual form use the same parsing and keep drafts until saved.

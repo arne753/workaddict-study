@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       # Actions are pinned to full commit SHAs (tags can be moved); Dependabot keeps them current.

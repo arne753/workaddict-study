@@ -1,11 +1,20 @@
 # Workaddict Study: external reviewer log
 
-**Decision: earlier implementation provisionally accepted; time-entry editing is ready for review, not production acceptance.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, original repository links, or study records.
+**Decision: sandbox acceptance was reported by the owner; production backup and compatibility are independently verified; production App access/sign-in is not yet verified.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
 ## External review received
 
 - The reviewer inspected `HANDOFF.md`, the source repo, [permissions](src/domain/permissions.ts), [data hooks](src/features/data/hooks.ts), [study assignments](src/domain/study.ts), the [Pages workflow](.github/workflows/deploy.yml), and the [OAuth helper](login-helper/src/index.ts).
-- The reviewer independently confirmed the [earlier final Pages run](https://github.com/arne753/workaddict-study/actions/runs/47381562308) succeeded and the original data repository was private at that check. The implementation was provisionally accepted, not approved for production. Codex has **not** opened, cloned, or queried the original repository in this follow-up.
+- The reviewer independently confirmed the [earlier final Pages run](https://github.com/arne753/workaddict-study/actions/runs/47381562308) succeeded and the original data repository was private at that check. The earlier implementation was provisionally accepted. Codex did not open the production repository during those follow-ups; the separately authorized launch checks are recorded below.
+
+## Production launch preparation — December 5, 2026
+
+- **Owner-reported acceptance:** the owner completed the real two-account test with a friend on the private sandbox and reports that it passed. Codex did not observe those App sessions, and no sandbox SHAs or run timestamps were provided. This is separate from the independent evidence below; it does not confirm production sign-in.
+- **Independent privacy and access check:** GitHub authenticated metadata returned `private`, and the corresponding unauthenticated request returned `404`. The owner is the sole admin, one ordinary collaborator has repository Write and is a Worker in Study, and no invitations were pending at the check. App public metadata matches the existing App owner and permissions (Contents write, Metadata read). No repository permission changes were necessary.
+- **Independent backup/recovery check:** all advertised refs and reachable Git history were captured, the retained DPAPI envelope was decrypted and checked against the original SHA-256, and an empty local mirror was restored and passed `git fsck --full --strict`. The restored refs matched the remote and the remote was stable during capture. No LFS pointers or submodule gitlinks were found. Retained files are owner-only outside the source checkout. Temporary staging used a restricted local folder and was removed. The Windows-profile-bound copy should be supplemented by an independently recoverable encrypted copy under the owner's control.
+- **Independent data check:** the current adapter ran on the restored commit with writes disabled. It initialized without modifying files and reported no data diagnostics, duplicate entry/project IDs or active timers. Entry counts, ID-set hashes, project counts, historical elapsed duration and the planning-only Clockify worksheet are saved in the encrypted baseline. There was no re-import, reassignment, sandbox transfer, role write or timer edit.
+- **Independent deployment check:** the live GitHub Pages site uses HTTPS and the main-only Pages environment. The configured public App values match the existing App and Worker. Wrangler confirmed an active Worker deployment and the `CLIENT_SECRET` binding by name and type only. The smoke confirmed CSP, callback referrer policy, CORS/no-store handling and an inert GitHub code rejection. The separate [preview](https://workaddict-study-preview.pages.dev/) blocks API connections via response and meta CSP; the browser opened the in-memory Tracker there without credentials.
+- **Unresolved owner action:** the existing management credential cannot list the App's user installations or read the repository's App installation; the browser shows sign-in for installation settings. It was not used as a Study credential. Complete [the owner cutover steps](DEPLOYMENT.md#finish-production-cutover--owner-actions) to select the repository, verify production sign-in and invite members. Only map historical identities after explicit confirmation for each mapping.
 
 ## Time entry editing — December 5, 2026
 
@@ -69,19 +78,11 @@
 
 Release note: the [first follow-up Pages run](https://github.com/arne753/workaddict-study/actions/runs/47390396799) passed the test gate but stopped at TypeScript checking because indexed App environment values could be `undefined`. Empty defaults now satisfy strict indexing while still rejecting partial configuration. The [Worker CI run](https://github.com/arne753/workaddict-study/actions/runs/47390396571) passed. See the [latest Pages run](https://github.com/arne753/workaddict-study/actions/workflows/deploy.yml) for the corrected build.
 
-## Acceptance evidence to add after owner setup
+## Evidence to add after installation
 
-Follow the [owner and friend runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox), not a demo or the GitHub management credential. Use only the sandbox. Report pass/fail, time observed, and sandbox commit SHAs (no secrets).
-
-- [x] Exact Pages callback, deployed CSP/CORS, and GitHub rejection of an inert code through the live Worker verified. No valid user authorization was used in the smoke.
-- [x] The owner reported successful GitHub App sign-in and opening the private sandbox after the fix. This was not repeated by Codex in the UI work.
-- [ ] Confirm a saved workspace remains signed in after reopening the browser, and only the permitted private workspace is offered.
-- [ ] Two different GitHub App user identities authorize; each sees only the intended private sandbox and can read/write it. Owner is Leader; friend is Worker. A non-invited account cannot open the data.
-- [ ] Worker → Leader: start, description edit, project change, stop and completed entry all arrive without refresh.
-- [ ] Leader → Worker: same sequence, independently signed in and without refresh. GitHub sandbox commits confirm both accounts' writes.
-- [ ] The Worker cannot edit or delete another member's entry through the app. Explicit revocation makes the session reject and same-account reauthorization restores access without duplicate entries.
-- [ ] Bulk groups and one Clockify mapping rehearsed on synthetic data; before/after counts and ID set preserved.
-- [ ] Owner accepts direct GitHub Write trust model and shared Pages origin, has reviewed prior visibility/exposure, and approves backup/cutover/rollback before opening the original repository.
+- Record the production installation's selected-repository policy and the first real App sign-in as owner and Worker. Share results only, not repo links, credentials, application screenshots of real data, or baselines.
+- The [owner and friend sandbox runbook](DEPLOYMENT.md#prove-two-account-synchronization-on-the-sandbox) remains the reference for future cross-account retests. If more evidence is needed, record the direction, time and sandbox commit SHAs. Don't infer individual assertions, such as revocation recovery or no-access-account behavior, from the owner's overall pass report.
+- Confirm the owner understands the GitHub Write trust boundary and prior visibility cannot be recalled. Keep identity mappings on hold unless each source and destination is specifically approved.
 
 ## Questions for the reviewer
 
