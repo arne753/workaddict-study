@@ -1,15 +1,18 @@
-import { dateKey, format, fromDateKey } from '../../domain/zoned'
-import { useMemo, useRef, useState } from 'react'
+import { format } from '../../domain/zoned'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { EmptyState, MemberLabel, ProjectChip, Spinner } from '../../components/bits'
 import { FilterPicker } from '../../components/Pickers'
+import { StudyRangePicker } from '../../components/StudyRangePicker'
 import { useToast } from '../../components/Toasts'
 import { durationMs, formatHM } from '../../domain/time'
 import { EMPTY_WORKSPACE, type TimeEntry } from '../../domain/types'
-import { clipEntries, rangeFromDateKeys, withActiveEntries } from '../../domain/intervals'
+import { clipEntries, runningEntries } from '../../domain/intervals'
+import type { StudyPeriod } from '../../domain/studyRange'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
 import { useZone } from '../../timeZone'
 import { useAllEntries, useLookups, useTimers } from '../data/hooks'
+import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
 import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { loadWriter, type ExportFormat } from '../export/formats'
@@ -17,19 +20,15 @@ import { buildReport, chartToPng } from '../export/report'
 import { HoursBarChart, ProjectShareChart } from './Charts'
 import { ExportMenu } from './ExportMenu'
 import {
-  allTimeRange,
   byMember,
   byProject,
   filterEntries,
   granularityFor,
   NO_PROJECT,
-  presetRange,
-  RANGE_PRESETS,
   summarize,
   timeBuckets,
   type BreakdownRow,
   type Granularity,
-  type RangePreset,
   type StatsFilters,
 } from './stats'
 import { pruneFilters, useStatsState } from './statsState'
@@ -182,8 +181,8 @@ export default function StatsPage() {
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
   const [state, setState] = useStatsState()
   const { preset, custom } = state
-  const setPreset = (preset: RangePreset | 'custom') => setState((s) => ({ ...s, preset }))
-  const setCustom = (custom: { from: string; to: string }) => setState((s) => ({ ...s, custom }))
+  const period = useMemo<StudyPeriod>(() => preset === 'custom' ? { preset, custom } : { preset }, [preset, custom])
+  const setPeriod = useCallback((choice: StudyPeriod) => setState((previous) => ({ ...previous, ...choice })), [setState])
   const setFilters = (filters: StatsFilters) => setState((s) => ({ ...s, filters }))
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
@@ -193,20 +192,19 @@ export default function StatsPage() {
   const [resolution, setResolution] = useState<Granularity>()
   const query = useAllEntries({ live: true })
   const timers = useTimers().data
-  const clock = useNow(true, 60_000)
-  const day = dateKey(clock, zone)
-  const activeClock = timers?.length ? clock : 0
-  const activity = useMemo(() => activeClock ? withActiveEntries(query.data ?? [], timers ?? [], activeClock) : query.data ?? [], [query.data, timers, activeClock])
-  const customRange = useMemo(() => rangeFromDateKeys(custom.from, custom.to, zone), [custom, zone])
-  const range = useMemo(() => {
-    const today = fromDateKey(day, zone) ?? new Date()
-    if (preset === 'allTime') return allTimeRange(activity, today)
-    return preset === 'custom' ? customRange ?? presetRange('thisMonth', today) : presetRange(preset, today)
-  }, [preset, activity, day, customRange, zone])
+  const clock = useNow(true, 5_000)
+  const { range, today, completed } = useStudyRange(period, clock, zone, query.data, timers)
+  const finished = useMemo(() => clipEntries(query.data ?? [], range), [query.data, range])
+  const activeClock = timers?.length ? Math.min(clock, range.to.getTime() + 1) : 0
+  const active = useMemo(() => timers?.length ? clipEntries(runningEntries(timers, completed, activeClock), range) : [],
+    [timers, completed, activeClock, range])
   const groups = ws.study?.groups ?? []
   const selectedGroup = groups.find((item) => item.id === group)
   const groupMembers = selectedGroup?.members
-  const entries = useMemo(() => clipEntries(activity, range).filter((entry) => !groupMembers || groupMembers.includes(entry.login)), [activity, range, groupMembers])
+  const entries = useMemo(() => {
+    const activity = active.length ? [...finished, ...active] : finished
+    return groupMembers ? activity.filter((entry) => groupMembers.includes(entry.login)) : activity
+  }, [finished, active, groupMembers])
   const memberLogins = useMemo(() => [...new Set([
     ...lookups.members.map(({ login }) => login),
     ...(query.data ?? []).map(({ login }) => login),
@@ -288,46 +286,7 @@ export default function StatsPage() {
       </div>
 
       <section className="card filters">
-        <label className="field">
-          <span>{t('stats.range')}</span>
-          <select
-            id="stats-range"
-            className="select"
-            value={preset}
-            onChange={(e) => setPreset(e.target.value as RangePreset | 'custom')}
-          >
-            {RANGE_PRESETS.map((p) => (
-              <option key={p} value={p}>
-                {t(`stats.presets.${p}`)}
-              </option>
-            ))}
-            <option value="custom">{t('stats.presets.custom')}</option>
-          </select>
-        </label>
-        {preset === 'custom' && (
-          <>
-            <label className="field">
-              <span>{t('stats.from')}</span>
-              <input
-                className="input"
-                type="date"
-                value={custom.from}
-                max={custom.to}
-                onChange={(e) => setCustom({ ...custom, from: e.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span>{t('stats.to')}</span>
-              <input
-                className="input"
-                type="date"
-                value={custom.to}
-                min={custom.from}
-                onChange={(e) => setCustom({ ...custom, to: e.target.value })}
-              />
-            </label>
-          </>
-        )}
+        <StudyRangePicker buttonId="stats-range" value={period} range={range} today={today} zone={zone} onChange={setPeriod} />
         <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
         <FilterPicker
           label={t('stats.members')}
@@ -341,13 +300,8 @@ export default function StatsPage() {
           value={filters.projects}
           onChange={(projects) => setFilters({ ...filters, projects })}
         />
-        <span className="spacer" />
-        <span className="muted small" style={{ alignSelf: 'center' }}>
-          {format(range.from, 'PP', { locale })} – {format(range.to, 'PP', { locale })}
-        </span>
       </section>
 
-      {preset === 'custom' && !customRange && <p role="alert" className="small muted">{t('study.invalidDates')}</p>}
       {query.isError && <p role="alert" className="small muted">{t('study.syncError')}</p>}
       {query.isPending ? (
         <Spinner label={t('common.loading')} />

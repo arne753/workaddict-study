@@ -65,10 +65,10 @@ describe('presetRange', () => {
     expect(r.from).toEqual(new Date(2026, 8, 21))
     expect(presetRange('lastWeek', now).from).toEqual(new Date(2026, 8, 14))
   })
-  it('last 14 days covers today and the 14 days before it', () => {
+  it('past two weeks covers today and the 13 days before it', () => {
     const monday = new Date(2026, 9, 5, 10, 0) // Monday 2026-10-05
     const r = presetRange('lastTwoWeeks', monday)
-    expect(r.from).toEqual(new Date(2026, 8, 21)) // Monday two weeks ago
+    expect(r.from).toEqual(new Date(2026, 8, 22))
     expect(r.to).toEqual(new Date(2026, 9, 5, 23, 59, 59, 999))
     // "Last week" stays a calendar week.
     expect(presetRange('lastWeek', monday)).toEqual({
@@ -76,12 +76,12 @@ describe('presetRange', () => {
       to: new Date(2026, 9, 4, 23, 59, 59, 999),
     })
   })
-  it('last 14 days spans 15 calendar days across the DST change', () => {
+  it('past two weeks spans 14 calendar days across the DST change', () => {
     setDeviceZone('Europe/Vienna')
     try {
       // Monday 2 November 2026, 10:00 in Vienna; DST ended on 25 October.
       const r = presetRange('lastTwoWeeks', new Date('2026-11-02T09:00:00Z'))
-      expect(r.from).toEqual(new Date('2026-10-18T22:00:00Z')) // 19 October 00:00 CEST
+      expect(r.from).toEqual(new Date('2026-10-19T22:00:00Z')) // 20 October 00:00 CEST
       expect(r.to).toEqual(new Date('2026-11-02T22:59:59.999Z')) // 2 November 23:59:59.999 CET
     } finally {
       setDeviceZone(null)

@@ -70,6 +70,19 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isString)
 }
 
+export const projectFavoritesCodec: Codec<string[], Record<string, unknown>> = {
+  decode(raw) {
+    if (!isObject(raw) || !isStringArray(raw.favoriteProjectIds) || raw.favoriteProjectIds.some((id) => !id)) {
+      return { value: [], rest: {}, unreadable: true, issues: 0 }
+    }
+    const { favoriteProjectIds, ...rest } = raw
+    return { value: [...new Set(favoriteProjectIds)], rest, unreadable: false, issues: 0 }
+  },
+  encode(favoriteProjectIds, rest) {
+    return { ...rest, favoriteProjectIds }
+  },
+}
+
 /**
  * Fields shared by entries and timers. Optional extras such as `issueRef` are not checked here:
  * a malformed value must not hide tracked time, so it stays in the record (and is written back

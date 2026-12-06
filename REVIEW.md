@@ -1,6 +1,14 @@
 # Workaddict Study: external reviewer log
 
-**Decision: sandbox acceptance was reported by the owner; production backup and compatibility are independently verified; production App access/sign-in is not yet verified.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
+**The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
+
+## Dashboard ranking and favorites — December 6, 2026
+
+- **Source and data scope:** This is a source-only release. No production data repository, entries, running timers, project assignments, member roles or credentials were accessed or changed. The new preference record is optional and is never read or populated by a deployment workflow.
+- **Independent browser check:** Chrome on the isolated synthetic demo at 1440 × 900 and 390 × 844. Verified rank and progress scaling for five members, including a zero-time member; historical range with current timers; remembered range after refresh; Monday-first month navigation, highlight and custom/preset changes; matching Dashboard and Statistics totals; and favorite keyboard/search interactions in timer, running timer, manual entry, inline edit, edit dialog and Calendar edit. Visual inspection found and corrected calendar clipping and day-label offsets before release. See the [synthetic captures](docs/screenshots/README.md).
+- **Independent GitHub API check:** Verified the synthetic sandbox is private. A favorite saved through the repository adapter was read by a separate adapter/cache using the same account. Restored the original favorite values and compared the Git tree: all other blobs were unchanged. This used the existing local Git management session, not two authenticated GitHub App users or two physical devices. Automated FakeGitHub coverage exercises two users, same-user concurrent changes, conflict retries, archive/group restrictions and older workspaces without preference files.
+- **Local checks:** 1,158 tests passed in 87 files. Lint reported no errors; application build and type checks for the app, login Worker and MCP passed. Production and full dependency audits found no high or critical findings. Six existing moderate findings in the `exceljs` dependency tree remain; this release does not change dependencies.
+- **Remaining evidence boundary:** The earlier owner-reported acceptance is not new cross-account or cross-device verification of favorites. The production site's public deployment smoke checks do not sign in or touch data.
 
 ## External review received
 

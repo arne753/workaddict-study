@@ -60,7 +60,7 @@ describe('team now block', () => {
     expect(screen.queryByRole('heading', { name: 'Team now' })).toBeNull()
   })
 
-  it('lists the whole team, active first, with no live filters', async () => {
+  it('lists the whole team in duration order, with no live filters', async () => {
     const { adapter } = setup(alice, [
       timer('bob', new Date(Date.now() - 10 * 60_000), 'Short task'),
       timer('carol', new Date(Date.now() - 60 * 60_000), 'Long task'),
@@ -75,6 +75,34 @@ describe('team now block', () => {
     expect(screen.queryByLabelText('To')).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.getAllByRole('progressbar')).toHaveLength(3)
+  })
+
+  it('scales the bars, keeps live activity on Yesterday, and remembers the period after remount', async () => {
+    const now = new Date(Date.now())
+    const timerToday = timer('carol', new Date(now.getTime() - 15_000), 'Working right now')
+    const { adapter } = setup(alice, [timerToday])
+    const { unmount } = await renderWithSession(<TeamNow />, adapter)
+    const ranking = () => [...document.querySelectorAll('.team-rank')].map((element) => element.textContent)
+    try {
+      const active = await screen.findByText('Working right now')
+      expect(active.closest('tr')).toHaveTextContent('#1')
+      const bars = screen.getAllByRole('progressbar')
+      expect(bars[0]).toHaveAttribute('max', bars[0]!.getAttribute('value'))
+      expect(bars[1]).toHaveAttribute('value', '0')
+      expect(ranking()).toEqual(['Rank #1', 'Rank #2', 'Rank #3'])
+      fireEvent.click(screen.getByRole('button', { name: /^Range: Today/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }))
+      expect(screen.getByText('Working right now')).toBeVisible()
+      expect(screen.getByText('1 tracking')).toBeVisible()
+      if (new Date(timerToday.start).getDate() === now.getDate()) {
+        expect(screen.getByText('Team total for this period: 0:00')).toBeVisible()
+      }
+      unmount()
+      await renderWithSession(<TeamNow />, adapter)
+      expect(screen.getByRole('button', { name: /^Range: Yesterday/ })).toBeVisible()
+    } finally {
+      localStorage.removeItem('workaddict.dashboard-period:["demo","alice"]')
+    }
   })
 
   it('stops a member timer at the chosen end and attributes the entry', async () => {

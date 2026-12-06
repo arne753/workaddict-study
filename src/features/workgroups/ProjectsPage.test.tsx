@@ -91,15 +91,17 @@ describe('Projects', () => {
     const picker = <AssignedProjectPicker value={{ projectId: null }} onChange={() => {}} />
     const allowed = await renderWithSession(picker, engineering)
     fireEvent.click(screen.getByRole('button', { name: 'Project' }))
-    expect(await screen.findByRole('option', { name: 'Calculus' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Shared' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Anatomy' })).toBeNull()
+    const engineeringChoices = within(screen.getByRole('dialog', { name: 'Project' }))
+    expect(await engineeringChoices.findByRole('button', { name: 'Calculus' })).toBeInTheDocument()
+    expect(engineeringChoices.getByRole('button', { name: 'Shared' })).toBeInTheDocument()
+    expect(engineeringChoices.queryByRole('button', { name: 'Anatomy' })).toBeNull()
     allowed.unmount()
     await renderWithSession(picker, physiology)
     fireEvent.click(screen.getByRole('button', { name: 'Project' }))
-    expect(await screen.findByRole('option', { name: 'Anatomy' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Shared' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Calculus' })).toBeNull()
+    const physiologyChoices = within(screen.getByRole('dialog', { name: 'Project' }))
+    expect(await physiologyChoices.findByRole('button', { name: 'Anatomy' })).toBeInTheDocument()
+    expect(physiologyChoices.getByRole('button', { name: 'Shared' })).toBeInTheDocument()
+    expect(physiologyChoices.queryByRole('button', { name: 'Calculus' })).toBeNull()
   })
 
   it('requires an access choice when creating a project and supports several groups', async () => {

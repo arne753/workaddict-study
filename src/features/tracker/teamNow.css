@@ -162,3 +162,7 @@
     display: block;
   }
 }
+.dashboard-head { flex-wrap: wrap; }
+.dashboard-actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
+.team-rank { color: var(--text-muted); min-width: 2.15ch; font-size: .8rem; font-weight: 650; }
+.study-team-row:first-child .team-rank { color: var(--accent); }

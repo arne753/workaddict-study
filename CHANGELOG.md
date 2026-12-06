@@ -1,5 +1,12 @@
 # Study edition changelog
 
+## Dashboard ranking, date ranges and project favorites — 2026-12-06
+
+- Dashboard ranks all current members by study duration, including running timers and zero totals, while keeping current activity visible in historical periods. Progress bars scale against the leaderboard maximum.
+- Dashboard and Statistics share a compact calendar and presets, including Last year and a custom range. Dashboard remembers each account's last choice per workspace on this device.
+- Star projects in the timer, manual entry, running-session and entry-edit project pickers. Favorites are saved by project ID in optional per-user files on the workspace branch. Group restrictions and archived-project rules still apply.
+- No production data was accessed for this release, and no schema, authentication, deployment-variable or Worker change was needed.
+
 ## Production launch preparation — 2026-12-05
 
 - Recorded the owner's successful two-account sandbox acceptance separately from the independently verified production backup, data compatibility, access model and public deployment checks. No study records, projects or historical identities were changed.

@@ -17,7 +17,7 @@ import {
 } from '../../domain/time'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
-import { assignedProjectIds } from '../../domain/study'
+import { availableProjects } from '../../domain/study'
 import { useWorkspace } from '../data/hooks'
 import { usePref } from '../../prefs'
 
@@ -39,14 +39,12 @@ export function AssignedProjectPicker({
 }) {
   const ws = useWorkspace().data
   const { user } = useSessionData()
-  const assignments = ws?.study && (logins?.length ? logins : [user.login]).map((login) => assignedProjectIds(ws, login))
-  const projects = (ws?.projects ?? []).filter((project) =>
-    project.id === value.projectId || !assignments || assignments.every((ids) => ids.has(project.id)),
-  )
+  const projects = ws ? availableProjects(ws, logins?.length ? logins : [user.login]) : []
   return (
     <ProjectPicker
       projects={projects}
       value={value.projectId}
+      selectedProject={ws?.projects.find((project) => project.id === value.projectId)}
       onChange={(projectId) => onChange({ projectId })}
       disabled={disabled}
     />

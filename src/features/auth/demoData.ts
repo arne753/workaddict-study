@@ -144,7 +144,7 @@ export function createDemoAdapter() {
     { login: 'you', avatarUrl: null },
     {
       store: new DemoFileStore(files),
-      collaborators: demoMembers.map((login) => ({ login, avatarUrl: null })),
+      collaborators: [...demoMembers, 'riley'].map((login) => ({ login, avatarUrl: null })),
       admins: ['you'],
     },
   )
