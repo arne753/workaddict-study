@@ -111,21 +111,26 @@ export function dayTimeline(day: CalendarDay, zone = getZone()) {
   return { blocks, clockChange }
 }
 
+export function calendarWindow(date: Date, view: CalendarView, zone?: string) {
+  const first =
+    view === 'day'
+      ? startOfDay(date, zone)
+      : startOfWeek(view === 'month' ? startOfMonth(date, zone) : date, zone)
+  const until =
+    view === 'month'
+      ? startOfDay(addWeeks(startOfWeek(endOfMonth(date, zone), zone), 1, zone), zone)
+      : startOfDay(addDays(first, view === 'day' ? 1 : 7, zone), zone)
+  return { first, until }
+}
+
 export function calendarDays(
   date: Date,
   view: CalendarView,
   entries: TimeEntry[],
   zone?: string,
 ): CalendarDay[] {
-  const first =
-    view === 'day'
-      ? startOfDay(date, zone)
-      : startOfWeek(view === 'month' ? startOfMonth(date, zone) : date, zone)
+  const { first, until } = calendarWindow(date, view, zone)
   const nextDay = (day: Date) => startOfDay(addDays(day, 1, zone), zone)
-  const until =
-    view === 'month'
-      ? startOfDay(addWeeks(startOfWeek(endOfMonth(date, zone), zone), 1, zone), zone)
-      : startOfDay(addDays(first, view === 'day' ? 1 : 7, zone), zone)
   const days = new Map<number, CalendarDay>()
   const monthStart = startOfMonth(date, zone)
   const monthEnd = endOfMonth(date, zone)

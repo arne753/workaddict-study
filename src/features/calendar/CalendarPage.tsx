@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Spinner } from '../../components/bits'
 import { Modal } from '../../components/Modal'
-import { sessionKey, withActiveEntries } from '../../domain/intervals'
+import { overlapMs, runningEntries, sessionKey } from '../../domain/intervals'
 import { durationMs, formatHM } from '../../domain/time'
 import type { TimeEntry } from '../../domain/types'
 import { dateKey, format, fromDateKey } from '../../domain/zoned'
@@ -15,6 +15,7 @@ import {
   CALENDAR_MINUTES,
   CALENDAR_VIEWS,
   calendarDays,
+  calendarWindow,
   dayTimeline,
   stepCalendar,
   type CalendarDay,
@@ -153,19 +154,18 @@ export default function CalendarPage() {
   )
   const now = useNow(true, running.length ? 1000 : 60_000)
   const today = dateKey(now, zone)
+  const window = useMemo(() => calendarWindow(date, view, zone), [date, view, zone])
+  const overlaps = useCallback((entry: TimeEntry) => overlapMs(
+    Date.parse(entry.start), Date.parse(entry.end), window.first.getTime(), window.until.getTime(),
+  ) > 0, [window])
   const entries = useMemo(
-    () => (query.data ?? []).filter((entry) => !member || entry.login === member),
-    [query.data, member],
+    () => (query.data ?? []).filter((entry) => (!member || entry.login === member) && overlaps(entry)),
+    [query.data, member, overlaps],
   )
-  const liveUntil = running.length ? now : 0
-  const displayed = useMemo(
-    () => withActiveEntries(entries, running, liveUntil),
-    [entries, running, liveUntil],
-  )
-  const liveKeys = useMemo(
-    () => new Set(displayed.slice(entries.length).map(sessionKey)),
-    [displayed, entries.length],
-  )
+  const completed = useMemo(() => new Set(query.data?.map(sessionKey)), [query.data])
+  const liveUntil = running.length && now >= window.first.getTime() ? now : 0
+  const active = useMemo(() => runningEntries(running, completed, liveUntil).filter(overlaps), [running, completed, liveUntil, overlaps])
+  const liveKeys = useMemo(() => new Set(active.map(sessionKey)), [active])
   const members = useMemo(
     () =>
       [
@@ -179,8 +179,8 @@ export default function CalendarPage() {
     [user.login, lookups.members, query.data, timers.data],
   )
   const days = useMemo(
-    () => calendarDays(date, view, displayed, zone),
-    [date, view, displayed, zone],
+    () => calendarDays(date, view, [...entries, ...active], zone),
+    [date, view, entries, active, zone],
   )
   const title =
     view === 'month'
@@ -189,7 +189,7 @@ export default function CalendarPage() {
         ? format(date, 'PPPP', { locale }, zone)
         : `${format(days[0]!.start, 'PP', { locale }, zone)} – ${format(days.at(-1)!.start, 'PP', { locale }, zone)}`
   const selected = selectedKey
-    ? displayed.find((entry) => sessionKey(entry) === selectedKey)
+    ? entries.find((entry) => sessionKey(entry) === selectedKey) ?? active.find((entry) => sessionKey(entry) === selectedKey)
     : undefined
   const canEdit =
     selected &&

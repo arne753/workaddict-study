@@ -143,6 +143,8 @@ export class RepoAdapter implements StorageAdapter {
   readOnly = false
   private me: Member | null = null
   private readonly problems = new Map<string, DataProblem>()
+  private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
+  private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
 
   private readonly store: FileStore
   private readonly client: string | undefined
@@ -183,9 +185,24 @@ export class RepoAdapter implements StorageAdapter {
     const files = snapshot ?? (await this.store.listFiles())
     const version = files.get(path)
     if (version === undefined) {
+      this.decoded.delete(path)
       this.problems.delete(path)
       return null
     }
+    const cached = this.decoded.get(path)
+    if (cached?.version === version) return cached.pending as Promise<T | null>
+    const pending = this.decodeFile(path, codec, files, version)
+    const cachedRead = { version, pending }
+    this.decoded.set(path, cachedRead)
+    try {
+      return await pending
+    } catch (error) {
+      if (this.decoded.get(path) === cachedRead) this.decoded.delete(path)
+      throw error
+    }
+  }
+
+  private async decodeFile<T, R>(path: string, codec: Codec<T, R>, files: Map<string, string>, version: string) {
     let raw: unknown
     try {
       raw = await this.store.read<unknown>(path, files)
@@ -194,10 +211,12 @@ export class RepoAdapter implements StorageAdapter {
       raw = undefined // invalid JSON or too large: decodes as unreadable
     }
     const d = codec.decode(raw, path)
-    if (d.unreadable || d.issues > 0) {
-      this.problems.set(path, { path, version, kind: d.unreadable ? 'unreadable' : 'records' })
-    } else {
-      this.problems.delete(path)
+    if (this.decoded.get(path)?.version === version) {
+      if (d.unreadable || d.issues > 0) {
+        this.problems.set(path, { path, version, kind: d.unreadable ? 'unreadable' : 'records' })
+      } else {
+        this.problems.delete(path)
+      }
     }
     return d.value
   }
@@ -410,8 +429,25 @@ export class RepoAdapter implements StorageAdapter {
 
   async listAllEntries(): Promise<TimeEntry[]> {
     const files = await this.store.listFiles()
-    const paths = [...files.keys()].filter(isEntryPath)
-    return this.readEntryFiles(paths, files)
+    const versions = new Map([...files].filter(([path]) => isEntryPath(path)))
+    const cached = this.history
+    if (cached && versions.size === cached.versions.size &&
+        [...versions].every(([path, version]) => cached.versions.get(path) === version)) return cached.pending
+    for (const path of cached?.versions.keys() ?? []) {
+      if (!files.has(path)) {
+        this.decoded.delete(path)
+        this.problems.delete(path)
+      }
+    }
+    const pending = this.readEntryFiles([...versions.keys()], files)
+    const history = { versions, pending }
+    this.history = history
+    try {
+      return await pending
+    } catch (error) {
+      if (this.history === history) this.history = undefined
+      throw error
+    }
   }
 
   private async readEntryFiles(paths: string[], files: Map<string, string>): Promise<TimeEntry[]> {
@@ -599,7 +635,8 @@ export class RepoAdapter implements StorageAdapter {
     if (fields.projectId !== null && !isProjectAllowed(await this.getWorkspace(), me.login, fields.projectId)) {
       throw new StorageError('projectNotAssigned')
     }
-    const stopped = await this.stopTimer(now)
+    const current = await this.getTimer()
+    const stopped = current ? await this.stopTimer(now, { login: me.login, timerId: current.id }) : null
     const timer: RunningTimer = {
       id: newId(),
       login: me.login,
@@ -642,13 +679,12 @@ export class RepoAdapter implements StorageAdapter {
     )
   }
 
-  async stopTimer(end: Date = new Date(), target?: TimerTarget): Promise<TimeEntry | null> {
+  async stopTimer(end: Date = new Date(), target?: TimerTarget, description?: string): Promise<TimeEntry | null> {
     const { login, by } = await this.timerActor(target)
     assertTimerTime(end)
+    if (by && description !== undefined) throw new StorageError('forbidden')
     const timerPath = PATHS.timer(login)
-    this.store.invalidate()
-    const initial = await this.readFile(timerPath, timerCodec, await (this.store.listTimerFiles?.() ?? this.store.listFiles()))
-    if (!initial || (target && initial.id !== target.timerId)) return null
+    let expectedId = target?.timerId
     const writes = new Map<string, unknown>()
     let saved: TimeEntry | null = null
     await this.store.writeMany(writes, `timer: stop (${login}${by ? `, by ${by}` : ''})`, async (snapshot) => {
@@ -656,7 +692,8 @@ export class RepoAdapter implements StorageAdapter {
       saved = null
       const files = await snapshot()
       const timer = await this.readFile(timerPath, timerCodec, files)
-      if (!timer || timer.id !== initial.id) return
+      if (!timer || (expectedId !== undefined && timer.id !== expectedId)) return
+      expectedId ??= timer.id
       const path = PATHS.entries(login, monthKey(timer.start))
       const raw = await this.store.read<unknown>(path, files)
       const decoded = entriesCodec.decode(raw ?? [], path)
@@ -668,6 +705,7 @@ export class RepoAdapter implements StorageAdapter {
         const now = new Date().toISOString()
         const entry: TimeEntry = {
           ...timer,
+          description: description ?? timer.description,
           end: new Date(Math.max(end.getTime(), new Date(timer.start).getTime() + 1000)).toISOString(),
           createdAt: now,
           updatedAt: now,

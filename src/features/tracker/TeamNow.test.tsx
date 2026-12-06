@@ -155,7 +155,7 @@ it('edits the current user’s description without replacing or stopping the tim
   await renderWithSession(<TeamNow />, adapter)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit description' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Edit description' }), { target: { value: 'Review exercise 4' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save description' }))
+  fireEvent.blur(screen.getByRole('textbox', { name: 'Edit description' }))
   await waitFor(async () => expect(await adapter.listTimers()).toEqual([{ ...active, description: 'Review exercise 4' }]))
   expect(await adapter.listAllEntries()).toEqual([])
 })

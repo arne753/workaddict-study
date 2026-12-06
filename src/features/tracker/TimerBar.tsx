@@ -30,6 +30,8 @@ import { InlineEdit } from './InlineFields'
 import { usePref } from '../../prefs'
 import { useNow } from './useNow'
 import { useTimerActions } from './useTimerActions'
+import { useTimerDescription } from './useTimerDescription'
+import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
 
 const EMPTY: WorkFields = { description: '', projectId: null }
@@ -48,8 +50,7 @@ function TimerStart({ timer }: { timer: RunningTimer }) {
     const r = resolveTimerStart(start, value, new Date())
     if (!r.ok) return t(`timer.errors.${r.error}`)
     try {
-      await update.mutateAsync({ start: r.start.toISOString() })
-      return null
+      return await update.mutateAsync({ start: r.start.toISOString() }) ? null : t('timer.alreadyStopped')
     } catch (e) {
       onError(e)
       return errorText(e)
@@ -79,44 +80,29 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
   const confirm = useConfirm()
   const onError = useErrorToast()
   const { stopTimer, busy } = useTimerActions()
+  const { adapter } = useSessionData()
   const update = useUpdateTimer(timer.id)
   const discard = useDiscardTimer({ onError })
-  const now = useNow()
   const pending = timer.id === 'pending'
-  const [draft, setDraft] = useState<string | null>(null)
-  const desc = draft ?? timer.description
-
-  const saveDesc = async () => {
-    if (desc === timer.description || pending || update.isPending) return
-    try {
-      await update.mutateAsync({ description: desc })
-      setDraft(null)
-    } catch (error) {
-      onError(error)
-    }
-  }
+  const description = useTimerDescription(timer)
 
   return (
     <>
       <div className="timer-main">
         <div className="row wrap study-description">
           <input
+            {...description.input}
             className="input desc-input"
             placeholder={t('timer.placeholder')}
             aria-label={t('timer.placeholder')}
-            value={desc}
-            disabled={pending || update.isPending}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter') void saveDesc() }}
+            disabled={pending || adapter.readOnly}
           />
-          <button type="button" className="btn" disabled={pending || update.isPending || desc === timer.description} onClick={() => void saveDesc()}>
-            {t('study.saveDescription')}
-          </button>
+          <DescriptionStatus saving={description.saving} error={description.error} />
         </div>
-        <div className="timer-meta">
+        <div className="timer-meta" aria-busy={update.isPending}>
           <AssignedProjectPicker
             value={timer}
-            disabled={pending || update.isPending}
+            disabled={pending || adapter.readOnly}
             onChange={(patch) => update.mutate(patch, { onError })}
           />
         </div>
@@ -127,7 +113,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
           <TipButton
             className="btn btn-icon"
             tip={t('timer.discard')}
-            disabled={pending}
+            disabled={busy || pending || adapter.readOnly}
             onClick={async () => {
               if (
                 await confirm({
@@ -135,26 +121,16 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
                   confirmLabel: t('timer.discard'),
                 })
               )
-                discard.mutate()
+                discard.mutate({ kind: 'discard', timerId: timer.id })
             }}
           >
             <Icon name="trash" />
           </TipButton>
-          <span className="timer-clock">{formatClock(now - new Date(timer.start).getTime())}</span>
+          <TimerClock start={timer.start} />
           <button
             className="btn btn-danger btn-lg"
-            onClick={async () => {
-              if (desc !== timer.description) {
-                try {
-                  await update.mutateAsync({ description: desc })
-                } catch (e) {
-                  onError(e)
-                  return
-                }
-              }
-              stopTimer()
-            }}
-            disabled={busy || pending || update.isPending}
+            onClick={stopTimer}
+            disabled={busy || pending || adapter.readOnly}
           >
             <Icon name="stop" size={16} filled />
             {t('timer.stop')}
@@ -165,6 +141,11 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
   )
 }
 
+function TimerClock({ start }: { start: string }) {
+  const now = useNow()
+  return <span className="timer-clock">{formatClock(now - Date.parse(start))}</span>
+}
+
 interface DraftProps {
   /** Description and project shared by the timer and manual forms. */
   draft: WorkFields
@@ -173,12 +154,11 @@ interface DraftProps {
 
 function StartTimerView({ draft, setDraft }: DraftProps) {
   const { t } = useI18n()
-  const { startTimer, busy } = useTimerActions()
+  const { startTimer, busy } = useTimerActions(() => setDraft(EMPTY))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     startTimer({ ...draft, tagIds: [] })
-    setDraft(EMPTY)
   }
 
   return (
@@ -325,6 +305,7 @@ function ManualEntryView({
   const save = useSaveEntry()
   const saveMany = useSaveEntries()
   const update = useUpdateTimer(timer?.id)
+  const description = useTimerDescription(timer)
   const { stopTimerAt, busy } = useTimerActions()
   // The running timer's span as of opening the form; the end stays fixed while editing.
   const [span] = useState(() => timer && { start: new Date(timer.start), end: new Date() })
@@ -341,8 +322,7 @@ function ManualEntryView({
     try {
       // Apply the edits first so the stop writes them; null means the timer is gone.
       const updated = await update.mutateAsync({
-        ...fields,
-        description: fields.description.trim(),
+        projectId: fields.projectId,
         start: start.toISOString(),
       })
       if (!updated) {
@@ -400,13 +380,13 @@ function ManualEntryView({
   return (
     <form className="stack" onSubmit={submit} aria-busy={saving}>
       <div className="timer-main">
-        <input
-          className="input desc-input"
-          placeholder={t('timer.placeholder')}
-          aria-label={t('timer.placeholder')}
-          value={fields.description}
-          onChange={(e) => setFields({ ...fields, description: e.target.value })}
-        />
+        {timer ? <div className="row wrap study-description">
+          <input {...description.input} className="input desc-input" placeholder={t('timer.placeholder')}
+            aria-label={t('timer.placeholder')} disabled={timer.id === 'pending' || adapter.readOnly} />
+          <DescriptionStatus saving={description.saving} error={description.error} />
+        </div> : <input className="input desc-input" placeholder={t('timer.placeholder')}
+          aria-label={t('timer.placeholder')} value={fields.description}
+          onChange={(e) => setFields({ ...fields, description: e.target.value })} />}
         <div className="timer-meta">
           <AssignedProjectPicker logins={forLogins} value={fields} onChange={(p) => setFields({ ...fields, ...p })} />
         </div>
@@ -468,7 +448,8 @@ function changedFields(base: WorkFields, next: WorkFields): Partial<WorkFields> 
 export function TimerBar() {
   const { t } = useI18n()
   const { user } = useSessionData()
-  const { timer: ownTimer } = useTimerActions()
+  const { timer: ownTimer, busy } = useTimerActions()
+  const ownDescription = useTimerDescription(ownTimer)
   const onError = useErrorToast()
   const update = useUpdateTimer(ownTimer?.id)
   const [mode, setMode] = usePref('entryMode')
@@ -508,11 +489,8 @@ export function TimerBar() {
   const switchTo = (next: 'timer' | 'manual') => {
     if (next === mode) return
     if (next === 'timer' && timer && seed?.id === timer.id) {
-      const patch = changedFields(workFieldsOf(timer), {
-        ...draft,
-        description: draft.description.trim(),
-      })
-      if (patch && timer.id !== 'pending') update.mutate(patch, { onError })
+      ownDescription.savePendingEdit()
+      if (draft.projectId !== timer.projectId && timer.id !== 'pending') update.mutate({ projectId: draft.projectId }, { onError })
       setDraft(EMPTY)
     }
     setSeed(null)
@@ -532,6 +510,7 @@ export function TimerBar() {
             {t('timer.modeManual')}
           </button>
         </div>
+        {busy && <span className="small muted" role="status">{t('study.timerSaving')}</span>}
       </div>
       {mode === 'manual' ? (
         <ManualEntryView

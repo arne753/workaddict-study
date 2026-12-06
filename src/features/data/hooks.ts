@@ -1,10 +1,14 @@
 import {
   skipToken,
+  useIsMutating,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryFilters,
   type QueryKey,
+  type MutateOptions,
 } from '@tanstack/react-query'
 import { endOfDay, startOfDay } from '../../domain/zoned'
 import { useCallback, useMemo } from 'react'
@@ -34,6 +38,8 @@ export const keys = {
   entriesRange: (r: DateRange) => ['entries', r.from.toISOString(), r.to.toISOString()] as const,
   entriesAll: ['entries', 'all'] as const,
   timers: ['timers'] as const,
+  timerWrites: ['own-timer'] as const,
+  timerTransition: ['own-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
@@ -44,14 +50,15 @@ const HISTORY_POLL_MS = 30_000
 
 export function livePollInterval(failureCount: number, error: unknown, interval: number) {
   const reset = error instanceof StorageError ? error.resetAt?.getTime() : undefined
-  return Math.max(interval * 2 ** Math.min(failureCount, 4), (reset ?? 0) - Date.now())
+  return Math.min(2_147_483_647, Math.max(interval * 2 ** Math.min(failureCount, 4), (reset || 0) - Date.now()))
 }
 
 // ---- queries ---------------------------------------------------------------
 
 export function useWorkspace() {
   const { adapter } = useSessionData()
-  return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace(), refetchInterval: 60_000 })
+  return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace(),
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, 60_000) })
 }
 
 export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
@@ -117,27 +124,56 @@ export function useHasAllEntries() {
   return useQueryClient().getQueryData(keys.entriesAll) !== undefined
 }
 
-/** All running timers; polled while the page is visible and refreshed on focus. */
+type TimerPatchWrite = { kind: 'patch'; timerId?: string; patch: TimerPatch }
+type TimerWrite = TimerPatchWrite |
+  { kind: 'start'; timer: RunningTimer } |
+  { kind: 'stop'; timerId: string; end: Date; description?: string } |
+  { kind: 'discard'; timerId: string }
+
 export function useTimers() {
-  const { adapter } = useSessionData()
+  const { adapter, user } = useSessionData()
   const qc = useQueryClient()
-  return useQuery({
+  const query = useQuery({
     queryKey: keys.timers,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const timers = await adapter.listTimers()
+      if (signal.aborted) return timers
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
       const previous = qc.getQueryData<RunningTimer[]>(keys.timers)
-      if (previous?.some((timer) => timer.id !== 'pending' && current.get(timer.login) !== timer.id)) {
-        void qc.invalidateQueries({ queryKey: keys.entries })
+      const disappeared = previous?.filter((timer) => current.get(timer.login) !== timer.id) ?? []
+      if (disappeared.length) {
+        void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
       return timers
     },
     refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, TIMER_POLL_MS),
+    staleTime: TIMER_POLL_MS,
     retry: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   })
+  const pending = useMutationState({
+    filters: { mutationKey: keys.timerWrites, status: 'pending' },
+    select: (mutation) => mutation.state.variables as TimerWrite,
+  })
+  const confirmed = query.data
+  const login = user.login
+  const data = useMemo(() => {
+    if (!pending.length) return confirmed
+    const own = confirmed?.find((timer) => timer.login === login)
+    let timer = own
+    for (const change of pending) {
+      if (change.kind === 'start') timer = change.timer
+      else if (timer && (change.timerId === undefined || timer.id === change.timerId)) {
+        timer = change.kind === 'patch' ? { ...timer, ...change.patch } : undefined
+      }
+    }
+    return timer === own ? confirmed : [
+      ...(confirmed ?? []).filter((item) => item.login !== login), ...(timer ? [timer] : []),
+    ]
+  }, [confirmed, pending, login])
+  return { data, isPending: query.isPending, isSuccess: query.isSuccess, isError: query.isError }
 }
 
 export function useLastTimerSync() {
@@ -181,8 +217,8 @@ function restore(qc: QueryClient, snap: Snapshot | undefined) {
   snap?.forEach(([k, v]) => qc.setQueryData(k, v))
 }
 
-function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[]) {
-  for (const [key, list] of qc.getQueriesData<TimeEntry[]>({ queryKey: keys.entries })) {
+function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[], filter: QueryFilters = { queryKey: keys.entries }) {
+  for (const [key, list] of qc.getQueriesData<TimeEntry[]>(filter)) {
     if (!list) continue
     const updated = fn(list)
     const [, from, to] = key
@@ -200,6 +236,22 @@ function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[]) {
 }
 
 const upsert = (e: TimeEntry) => (list: TimeEntry[]) => [...list.filter((x) => x.id !== e.id), e]
+
+function entryQueries(starts: string[]) {
+  const dates = starts.map((start) => Date.parse(start))
+  return { queryKey: keys.entries, predicate: ({ queryKey }: { queryKey: QueryKey }) => {
+    const [, from, to] = queryKey
+    return typeof from !== 'string' || typeof to !== 'string' || dates.some((date) =>
+      date >= Date.parse(from) && date <= Date.parse(to))
+  } }
+}
+
+async function confirmEntry(qc: QueryClient, entry: TimeEntry, previousStart?: string) {
+  const filter = entryQueries(previousStart ? [entry.start, previousStart] : [entry.start])
+  await qc.cancelQueries(filter)
+  patchEntries(qc, upsert(entry), filter)
+  void qc.invalidateQueries({ ...filter, predicate: (query) => query.state.data === undefined && filter.predicate(query) })
+}
 
 // ---- mutations -------------------------------------------------------------
 
@@ -219,9 +271,9 @@ export function useSaveEntry() {
   return useMutation({
     mutationFn: ({ entry, previousStart }: { entry: TimeEntry; previousStart?: string }) =>
       adapter.saveEntry(entry, previousStart),
-    onSuccess: (entry) => patchEntries(qc, upsert(entry)),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.entries })
+    onSuccess: (entry, { previousStart }) => confirmEntry(qc, entry, previousStart),
+    onError: (_error, { entry, previousStart }) => {
+      void qc.invalidateQueries(entryQueries(previousStart ? [entry.start, previousStart] : [entry.start]))
     },
   })
 }
@@ -268,95 +320,107 @@ function replaceTimer(qc: QueryClient, login: string, timer: RunningTimer | null
   ])
 }
 
+const timerScope = (login: string) => ({ id: `own-timer:${login}` })
+
+export function useTimerTransitionPending() {
+  return useIsMutating({ mutationKey: keys.timerTransition }) > 0
+}
+
 export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
   const { adapter, user, session } = useSessionData()
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (fields: TimerFields) => adapter.startTimer(fields),
-    onMutate: async (fields) => {
-      const snap = await snapshot(qc, keys.timers)
-      replaceTimer(qc, user.login, {
-        id: 'pending',
-        login: user.login,
-        start: new Date().toISOString(),
-        ...fields,
-      })
-      return snap
-    },
-    onSuccess: (res) => {
+  const { mutate } = useMutation({
+    mutationKey: keys.timerTransition,
+    scope: timerScope(user.login),
+    mutationFn: ({ timer }: Extract<TimerWrite, { kind: 'start' }>) => adapter.startTimer(timer, new Date(timer.start)),
+    onSuccess: async (res) => {
+      await qc.cancelQueries({ queryKey: keys.timers })
       recordTimerStart(timerDeviceKey(session), res.timer.id)
       replaceTimer(qc, user.login, res.timer)
-      if (res.stopped) patchEntries(qc, upsert(res.stopped))
+      if (res.stopped) await confirmEntry(qc, res.stopped)
       feedback?.onSuccess?.(res)
     },
-    onError: (e, _v, snap) => {
-      restore(qc, snap)
+    onError: (e) => {
       feedback?.onError?.(e)
-    },
-    onSettled: (res) => {
-      void qc.invalidateQueries({ queryKey: keys.timers })
-      if (res?.stopped) void qc.invalidateQueries({ queryKey: keys.entries })
-    },
-  })
-}
-
-export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>, expectedId?: string) {
-  const { adapter, user } = useSessionData()
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (end?: Date) => adapter.stopTimer(end ?? new Date(), expectedId ? { login: user.login, timerId: expectedId } : undefined),
-    onMutate: async () => {
-      const snap = await snapshot(qc, keys.timers)
-      replaceTimer(qc, user.login, null)
-      return snap
-    },
-    onSuccess: (entry) => {
-      if (entry) patchEntries(qc, upsert(entry))
-      feedback?.onSuccess?.(entry)
-    },
-    onError: (e, _v, snap) => {
-      restore(qc, snap)
-      feedback?.onError?.(e)
-    },
-    onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.timers })
       void qc.invalidateQueries({ queryKey: keys.entries })
     },
   })
+  return useCallback((fields: TimerFields) => {
+    if (qc.isMutating({ mutationKey: keys.timerTransition })) return
+    mutate({ kind: 'start', timer: { ...fields, id: 'pending', login: user.login, start: new Date().toISOString() } })
+  }, [mutate, qc, user.login])
+}
+
+export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
+  const { adapter, user } = useSessionData()
+  const qc = useQueryClient()
+  const { mutate } = useMutation({
+    mutationKey: keys.timerTransition,
+    scope: timerScope(user.login),
+    mutationFn: ({ end, timerId, description }: Extract<TimerWrite, { kind: 'stop' }>) =>
+      adapter.stopTimer(end, { login: user.login, timerId }, description),
+    onSuccess: async (entry, { timerId }) => {
+      await qc.cancelQueries({ queryKey: keys.timers })
+      qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.filter((timer) => timer.login !== user.login || timer.id !== timerId))
+      if (entry) await confirmEntry(qc, entry)
+      else void qc.invalidateQueries({ queryKey: keys.timers })
+      feedback?.onSuccess?.(entry)
+    },
+    onError: (e) => {
+      feedback?.onError?.(e)
+      void qc.invalidateQueries({ queryKey: keys.timers })
+      void qc.invalidateQueries({ queryKey: keys.entries })
+    },
+  })
+  return useCallback((timerId: string, end: Date, description?: string) => {
+    if (timerId === 'pending' || qc.isMutating({ mutationKey: keys.timerTransition })) return
+    mutate({ kind: 'stop', timerId, end, description })
+  }, [mutate, qc])
 }
 
 export function useUpdateTimer(expectedId?: string) {
   const { adapter, user } = useSessionData()
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (patch: TimerPatch) => adapter.updateTimer(patch, expectedId),
-    onMutate: async (patch) => {
-      const snap = await snapshot(qc, keys.timers)
-      qc.setQueryData<RunningTimer[]>(keys.timers, (old) =>
-        old?.map((t) => (t.login === user.login && (!expectedId || t.id === expectedId) ? { ...t, ...patch } : t)),
-      )
-      return snap
+  const mutation = useMutation({
+    mutationKey: [...keys.timerWrites, 'patch'],
+    scope: timerScope(user.login),
+    mutationFn: ({ patch, timerId }: TimerPatchWrite) => adapter.updateTimer(patch, timerId),
+    onSuccess: async (saved, { timerId }) => {
+      if (!saved) {
+        void qc.invalidateQueries({ queryKey: keys.timers })
+        return
+      }
+      await qc.cancelQueries({ queryKey: keys.timers })
+      qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.map((timer) =>
+        timer.login === user.login && timer.id === (timerId ?? saved.id) ? saved : timer))
     },
-    onError: (_e, _v, snap) => restore(qc, snap),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.timers }),
+    onError: () => { void qc.invalidateQueries({ queryKey: keys.timers }) },
   })
+  type Options = MutateOptions<RunningTimer | null, Error, TimerPatchWrite, unknown>
+  return { ...mutation,
+    mutate: (patch: TimerPatch, options?: Options) => mutation.mutate({ kind: 'patch', timerId: expectedId, patch }, options),
+    mutateAsync: (patch: TimerPatch) => mutation.mutateAsync({ kind: 'patch', timerId: expectedId, patch }),
+  }
 }
 
 export function useDiscardTimer(feedback?: MutationFeedback<void>) {
   const { adapter, user } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => adapter.discardTimer(),
-    onMutate: async () => {
-      const snap = await snapshot(qc, keys.timers)
-      replaceTimer(qc, user.login, null)
-      return snap
+    mutationKey: keys.timerTransition,
+    scope: timerScope(user.login),
+    mutationFn: ({ timerId }: Extract<TimerWrite, { kind: 'discard' }>) => adapter.discardTimer({ login: user.login, timerId }),
+    onSuccess: async (_cleared, { timerId }) => {
+      await qc.cancelQueries({ queryKey: keys.timers })
+      qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.filter((timer) => timer.login !== user.login || timer.id !== timerId))
+      void qc.invalidateQueries({ queryKey: keys.timers })
+      feedback?.onSuccess?.()
     },
-    onError: (e, _v, snap) => {
-      restore(qc, snap)
+    onError: (e) => {
       feedback?.onError?.(e)
+      void qc.invalidateQueries({ queryKey: keys.timers })
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.timers }),
   })
 }
 

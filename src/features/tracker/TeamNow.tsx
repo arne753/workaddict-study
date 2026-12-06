@@ -1,5 +1,5 @@
 import { format } from '../../domain/zoned'
-import { useMemo, useState, type FormEvent } from 'react'
+import { memo, useMemo, useState, type FormEvent } from 'react'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { Avatar, ProjectChip } from '../../components/bits'
@@ -35,11 +35,12 @@ import {
   useLookups,
   useStopOthersTimer,
   useTimers,
-  useUpdateTimer,
 } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
 import { useDashboardPeriod, useStudyRange } from '../data/useStudyRange'
 import { useNow } from './useNow'
+import { useTimerDescription } from './useTimerDescription'
+import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
 import './teamNow.css'
 
@@ -243,21 +244,7 @@ function TeamNowRow({
           {own && <span className="small muted">{t('study.you')}</span>}
         </div>
       </th>
-      <td role="cell" className="team-activity-cell">
-        {activity && (
-          <div className="team-activity">
-            <ProjectChip project={project} />
-            {timer && own && canEditOwn ? (
-              <LiveDescription key={timer.id} timer={timer} />
-            ) : (
-              <span className="team-activity-description">
-                {activity.description || t('common.noDescription')}
-              </span>
-            )}
-          </div>
-        )}
-        {!activity && <span className="small muted">{t('study.noActivity')}</span>}
-      </td>
+      <TeamActivity activity={activity} project={project} editTimer={own && canEditOwn && timer?.id !== 'pending' ? timer : null} />
       <td role="cell" className="team-timing-cell">
         {timer ? (
           <span
@@ -313,12 +300,30 @@ function TeamNowRow({
   )
 }
 
+const TeamActivity = memo(function TeamActivity({ activity, project, editTimer }: {
+  activity: TeamRow['latest'] | RunningTimer
+  project: Parameters<typeof ProjectChip>[0]['project']
+  editTimer: RunningTimer | null
+}) {
+  const { t } = useI18n()
+  return (
+    <td role="cell" className="team-activity-cell">
+      {activity ? (
+        <div className="team-activity">
+          <ProjectChip project={project} />
+          {editTimer ? <LiveDescription key={editTimer.id} timer={editTimer} /> :
+            <span className="team-activity-description">{activity.description || t('common.noDescription')}</span>}
+        </div>
+      ) : <span className="small muted">{t('study.noActivity')}</span>}
+    </td>
+  )
+})
+
 function LiveDescription({ timer }: { timer: RunningTimer }) {
   const { t } = useI18n()
-  const [draft, setDraft] = useState<string | null>(null)
-  const update = useUpdateTimer(timer.id)
-  const onError = useErrorToast()
-  if (draft === null)
+  const [editing, setEditing] = useState(false)
+  const description = useTimerDescription(timer)
+  if (!editing && !description.saving && !description.error)
     return (
       <div className="row team-description-view">
         <span className="team-activity-description">
@@ -327,39 +332,31 @@ function LiveDescription({ timer }: { timer: RunningTimer }) {
         <TipButton
           className="btn btn-icon btn-sm"
           tip={t('study.editDescription')}
-          onClick={() => setDraft(timer.description)}
+          onClick={() => setEditing(true)}
         >
           <Icon name="edit" size={14} />
         </TipButton>
       </div>
     )
   return (
-    <form
-      className="row wrap team-description-edit"
-      onSubmit={(event) => {
-        event.preventDefault()
-        update.mutate({ description: draft.trim() }, { onSuccess: () => setDraft(null), onError })
-      }}
-    >
+    <div className="row wrap team-description-edit">
       <input
+        {...description.input}
         className="input"
         autoFocus
+        onFocus={(event) => event.target.select()}
         aria-label={t('study.editDescription')}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          description.input.onBlur()
+          setEditing(false)
+        }}
+        onKeyDown={(event) => {
+          description.input.onKeyDown(event)
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) setEditing(false)
+        }}
       />
-      <button className="btn btn-sm" disabled={update.isPending}>
-        {t('study.saveDescription')}
-      </button>
-      <button
-        type="button"
-        className="btn btn-sm btn-ghost"
-        disabled={update.isPending}
-        onClick={() => setDraft(null)}
-      >
-        {t('common.cancel')}
-      </button>
-    </form>
+      <DescriptionStatus saving={description.saving} error={description.error} />
+    </div>
   )
 }
 

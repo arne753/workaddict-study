@@ -103,22 +103,20 @@ export interface AuthContextValue {
 /** Exported for tests, which provide a ready session directly. */
 export const AuthContext = createContext<AuthContextValue | null>(null)
 
-/** Repository content is kept on disk (IndexedDB) only when the key is too (design D7). */
-function createAdapter(session: Session, persist: boolean): StorageAdapter {
+function createAdapter(session: Session): StorageAdapter {
   if (session.mode === 'demo') return createDemoAdapter()
   const repo = parseRepo(session.repo)!
   return createGitHubAdapter({
     token: session.token,
     ...repo,
     branch: session.branch,
-    cache: createBlobCache({ persist }),
+    cache: createBlobCache({ persist: false }),
   })
 }
 
-async function open(session: Session, persist: boolean): Promise<ReadyState> {
-  const adapter = createAdapter(session, persist)
-  await adapter.init()
-  const user = await adapter.getCurrentUser()
+async function open(session: Session): Promise<ReadyState> {
+  const adapter = createAdapter(session)
+  const [, user] = await Promise.all([adapter.init(), adapter.getCurrentUser()])
   return { status: 'ready', session, adapter, user }
 }
 
@@ -159,7 +157,6 @@ function hasStoredSession(): boolean {
 }
 
 /** Repository content stays on disk only while the vault opens without a prompt. */
-const vaultPersists = () => getVault().getSnapshot().protection === 'device'
 
 /**
  * Saves a profile with `apply`: into the unlocked vault, or into a new device-key vault when there
@@ -228,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!session || session.mode !== 'github') throw new Error('Profile not found')
       let next: ReadyState
       try {
-        next = await open(session, vaultPersists())
+        next = await open(session)
       } catch (e) {
         if (isStorageError(e, 'auth')) {
           await vault.update((d) => setRejected(d, session.token, true)).catch(() => {})
@@ -263,15 +260,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await vault.init()
       const snap = vault.getSnapshot()
       const legacy = snap.status === 'none' ? loadLegacySession() : null
-      // Without a stored key nothing may stay on disk, e.g. from a closed tab.
-      if (!(snap.status === 'unlocked' && snap.protection === 'device') && !legacy) {
-        void clearBlobCache()
-      }
+      void clearBlobCache()
       if (cancelled) return
 
       if (tab) {
         try {
-          const next = await open(tab, false)
+          const next = await open(tab)
           if (!cancelled) setState(next)
         } catch (e) {
           if (cancelled) return
@@ -299,7 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (legacy) {
         let next: ReadyState
         try {
-          next = await open(legacy, true)
+          next = await open(legacy)
         } catch (e) {
           if (cancelled) return
           if (isStorageError(e, 'auth') || isStorageError(e, 'notFound')) {
@@ -374,17 +368,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTabSession()
       if (s.status === 'ready' && s.legacy) clearLegacySession()
       signOutTab(reason)
-      if (!vaultPersists() || vault.getSnapshot().status === 'none') await clearBlobCache()
+      await clearBlobCache()
     },
-    [vault, signOutTab],
+    [signOutTab],
   )
 
   // GitHub rejected the token during use.
   useEffect(
     () =>
-      onAuthExpired(() => {
+      onAuthExpired((adapter) => {
         const s = stateRef.current
-        if (s.status !== 'ready') return
+        if (s.status !== 'ready' || (adapter && adapter !== s.adapter)) return
         if (s.profileId && s.session.mode === 'github') {
           const token = s.session.token
           signOutTab('tokenRejected')
@@ -399,7 +393,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (session: Session, save: SaveAsProfile | false) => {
       if (session.mode === 'demo' || !save) {
-        const next = await open(session, false)
+        const next = await open(session)
         if (session.mode === 'github') saveTabSession(session)
         setActiveProfile(null)
         queryClient.clear()
@@ -409,7 +403,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { status } = vault.getSnapshot()
       if (status === 'locked') throw new VaultLockedError()
       const creates = status !== 'unlocked'
-      const next = await open(session, creates || vaultPersists())
+      const next = await open(session)
       const { apply, result } = profileApply(session, save.login, save.replaceProfileId)
       try {
         await saveToVault(apply)
@@ -420,7 +414,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActiveProfile(null)
         signInAttempt.clear()
         queryClient.clear()
-        setState({ ...(await open(session, false)), notSaved: true })
+        setState({ ...next, notSaved: true })
         return
       }
       clearTabSession()

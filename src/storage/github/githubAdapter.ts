@@ -32,7 +32,7 @@ const ADMIN_TTL_MS = 60_000
 export class GitHubIdentity implements Identity {
   private admin: { value: boolean; at: number } | null = null
   private metadata: { at: number; repo: GitHubRepoInfo } | null = null
-  private login: string | null = null
+  private user: Promise<Member> | null = null
 
   constructor(
     private readonly client: GitHubClient,
@@ -51,25 +51,26 @@ export class GitHubIdentity implements Identity {
 
   private async repoInfo(): Promise<GitHubRepoInfo> {
     if (this.metadata && this.now() - this.metadata.at < ADMIN_TTL_MS) return this.metadata.repo
-    const repo = await this.client.get<GitHubRepoInfo>(this.base)
+    const repo = await this.client.getConditional<GitHubRepoInfo>(this.base)
     if (repo.private !== true) throw new StorageError('publicRepo')
     this.metadata = { at: this.now(), repo }
     return repo
   }
 
-  async getCurrentUser(): Promise<Member> {
-    const u = await this.client.get<GitHubUser>('/user')
-    return { login: u.login, avatarUrl: u.avatar_url }
-  }
-
-  private async myLogin(): Promise<string> {
-    this.login ??= (await this.getCurrentUser()).login
-    return this.login
+  getCurrentUser(): Promise<Member> {
+    if (!this.user) {
+      const request = this.client.get<GitHubUser>('/user').then((user) => ({
+        login: user.login, avatarUrl: user.avatar_url,
+      }))
+      this.user = request
+      void request.catch(() => { this.user = null })
+    }
+    return this.user
   }
 
   async listCollaborators(): Promise<Collaborator[] | null> {
     try {
-      const users = await this.client.get<GitHubCollaborator[]>(
+      const users = await this.client.getConditional<GitHubCollaborator[]>(
         `${this.base}/collaborators?per_page=100`,
       )
       return users.map((u) => ({
@@ -85,8 +86,8 @@ export class GitHubIdentity implements Identity {
 
   async isAdmin(): Promise<boolean> {
     if (this.admin && this.now() - this.admin.at < ADMIN_TTL_MS) return this.admin.value
-    const [login, repo] = await Promise.all([
-      this.myLogin(),
+    const [{ login }, repo] = await Promise.all([
+      this.getCurrentUser(),
       this.repoInfo(),
     ])
     const value = isAdminOf(this.owner, login, repo.permissions)

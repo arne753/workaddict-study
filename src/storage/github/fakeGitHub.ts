@@ -201,9 +201,11 @@ export class FakeGitHub {
       if (existing && !body.sha) return res(422, { message: '"sha" wasn\'t supplied.' })
       if (existing && body.sha !== existing.sha) return res(409, { message: 'does not match' })
       if (!existing && body.sha) return res(409, { message: 'does not match' })
+      const parent = this.head
       this.putRaw(filePath, decodeBase64(body.content))
       if (body.message) this.messages.push(body.message)
-      return res(existing ? 200 : 201, { content: { sha: this.files.get(filePath)!.sha } })
+      return res(existing ? 200 : 201, { content: { sha: this.files.get(filePath)!.sha },
+        commit: { sha: this.head, parents: [{ sha: parent }] } })
     }
     return res(404, { message: 'Not Found' })
   }

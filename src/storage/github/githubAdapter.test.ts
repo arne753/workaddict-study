@@ -49,6 +49,74 @@ runAdapterContract('github (fake API)', async () => {
 })
 
 describe('GitHub adapter specifics', () => {
+  it('shares in-flight entry blobs and the decoded history between range and full-history reads', async () => {
+    const gh = fake()
+    const viewer = adapterFor(gh, 'tok-b')
+    await viewer.init()
+    const start = '2026-09-10T00:00:00.000Z'
+    const end = '2026-10-10T00:00:00.000Z'
+    const path = 'entries/alice/2026-09.json'
+    const entry = { id: 'entry', login: 'alice', start, end, description: 'Synthetic', projectId: null,
+      tagIds: [], createdAt: start, updatedAt: end }
+    gh.putRaw(path, JSON.stringify([entry]))
+    const blob = `GET /repos/team/data/git/blobs/${gh.files.get(path)!.sha}`
+    gh.blobDelayMs = 30
+    gh.log = []
+    const [range, all, simultaneous] = await Promise.all([
+      viewer.listEntries({ from: new Date(start), to: new Date(end) }), viewer.listAllEntries(), viewer.listAllEntries(),
+    ])
+    expect(range).toEqual([entry])
+    expect(all).toBe(simultaneous)
+    expect(gh.count(blob)).toBe(1)
+    expect(gh.count('GET /repos/team/data/git/trees/')).toBe(1)
+    await adapterFor(gh, 'tok-a').startTimer({ description: 'Live', projectId: null, tagIds: [] })
+    expect(await viewer.listAllEntries()).toBe(all)
+    gh.putRaw(path, JSON.stringify([{ ...entry, description: 'Remote edit' }]))
+    expect(await viewer.listAllEntries()).toEqual([{ ...entry, description: 'Remote edit' }])
+  })
+
+  it('uses the confirmed description in an atomic stop without allowing a cross-member edit', async () => {
+    const gh = fake()
+    const leader = adapterFor(gh, 'tok-a')
+    const worker = adapterFor(gh, 'tok-b')
+    await worker.init()
+    const { timer } = await worker.startTimer({ description: 'Before', projectId: null, tagIds: [] })
+    const target = { login: 'bob', timerId: timer.id }
+    await expect(leader.stopTimer(new Date(), target, 'Not allowed')).rejects.toMatchObject({ kind: 'forbidden' })
+    const commits = gh.commits
+    const stopped = await worker.stopTimer(new Date(), target, 'Latest draft')
+    expect(stopped).toMatchObject({ id: timer.id, description: 'Latest draft' })
+    expect(gh.commits - commits).toBe(1)
+    await expect(worker.stopTimer(new Date(), target, 'Do not overwrite')).resolves.toBeNull()
+    expect(await worker.listAllEntries()).toEqual([stopped])
+    expect(await worker.getTimer()).toBeNull()
+  })
+
+  it('lets a timer update overtake queued historical blobs within the same request cap', async () => {
+    const gh = fake()
+    const viewer = adapterFor(gh, 'tok-b')
+    await viewer.init()
+    const start = new Date(Date.now() - 3_600_000).toISOString()
+    const timerPath = 'timers/bob.json'
+    for (let month = 1; month <= 12; month++) {
+      for (const login of ['alice', 'bob', 'charlie', 'dave']) {
+        gh.putRaw(`entries/${login}/2025-${String(month).padStart(2, '0')}.json`, '[]')
+      }
+    }
+    gh.blobDelayMs = 30
+    gh.log = []
+    const history = viewer.listAllEntries()
+    await vi.waitFor(() => expect(gh.count('GET /repos/team/data/git/blobs/')).toBeGreaterThanOrEqual(8))
+    gh.putRaw(timerPath, JSON.stringify({ id: 'timer', login: 'bob', description: 'Live', start, projectId: null, tagIds: [] }))
+    await expect(viewer.listTimers()).resolves.toMatchObject([{ description: 'Live' }])
+    await history
+    const blobs = gh.log.filter((request) => request.startsWith('GET /repos/team/data/git/blobs/'))
+    const liveIndex = blobs.indexOf(`GET /repos/team/data/git/blobs/${gh.files.get(timerPath)!.sha}`)
+    expect(liveIndex).toBeGreaterThanOrEqual(0)
+    expect(liveIndex).toBeLessThan(blobs.length - 1)
+    expect(gh.peakBlobsInFlight).toBeLessThanOrEqual(8)
+  })
+
   const favoriteWorkspace = {
     projects: [
       { id: 'physics', name: 'Physics', color: '#8080ff', archived: false },
@@ -175,7 +243,7 @@ describe('GitHub adapter specifics', () => {
     expect(gh.count('GET /repos/team/data/git/blobs')).toBe(0)
   })
 
-  it('refetches the tree after an own write even when the head looks unchanged', async () => {
+  it('reuses a confirmed file change even when the ref briefly reports its parent', async () => {
     const gh = fake()
     const a = adapterFor(gh, 'tok-a')
     await a.init()
@@ -188,7 +256,7 @@ describe('GitHub adapter specifics', () => {
     gh.head = lagging // the ref briefly reports the commit before our write
     gh.log = []
     expect((await a.getWorkspace()).tags).toHaveLength(1)
-    expect(gh.count('GET /repos/team/data/git/trees')).toBe(1)
+    expect(gh.count('GET /repos/team/data/git/trees')).toBe(0)
   })
 
   it('refetches the tree after a write conflict', async () => {
@@ -207,8 +275,8 @@ describe('GitHub adapter specifics', () => {
       (ws) => ({ ...ws, tags: [...ws.tags, { id: 'a', name: 'A', archived: false }] }),
       'add A',
     )
-    // First attempt plus the retry after the conflict each list the files.
-    expect(gh.count('GET /repos/team/data/git/trees')).toBe(2)
+    expect(gh.count('GET /repos/team/data/git/trees')).toBe(1)
+    expect(gh.count('PUT /repos/team/data/contents/workspace.json')).toBe(2)
     expect((gh.json('workspace.json') as { tags: { id: string }[] }).tags.map((t) => t.id)).toEqual(
       ['b', 'a'],
     )

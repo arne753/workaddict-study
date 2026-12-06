@@ -16,17 +16,14 @@ import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
 import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { loadWriter, type ExportFormat } from '../export/formats'
-import { buildReport, chartToPng } from '../export/report'
 import { HoursBarChart, ProjectShareChart } from './Charts'
 import { ExportMenu } from './ExportMenu'
 import {
-  byMember,
-  byProject,
   filterEntries,
+  finishedStats,
   granularityFor,
   NO_PROJECT,
-  summarize,
-  timeBuckets,
+  withLiveStats,
   type BreakdownRow,
   type Granularity,
   type StatsFilters,
@@ -81,13 +78,13 @@ function BreakdownTable({ title, rows, note }: { title: string; rows: BreakdownR
 type SortKey = 'date' | 'member' | 'project' | 'description' | 'duration'
 const PAGE = 200
 
-function DetailTable({ entries }: { entries: TimeEntry[] }) {
+function DetailTable({ entries, live }: { entries: TimeEntry[]; live: TimeEntry[] }) {
   const { t, locale } = useI18n()
   const { project, member } = useLookups()
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true })
   const [limit, setLimit] = useState(PAGE)
 
-  const sorted = useMemo(() => {
+  const compare = useCallback((first: TimeEntry, second: TimeEntry) => {
     const value = (e: TimeEntry): string | number => {
       switch (sort.key) {
         case 'date':
@@ -102,13 +99,31 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
           return durationMs(e.start, e.end)
       }
     }
-    return [...entries].sort((a, b) => {
-      const va = value(a)
-      const vb = value(b)
-      const c = va < vb ? -1 : va > vb ? 1 : 0
-      return sort.desc ? -c : c
-    })
-  }, [entries, sort, project])
+    const firstValue = value(first)
+    const secondValue = value(second)
+    const order = firstValue < secondValue ? -1 : firstValue > secondValue ? 1 : 0
+    return sort.desc ? -order : order
+  }, [sort, project])
+  const sorted = useMemo(() => [...entries].sort(compare), [entries, compare])
+  const count = sorted.length + live.length
+  const visible = useMemo(() => {
+    if (!live.length) return sorted.slice(0, limit)
+    const recent = [...live].sort(compare)
+    const merged: TimeEntry[] = []
+    let historyIndex = 0, liveIndex = 0
+    while (merged.length < Math.min(limit, count)) {
+      const historical = sorted[historyIndex]
+      const running = recent[liveIndex]
+      if (historical && (!running || compare(historical, running) <= 0)) {
+        merged.push(historical)
+        historyIndex++
+      } else if (running) {
+        merged.push(running)
+        liveIndex++
+      }
+    }
+    return merged
+  }, [live, sorted, compare, count, limit])
 
   const header = (key: SortKey, label: string, num = false) => (
     <th className={num ? 'num' : undefined} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
@@ -128,7 +143,7 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
     <section className="card">
       <div className="card-head">
         <h2>{t('stats.details')}</h2>
-        <span className="muted small">{entries.length}</span>
+        <span className="muted small">{count}</span>
       </div>
       <div className="table-wrap">
         <table className="table">
@@ -142,7 +157,7 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
             </tr>
           </thead>
           <tbody>
-            {sorted.slice(0, limit).map((e) => (
+            {visible.map((e) => (
               <tr key={e.id}>
                 <td className="num" style={{ whiteSpace: 'nowrap' }}>
                   {format(new Date(e.start), 'P p', { locale })}
@@ -162,10 +177,10 @@ function DetailTable({ entries }: { entries: TimeEntry[] }) {
           </tbody>
         </table>
       </div>
-      {sorted.length > limit && (
+      {count > limit && (
         <div className="center" style={{ padding: 12 }}>
           <button className="btn btn-ghost" onClick={() => setLimit(Infinity)}>
-            {t('common.all')} ({sorted.length})
+            {t('common.all')} ({count})
           </button>
         </div>
       )}
@@ -201,10 +216,6 @@ export default function StatsPage() {
   const groups = ws.study?.groups ?? []
   const selectedGroup = groups.find((item) => item.id === group)
   const groupMembers = selectedGroup?.members
-  const entries = useMemo(() => {
-    const activity = active.length ? [...finished, ...active] : finished
-    return groupMembers ? activity.filter((entry) => groupMembers.includes(entry.login)) : activity
-  }, [finished, active, groupMembers])
   const memberLogins = useMemo(() => [...new Set([
     ...lookups.members.map(({ login }) => login),
     ...(query.data ?? []).map(({ login }) => login),
@@ -228,12 +239,18 @@ export default function StatsPage() {
     [loaded, state.filters, memberLogins, ws],
   )
 
-  const filtered = useMemo(() => filterEntries(entries, filters, ws), [entries, filters, ws])
-  const summary = useMemo(() => summarize(filtered), [filtered])
-  const projectRows = useMemo(() => byProject(filtered, ws, t('common.noProject')), [filtered, ws, t])
-  const memberRows = useMemo(() => byMember(filtered), [filtered])
+  const selected = useCallback((entries: TimeEntry[]) => filterEntries(
+    groupMembers ? entries.filter((entry) => groupMembers.includes(entry.login)) : entries, filters, ws,
+  ), [filters, ws, groupMembers])
+  const historical = useMemo(() => selected(finished), [selected, finished])
+  const live = useMemo(() => selected(active), [selected, active])
+  const count = historical.length + live.length
   const granularity = resolution ?? granularityFor(range)
-  const buckets = useMemo(() => timeBuckets(filtered, range, ws, granularity), [filtered, range, ws, granularity])
+  const noProject = t('common.noProject')
+  const baseline = useMemo(() => finishedStats(historical, range, ws, granularity, noProject),
+    [historical, range, ws, granularity, noProject])
+  const { summary, projectRows, memberRows, buckets } = useMemo(() => withLiveStats(baseline, live, range, ws, granularity, noProject),
+    [baseline, live, range, ws, granularity, noProject])
 
   const filtersText = () => {
     const part = (label: string, value: string[] | null, opts: { id: string; label: string }[]) =>
@@ -252,12 +269,13 @@ export default function StatsPage() {
   const runExport = async (format: ExportFormat) => {
     setExporting(format)
     try {
+      const { buildReport, chartToPng } = await import('../export/report')
       const charts =
         format === 'pdf'
           ? { bars: await chartToPng(barRef.current), share: await chartToPng(shareRef.current) }
           : {}
       const report = buildReport({
-        entries: filtered,
+        entries: [...historical, ...live],
         ws,
         range,
         filtersText: filtersText(),
@@ -280,7 +298,7 @@ export default function StatsPage() {
       <div className="page-head">
         <h1 data-tour="stats">{t('stats.title')}</h1>
         <span className="head-with-help" data-tour="export">
-          <ExportMenu exporting={exporting} disabled={filtered.length === 0} onExport={runExport} />
+          <ExportMenu exporting={exporting} disabled={count === 0} onExport={runExport} />
           <HelpButton topic="export" />
         </span>
       </div>
@@ -305,7 +323,7 @@ export default function StatsPage() {
       {query.isError && <p role="alert" className="small muted">{t('study.syncError')}</p>}
       {query.isPending ? (
         <Spinner label={t('common.loading')} />
-      ) : filtered.length === 0 ? (
+      ) : count === 0 ? (
         <div className="card">
           <EmptyState
             icon="chart"
@@ -358,7 +376,7 @@ export default function StatsPage() {
             <BreakdownTable title={t('stats.byMember')} rows={memberRows} />
           </div>
 
-          <DetailTable entries={filtered} />
+          <DetailTable entries={historical} live={live} />
         </>
       )}
     </>

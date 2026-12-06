@@ -23,6 +23,7 @@ interface BlobResponse {
 
 interface PutResponse {
   content: { sha: string }
+  commit?: { sha: string; parents?: { sha: string }[] }
 }
 
 interface RefResponse {
@@ -55,18 +56,19 @@ function parseJson<T>(text: string, path: string): T {
 
 export const MAX_WRITE_RETRIES = 3
 
-/** Runs at most `limit` tasks at the same time; the rest wait in call order. */
 function createLimiter(limit: number) {
   let active = 0
   const queue: (() => void)[] = []
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (active >= limit) await new Promise<void>((resolve) => queue.push(resolve))
-    active++
+  const live: (() => void)[] = []
+  return async <T>(task: () => Promise<T>, interactive: boolean): Promise<T> => {
+    if (active < limit) active++
+    else await new Promise<void>((resolve) => (interactive ? live : queue).push(resolve))
     try {
       return await task()
     } finally {
-      active--
-      queue.shift()?.()
+      const next = live.shift() ?? queue.shift()
+      if (next) next()
+      else active--
     }
   }
 }
@@ -101,15 +103,19 @@ export class GitHubFileStore implements FileStore {
   private tree: Promise<Map<string, string>> | null = null
   /** Blob SHA → size in bytes, from the tree listings seen so far. */
   private readonly sizes = new Map<string, number>()
-  private treeFetchedAt = 0
+  private treeExpiresAt = 0
   /** Head commit and file list of the last fetched tree, reused while the head is unchanged. */
   private snapshot: { commit: string; files: Map<string, string> } | null = null
   private timerSnapshot: { commit: string; files: Map<string, string> } | null = null
-  private head: { at: number; pending: Promise<string | null> } | null = null
+  private head: { expiresAt: number; pending: Promise<string | null> } | null = null
+  private recentWrite?: { sha: string; parents: Set<string>; until: number }
+  private readonly trees = new Map<string, Promise<Map<string, string>>>()
+  private readonly timerTrees = new Map<string, Promise<Map<string, string>>>()
+  private readonly blobs = new Map<string, Promise<string>>()
   private readonly base: string
   private readonly treeTtlMs: number
   private readonly sleep: (ms: number) => Promise<void>
-  private readonly limit: <T>(task: () => Promise<T>) => Promise<T>
+  private readonly limit: <T>(task: () => Promise<T>, interactive: boolean) => Promise<T>
 
   constructor(private readonly opts: GitHubFileStoreOptions) {
     this.base = `/repos/${encodeURIComponent(opts.owner)}/${encodeURIComponent(opts.repo)}`
@@ -121,16 +127,37 @@ export class GitHubFileStore implements FileStore {
   invalidate(): void {
     this.tree = null
     this.head = null
-    // Forget the head too: right after a write the ref may still report the old commit.
-    this.snapshot = null
+  }
+
+  private wrote(sha: string, parent?: string, change?: { path: string; version: string; text: string }) {
+    const previous = this.recentWrite
+    if (previous?.parents.has(sha) && Date.now() < previous.until) return
+    this.invalidate()
+    const parents = new Set(previous && previous.sha === parent && Date.now() < previous.until ? previous.parents : [])
+    if (parent) parents.add(parent)
+    this.recentWrite = { sha, parents, until: Date.now() + 8_000 }
+    if (change) {
+      const { path, version, text } = change
+      this.sizes.set(version, new TextEncoder().encode(text).length)
+      if (this.snapshot && this.snapshot.commit === parent) {
+        this.snapshot = { commit: sha, files: new Map(this.snapshot.files).set(path, version) }
+      }
+      if (this.timerSnapshot && this.timerSnapshot.commit === parent) {
+        const files = this.timerSnapshot.files
+        this.timerSnapshot = { commit: sha, files: path.startsWith('timers/') ? new Map(files).set(path, version) : files }
+      }
+      this.head = { expiresAt: Date.now() + this.treeTtlMs, pending: Promise.resolve(sha) }
+    }
   }
 
   listFiles(): Promise<Map<string, string>> {
-    if (!this.tree || Date.now() - this.treeFetchedAt >= this.treeTtlMs) {
-      this.treeFetchedAt = Date.now()
+    if (!this.tree || Date.now() >= this.treeExpiresAt) {
       const pending = this.fetchTree()
       this.tree = pending
-      pending.catch(() => {
+      this.treeExpiresAt = Infinity
+      void pending.then(() => {
+        if (this.tree === pending) this.treeExpiresAt = Date.now() + this.treeTtlMs
+      }, () => {
         if (this.tree === pending) this.tree = null
       })
     }
@@ -138,11 +165,14 @@ export class GitHubFileStore implements FileStore {
   }
 
   private latestHead(): Promise<string | null> {
-    if (this.head && Date.now() - this.head.at < this.treeTtlMs) return this.head.pending
+    if (this.head && Date.now() < this.head.expiresAt) return this.head.pending
     const pending = this.fetchHead()
-    this.head = { at: Date.now(), pending }
-    void pending.catch(() => {
-      if (this.head?.pending === pending) this.head = null
+    const head = { expiresAt: Infinity, pending }
+    this.head = head
+    void pending.then(() => {
+      head.expiresAt = Date.now() + this.treeTtlMs
+    }, () => {
+      if (this.head === head) this.head = null
     })
     return pending
   }
@@ -152,7 +182,11 @@ export class GitHubFileStore implements FileStore {
       const ref = await this.opts.client.getConditional<RefResponse>(
         `${this.base}/git/ref/heads/${encodeURIComponent(this.opts.branch)}`,
       )
-      return ref.object.sha
+      const observed = ref.object.sha
+      const written = this.recentWrite
+      if (written && Date.now() < written.until && written.parents.has(observed)) return written.sha
+      if (written?.sha !== observed) this.recentWrite = undefined
+      return observed
     } catch (e) {
       // An empty repository (409) or a missing branch (404) simply has no files yet.
       if (isStorageError(e, 'conflict') || isStorageError(e, 'notFound')) return null
@@ -168,6 +202,18 @@ export class GitHubFileStore implements FileStore {
 
   private async treeAt(commit: string): Promise<Map<string, string>> {
     if (this.snapshot?.commit === commit) return this.snapshot.files
+    const loading = this.trees.get(commit)
+    if (loading) return loading
+    const pending = this.loadTree(commit)
+    this.trees.set(commit, pending)
+    try {
+      return await pending
+    } finally {
+      this.trees.delete(commit)
+    }
+  }
+
+  private async loadTree(commit: string): Promise<Map<string, string>> {
     // By commit SHA, not branch name, so the list matches the head just checked.
     const res = await this.opts.client.get<TreeResponse>(
       `${this.base}/git/trees/${commit}?recursive=1`,
@@ -184,20 +230,37 @@ export class GitHubFileStore implements FileStore {
     const commit = await this.latestHead()
     if (!commit) return new Map()
     if (this.timerSnapshot?.commit === commit) return this.timerSnapshot.files
-    const path = `${this.base}/contents/timers?ref=${encodeURIComponent(commit)}`
-    let files: Map<string, string>
+    const loading = this.timerTrees.get(commit)
+    if (loading) return loading
+    const pending = this.loadTimerTree(commit)
+    this.timerTrees.set(commit, pending)
     try {
-      const items = await this.opts.client.get<DirectoryItem[]>(path)
-      if (!Array.isArray(items) || items.length >= 1000) {
-        files = new Map([...(await this.treeAt(commit))].filter(([name]) => name.startsWith('timers/')))
-      } else {
-        const blobs = items.filter((item) => item.type === 'file')
-        for (const item of blobs) if (item.size !== undefined) this.sizes.set(item.sha, item.size)
-        files = new Map(blobs.map((item) => [item.path, item.sha]))
+      return await pending
+    } finally {
+      this.timerTrees.delete(commit)
+    }
+  }
+
+  private async loadTimerTree(commit: string): Promise<Map<string, string>> {
+    const path = `${this.base}/contents/timers?ref=${encodeURIComponent(commit)}`
+    const fromTree = async () => new Map([...(await this.treeAt(commit))].filter(([name]) => name.startsWith('timers/')))
+    let files: Map<string, string>
+    if (this.snapshot?.commit === commit) {
+      files = await fromTree()
+    } else {
+      try {
+        const items = await this.opts.client.get<DirectoryItem[]>(path)
+        if (!Array.isArray(items) || items.length >= 1000) {
+          files = await fromTree()
+        } else {
+          const blobs = items.filter((item) => item.type === 'file')
+          for (const item of blobs) if (item.size !== undefined) this.sizes.set(item.sha, item.size)
+          files = new Map(blobs.map((item) => [item.path, item.sha]))
+        }
+      } catch (error) {
+        if (!isStorageError(error, 'notFound')) throw error
+        files = new Map()
       }
-    } catch (error) {
-      if (!isStorageError(error, 'notFound')) throw error
-      files = new Map()
     }
     this.timerSnapshot = { commit, files }
     return files
@@ -207,11 +270,21 @@ export class GitHubFileStore implements FileStore {
     if ((this.sizes.get(sha) ?? 0) > MAX_FILE_BYTES) {
       throw new StorageError('corruptData', `${path} is too large`, { path })
     }
+    const loading = this.blobs.get(sha)
+    if (loading) return loading
+    const pending = this.loadBlob(sha, !path.startsWith('entries/'))
+    this.blobs.set(sha, pending)
+    try {
+      return await pending
+    } finally {
+      this.blobs.delete(sha)
+    }
+  }
+
+  private async loadBlob(sha: string, interactive: boolean): Promise<string> {
     const cached = await this.opts.cache.get(sha)
     if (cached !== undefined) return cached
-    const blob = await this.limit(() =>
-      this.opts.client.get<BlobResponse>(`${this.base}/git/blobs/${sha}`),
-    )
+    const blob = await this.limit(() => this.opts.client.get<BlobResponse>(`${this.base}/git/blobs/${sha}`), interactive)
     const text = blob.encoding === 'base64' ? decodeBase64(blob.content) : blob.content
     await this.opts.cache.set(sha, text)
     return text
@@ -225,7 +298,7 @@ export class GitHubFileStore implements FileStore {
 
   async write<T>(path: string, fn: (current: T | null) => T, message: string): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      const files = await this.listFiles()
+      const files = await (/^timers\/[^/]+\.json$/.test(path) ? this.listTimerFiles() : this.listFiles())
       const sha = files.get(path)
       const currentText = sha ? await this.readText(sha, path) : null
       const next = fn(currentText === null ? null : parseJson<T>(currentText, path))
@@ -236,9 +309,10 @@ export class GitHubFileStore implements FileStore {
         const res = await this.opts.client.request<PutResponse>(
           'PUT',
           `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,
-          { message, content: encodeBase64(nextText), ...(sha ? { sha } : {}) },
+          { branch: this.opts.branch, message, content: encodeBase64(nextText), ...(sha ? { sha } : {}) },
         )
-        this.invalidate()
+        if (res.commit) this.wrote(res.commit.sha, res.commit.parents?.[0]?.sha, { path, version: res.content.sha, text: nextText })
+        else this.invalidate()
         await this.opts.cache.set(res.content.sha, nextText)
         return next
       } catch (e) {
@@ -264,7 +338,7 @@ export class GitHubFileStore implements FileStore {
   ): Promise<void> {
     const branch = encodeURIComponent(this.opts.branch)
     for (let attempt = 0; ; attempt++) {
-      const ref = await this.opts.client.get<RefResponse>(`${this.base}/git/ref/heads/${branch}`)
+      const ref = await this.opts.client.getConditional<RefResponse>(`${this.base}/git/ref/heads/${branch}`)
       const deletes = ((await prepare?.(() => this.treeAt(ref.object.sha))) ?? []).filter((p) => !files.has(p))
       const texts = [...files].map(([path, data]) => ({ path, text: `${JSON.stringify(data, null, 2)}\n` }))
       if (!texts.length && !deletes.length) return
@@ -298,7 +372,7 @@ export class GitHubFileStore implements FileStore {
         await this.sleep((attempt + 1) * 250 + Math.random() * 250)
         continue
       }
-      this.invalidate()
+      this.wrote(commit.sha, ref.object.sha)
       // Seed the content-addressed cache so the next read does not download what we just wrote.
       await Promise.all(texts.map(async (f) => this.opts.cache.set(await gitBlobSha(f.text), f.text)))
       return

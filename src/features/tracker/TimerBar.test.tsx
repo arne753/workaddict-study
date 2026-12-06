@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunningTimer } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore } from '../../storage'
+import { StorageError } from '../../storage/errors'
 import { renderWithSession } from '../../test/renderWithSession'
 import { setTimeFormat } from '../../timeFormat'
 import { readTimerDevice } from './stopOnClose'
@@ -30,6 +31,79 @@ async function setup(start: Date, extra: Partial<RunningTimer> = {}) {
   await renderWithSession(<TimerBar />, adapter)
   return { adapter }
 }
+
+describe('automatically saving a running description', () => {
+  const description = () => screen.getByLabelText('What are you working on?')
+  const change = (value: string) => fireEvent.change(description(), { target: { value } })
+  const confirm = () => fireEvent.keyDown(description(), { key: 'Enter' })
+  const start = () => new Date(Date.now() - 3_600_000)
+
+  it('saves on blur or Enter, but not while typing, on Escape, twice, or when unchanged', async () => {
+    const { adapter } = await setup(start())
+    await screen.findByRole('button', { name: 'Stop' })
+    const update = vi.spyOn(adapter, 'updateTimer')
+    change('Draft')
+    expect(update).not.toHaveBeenCalled()
+    fireEvent.keyDown(description(), { key: 'Escape' })
+    fireEvent.blur(description())
+    expect(description()).toHaveValue('Design review')
+    change(' Design review ')
+    confirm()
+    expect(update).not.toHaveBeenCalled()
+    change('First update')
+    confirm()
+    fireEvent.blur(description())
+    await waitFor(async () => expect((await adapter.getTimer())?.description).toBe('First update'))
+    expect(update).toHaveBeenCalledTimes(1)
+    change('Second update')
+    fireEvent.blur(description())
+    await waitFor(async () => expect((await adapter.getTimer())?.description).toBe('Second update'))
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(await adapter.getTimer()).toMatchObject({ id: 't1' })
+  })
+
+  it('keeps rapid edits in order and saves the latest description when Stop races a failing save', async () => {
+    const { adapter } = await setup(start())
+    const stop = await screen.findByRole('button', { name: 'Stop' })
+    const realUpdate = adapter.updateTimer.bind(adapter)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const update = vi.spyOn(adapter, 'updateTimer').mockImplementationOnce(async (patch, id) => {
+      await gate
+      return realUpdate(patch, id)
+    }).mockRejectedValueOnce(new StorageError('network'))
+    change('Slow first edit')
+    confirm()
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    change('Latest edit')
+    fireEvent.blur(description())
+    expect(description()).toHaveValue('Latest edit')
+    expect(update).toHaveBeenCalledTimes(1)
+    fireEvent.click(stop)
+    expect(await adapter.listAllEntries()).toEqual([])
+    release()
+    await waitFor(async () => expect(await adapter.listAllEntries()).toEqual([
+      expect.objectContaining({ id: 't1', description: 'Latest edit' }),
+    ]))
+    expect(await adapter.getTimer()).toBeNull()
+    expect(update.mock.calls.map(([patch]) => patch.description)).toEqual(['Slow first edit', 'Latest edit'])
+  })
+
+  it('retains a failed draft and allows retry without restarting the timer', async () => {
+    const { adapter } = await setup(start())
+    await screen.findByRole('button', { name: 'Stop' })
+    const update = vi.spyOn(adapter, 'updateTimer').mockRejectedValueOnce(new StorageError('network'))
+    change('Keep this draft')
+    confirm()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Press Enter to retry')
+    expect(description()).toHaveValue('Keep this draft')
+    fireEvent.blur(description())
+    expect(update).toHaveBeenCalledTimes(1)
+    confirm()
+    await waitFor(async () => expect(await adapter.getTimer()).toMatchObject({ id: 't1', description: 'Keep this draft' }))
+    expect(await adapter.listAllEntries()).toEqual([])
+  })
+})
 
 async function editStart(value: string, key: 'Enter' | 'Escape' = 'Enter') {
   fireEvent.click(await screen.findByRole('button', { name: 'Edit start time' }))
