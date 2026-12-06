@@ -275,8 +275,8 @@ describe('GitHub adapter specifics', () => {
       (ws) => ({ ...ws, tags: [...ws.tags, { id: 'a', name: 'A', archived: false }] }),
       'add A',
     )
-    // First attempt plus the retry after the conflict each list the files.
-    expect(gh.count('GET /repos/team/data/git/trees')).toBe(2)
+    expect(gh.count('GET /repos/team/data/git/trees')).toBe(1)
+    expect(gh.count('PUT /repos/team/data/contents/workspace.json')).toBe(2)
     expect((gh.json('workspace.json') as { tags: { id: string }[] }).tags.map((t) => t.id)).toEqual(
       ['b', 'a'],
     )
