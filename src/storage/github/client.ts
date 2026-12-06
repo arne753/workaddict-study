@@ -1,4 +1,5 @@
 import { StorageError } from '../errors'
+import { GitHubApiUsageTracker, rateLimitNotice } from './apiUsage'
 
 export const GITHUB_API = 'https://api.github.com'
 
@@ -13,7 +14,7 @@ export class GitHubClient {
   private readonly fetchFn: typeof fetch
   private readonly conditionalCache = new Map<string, { etag: string; data: unknown }>()
   private readonly reads = new Map<string, Promise<unknown>>()
-  private limitedUntil?: Date
+  readonly usage = new GitHubApiUsageTracker()
   /**
    * OAuth scopes of the token from the last response (`X-OAuth-Scopes`, which GitHub exposes
    * via CORS). Classic tokens list their scopes; null when the header was absent.
@@ -26,8 +27,9 @@ export class GitHubClient {
   }
 
   async request<T>(method: string, path: string, body?: unknown, conditional = false): Promise<T> {
-    if (this.limitedUntil && this.limitedUntil.getTime() > Date.now()) {
-      throw new StorageError('rateLimit', undefined, { resetAt: this.limitedUntil })
+    const throttle = this.usage.getSnapshot().throttle
+    if (throttle && throttle.until > Date.now()) {
+      throw new StorageError('rateLimit', undefined, { resetAt: new Date(throttle.until) })
     }
     const cached = conditional ? this.conditionalCache.get(path) : undefined
     let res: Response
@@ -51,6 +53,7 @@ export class GitHubClient {
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false
       throw new StorageError(offline ? 'offline' : 'network', String(e))
     }
+    this.usage.observe(res.headers)
     if (res.status === 304 && cached) return cached.data as T
     const scopes = res.headers.get('x-oauth-scopes')
     this.scopes = scopes === null ? null : scopes.split(',').map((s) => s.trim()).filter(Boolean)
@@ -63,9 +66,7 @@ export class GitHubClient {
       }
       return data
     }
-    const error = await toStorageError(res)
-    if (error.kind === 'rateLimit') this.limitedUntil = error.resetAt ?? new Date(Date.now() + 60_000)
-    throw error
+    throw await toStorageError(res, this.usage)
   }
 
   get<T>(path: string) {
@@ -90,7 +91,7 @@ export class GitHubClient {
   }
 }
 
-async function toStorageError(res: Response): Promise<StorageError> {
+async function toStorageError(res: Response, usage: GitHubApiUsageTracker): Promise<StorageError> {
   let message = `${res.status}`
   try {
     const data = (await res.json()) as { message?: string }
@@ -99,18 +100,10 @@ async function toStorageError(res: Response): Promise<StorageError> {
     // body is not JSON
   }
   const status = res.status
-  const remaining = res.headers.get('x-ratelimit-remaining')
-  const retryAfter = res.headers.get('retry-after')
-  if (status === 429 || (status === 403 && (remaining === '0' || retryAfter || /rate limit/i.test(message)))) {
-    const now = Date.now()
-    const retryMs = retryAfter && /^\d+$/.test(retryAfter)
-      ? now + Number(retryAfter) * 1000
-      : Date.parse(retryAfter ?? '')
-    const resetMs = Number(res.headers.get('x-ratelimit-reset')) * 1000
-    const next = [retryMs, ...(remaining === '0' || !retryAfter ? [resetMs] : [])]
-      .filter((time) => Number.isFinite(time) && time > now && time <= 8.64e15)
-    const resetAt = next.length ? new Date(Math.max(...next)) : undefined
-    return new StorageError('rateLimit', message, { resetAt, status })
+  const throttle = rateLimitNotice(status, res.headers, message)
+  if (throttle) {
+    usage.limit(throttle)
+    return new StorageError('rateLimit', message, { resetAt: new Date(throttle.until), status })
   }
   switch (status) {
     case 401:

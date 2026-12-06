@@ -173,7 +173,7 @@ export function useTimers() {
       ...(confirmed ?? []).filter((item) => item.login !== login), ...(timer ? [timer] : []),
     ]
   }, [confirmed, pending, login])
-  return { data, isPending: query.isPending, isSuccess: query.isSuccess, isError: query.isError }
+  return { data, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess, isError: query.isError }
 }
 
 export function useLastTimerSync() {
@@ -188,8 +188,8 @@ export function useMyTimer(): RunningTimer | null {
 
 /** Id → object lookups; unknown ids (deleted items) resolve to undefined. */
 export function useLookups() {
-  const ws = useWorkspace().data
-  const members = useMembers().data
+  const { data: ws, isError: workspaceError } = useWorkspace()
+  const { data: members, isError: membersError } = useMembers()
   return useMemo(() => {
     const projects = new Map<string, Project>((ws?.projects ?? []).map((p) => [p.id, p]))
     const tags = new Map<string, Tag>((ws?.tags ?? []).map((t) => [t.id, t]))
@@ -197,11 +197,13 @@ export function useLookups() {
     return {
       workspace: ws,
       members: members ?? [],
+      membersLoaded: members !== undefined,
+      isError: workspaceError || membersError,
       project: (id: string | null) => (id ? projects.get(id) : undefined),
       tag: (id: string) => tags.get(id),
       member: (login: string): Member => memberMap.get(login) ?? { login, avatarUrl: null },
     }
-  }, [ws, members])
+  }, [ws, members, workspaceError, membersError])
 }
 
 // ---- optimistic cache helpers ---------------------------------------------
@@ -521,7 +523,7 @@ export function useSetMarkAiEntries(feedback?: MutationFeedback<void>) {
  */
 export function useAccess() {
   const { adapter, user } = useSessionData()
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: keys.access,
     queryFn: () => adapter.getAccess(),
     refetchInterval: HISTORY_POLL_MS,
@@ -530,8 +532,8 @@ export function useAccess() {
   })
   return useMemo(() => {
     const access: Access = data ?? { login: user.login, role: 'worker', owner: false }
-    return { ...access, can: (action: Action) => can(access, action) }
-  }, [data, user.login])
+    return { ...access, isPending, can: (action: Action) => can(access, action) }
+  }, [data, isPending, user.login])
 }
 
 export function useTeamRoles(opts?: { enabled?: boolean }) {

@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
+import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
 const samples = Number(process.env.STUDY_BENCH_SAMPLES || 3)
 const latency = Number(process.env.STUDY_BENCH_LATENCY || 25)
 const now = new Date()
+const dashboardDate = new Date('2026-10-28T15:00:00Z')
 const projectId = 'synthetic-subject'
 const pathForTimer = 'timers/student-1.json'
 const githubOrigin = 'https://api.github.com'
@@ -42,20 +44,21 @@ try {
     measurements.set(label, values)
   }
 
-  function fixture() {
+  function fixture(at = now) {
     const api = new FakeGitHub('synthetic', 'study-benchmark')
     api.calls = []
+    api.callTimes = []
     const project = { id: projectId, name: 'Synthetic subject', color: '#4f46e5', archived: false }
-    api.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: now.toISOString() }))
+    api.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: at.toISOString() }))
     api.putRaw('workspace.json', JSON.stringify({ projects: [project], tags: [], timeZone: 'UTC' }))
     for (let user = 1; user <= 12; user++) {
       const login = `student-${user}`
       api.users[`local-benchmark-${login}`] = login
       for (let age = 0; age < 24; age++) {
-        const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - age, 1))
+        const month = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - age, 1))
         const monthKey = month.toISOString().slice(0, 7)
         const entries = Array.from({ length: 40 }, (_, index) => {
-          const date = age === 0 && index < 6 ? now.getTime() - (index + 2) * 3_600_000 :
+          const date = age === 0 && index < 6 ? at.getTime() - (index + 2) * 3_600_000 :
             Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1 + index % 20, 7 + index % 12)
           const start = new Date(Math.max(date, month.getTime())).toISOString()
           const end = new Date(Date.parse(start) + 1_800_000).toISOString()
@@ -65,18 +68,61 @@ try {
         api.putRaw(`entries/${login}/${monthKey}.json`, JSON.stringify(entries))
       }
       if (user > 1 && user <= 7) api.putRaw(`timers/${login}.json`, JSON.stringify({
-        id: `running-${user}`, login, start: new Date(now.getTime() - user * 600_000).toISOString(),
+        id: `running-${user}`, login, start: new Date(at.getTime() - user * 600_000).toISOString(),
         description: 'Synthetic running session', projectId, tagIds: [],
       }))
     }
     return api
   }
 
-  async function visit(api, login = 'student-1') {
-    const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' })
-    await context.addInitScript(({ login }) => sessionStorage.setItem('workaddict.session', JSON.stringify({
-      mode: 'github', repo: 'synthetic/study-benchmark', branch: 'main', token: `local-benchmark-${login}`,
-    })), { login })
+  function dashboardFixture() {
+    const api = fixture(dashboardDate)
+    const workspace = api.json('workspace.json')
+    workspace.projects.push({ id: 'archived-methods', name: 'Archived methods', color: '#0e9688', archived: true })
+    api.putRaw('workspace.json', JSON.stringify(workspace))
+    for (const [login, times] of [['student-1', [
+      ['26T08:00:00Z', '26T11:00:00Z', projectId],
+      ['27T09:00:00Z', '27T10:00:00Z', 'archived-methods'],
+      ['27T10:00:00Z', '27T10:15:00Z', 'removed-project'],
+      ['28T09:00:00Z', '28T11:00:00Z', projectId],
+      ['28T11:00:00Z', '28T11:45:00Z', null],
+    ]], ['student-2', [
+      ['26T11:00:00Z', '26T12:30:00Z', 'archived-methods'],
+      ['28T11:00:00Z', '28T12:30:00Z', null],
+    ]]]) {
+      const path = `entries/${login}/2026-10.json`
+      const unaffected = api.json(path).slice(times.length + 6)
+      const entries = times.map(([startTime, endTime, projectId], index) => {
+        const start = `2026-10-${startTime}`, end = `2026-10-${endTime}`
+        return { id: `${login}-dashboard-${index}`, login, description: 'Synthetic sessions', projectId,
+          tagIds: [], start, end, createdAt: start, updatedAt: end }
+      })
+      api.putRaw(path, JSON.stringify([...unaffected, ...entries]))
+    }
+    return api
+  }
+
+  async function visit(api, login = 'student-1', { period, ...contextOptions } = {}) {
+    const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
+    await context.addInitScript(({ login, period }) => {
+      sessionStorage.setItem('workaddict.session', JSON.stringify({
+        mode: 'github', repo: 'synthetic/study-benchmark', branch: 'main', token: `local-benchmark-${login}`,
+      }))
+      const periodKey = `workaddict.dashboard-period:${JSON.stringify(['synthetic/study-benchmark', 'main', login])}`
+      if (period && localStorage.getItem(periodKey) === null) localStorage.setItem(periodKey, JSON.stringify({ preset: period }))
+      window.dashboardFrames = []
+      new MutationObserver(() => {
+        const preset = document.querySelector('.dashboard-head .range-trigger strong')?.textContent
+        if (!preset) return
+        const rows = [...document.querySelectorAll('.team-now tbody .study-team-row')]
+        const own = rows.find((row) => row.querySelector('.team-login')?.textContent === login)
+        const duration = own?.querySelector('.team-today-cell > span')?.textContent
+        const previous = window.dashboardFrames.at(-1)
+        if (previous?.preset !== preset || previous?.duration !== duration) {
+          window.dashboardFrames.push({ preset, duration, ms: performance.now() })
+        }
+      }).observe(document, { childList: true, subtree: true, characterData: true })
+    }, { login, period })
     await context.route('**/*', async (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -84,18 +130,22 @@ try {
       if (url.origin !== githubOrigin) return route.abort()
       const method = request.method()
       const headers = request.headers()
-      const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'etag, retry-after',
+      const cors = { 'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'etag, retry-after, x-ratelimit-limit, x-ratelimit-used, x-ratelimit-remaining, x-ratelimit-reset, x-ratelimit-resource',
         'access-control-allow-methods': 'GET,PUT,POST,PATCH,OPTIONS', 'access-control-allow-headers': '*' }
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
       const path = `${method} ${url.pathname}`
       api.calls.push(path)
+      api.callTimes.push(performance.now())
       await pause(api.delay?.(method, url.pathname) ?? latency)
       const failure = api.fail?.(method, url.pathname, headers)
-      if (failure) return route.fulfill({ status: failure, headers: cors, json: { message: 'Simulated failure' } })
+      const meta = { ...cors, ...api.rateLimit?.(method, url.pathname) }
+      if (failure) return route.fulfill({ status: failure, headers: meta,
+        json: { message: failure === 429 ? 'Simulated secondary rate limit' : 'Simulated failure' } })
       const etag = method === 'GET' && /\/git\/ref\/heads\//.test(url.pathname) ? `"${api.head}"` : undefined
-      if (etag && headers['if-none-match'] === etag) return route.fulfill({ status: 304, headers: { ...cors, etag } })
+      if (etag && headers['if-none-match'] === etag) return route.fulfill({ status: 304, headers: { ...meta, etag } })
       const response = await api.fetch(url.href, { method, headers, body: request.postData() ?? undefined })
-      return route.fulfill({ status: response.status, headers: { ...cors,
+      return route.fulfill({ status: response.status, headers: { ...meta,
         ...(etag ? { etag } : {}), 'content-type': 'application/json' }, body: await response.text() })
     })
     return { context, page: await context.newPage() }
@@ -120,7 +170,97 @@ try {
     assert.fail(label)
   }
 
-  for (let sample = 0; sample < samples; sample++) {
+  if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {
+    const api = dashboardFixture()
+    const { context, page } = await visit(api)
+    try {
+      await page.clock.install({ time: dashboardDate })
+      const start = performance.now()
+      await arrived(page, 'Dashboard', true, api, false)
+      await arrived(page, 'Settings', false, api, false)
+      await pause(Math.max(0, 6_700 - (performance.now() - start)))
+      await arrived(page, 'Statistics', false, api)
+      const idle = performance.now(), before = api.calls.length
+      await pause(35_000)
+      record('warm Statistics idle (35 seconds)', idle, api, before)
+      console.log(JSON.stringify({ label: 'warm Statistics request offsets (ms)', offsets: api.callTimes.slice(before)
+        .map((time, index) => ({ ms: Math.round(time - idle), path: api.calls[before + index] })) }))
+      const refresh = page.getByRole('button', { name: 'Refresh statistics', exact: true })
+      if (await refresh.count()) {
+        await pause(2_050)
+        const previous = api.calls.length
+        await refresh.click()
+        await until(() => api.calls.length > previous, 'Manual Statistics refresh sends a request')
+      }
+    } finally {
+      await context.close()
+    }
+  } else if (process.env.STUDY_BENCH_DASHBOARD === '1') {
+    let incorrect = 0
+    for (let sample = 0; sample < samples; sample++) {
+      const api = dashboardFixture()
+      const lateBlob = api.files.get('entries/student-12/2026-10.json').sha
+      api.delay = (method, path) => method === 'GET' && path.endsWith(`/git/blobs/${lateBlob}`) ? latency + 1_500 : latency
+      const { context, page } = await visit(api, 'student-1', { period: 'thisWeek' })
+      try {
+        await page.clock.install({ time: dashboardDate })
+        const correct = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /student-1\b/ }) })
+          .getByLabel('Study time in period: 7:00', { exact: true })
+        const cold = performance.now()
+        await page.goto(`${origin}/#/dashboard`)
+        await correct.waitFor({ timeout: 15_000 }).catch(async (error) => {
+          console.log(JSON.stringify({ frames: await page.evaluate(() => window.dashboardFrames), requests: api.calls.length }))
+          throw error
+        })
+        record('saved week, first correct (cold)', cold, api, 0)
+        const frames = await page.evaluate(() => window.dashboardFrames)
+        incorrect += frames.filter(({ preset, duration }) => preset !== 'This week' || (duration && duration !== '7:00')).length
+        console.log(JSON.stringify({ label: 'cold frames', frames }))
+        await arrived(page, 'Settings', false, api, false)
+        await page.evaluate(() => { window.dashboardFrames = [] })
+        const previous = api.calls.length, warm = performance.now()
+        await page.evaluate(() => { location.hash = '/dashboard' })
+        await correct.waitFor()
+        record('saved week, first correct (warm)', warm, api, previous)
+        const warmFrames = await page.evaluate(() => window.dashboardFrames)
+        assert.equal(warmFrames[0]?.duration, '7:00')
+        console.log(JSON.stringify({ label: 'warm frames', frames: warmFrames }))
+      } finally {
+        await context.close()
+      }
+    }
+    if (process.env.STUDY_BENCH_EXPECT_STABLE === '1') assert.equal(incorrect, 0, 'No incorrect cold Dashboard frames')
+
+    const api = dashboardFixture()
+    const { context, page } = await visit(api)
+    try {
+      await page.clock.install({ time: dashboardDate })
+      await arrived(page, 'Statistics', true, api)
+      await pause(500)
+      const previous = api.calls.length, started = performance.now()
+      await page.locator('#stats-range').click()
+      await page.getByRole('button', { name: 'This week', exact: true }).click()
+      await page.locator('#stats-range').click()
+      await page.getByRole('button', { name: 'This year', exact: true }).click()
+      await pause(300)
+      record('statistics range changes', started, api, previous)
+      assert.equal(api.calls.length, previous, 'Cached Statistics filters are local')
+      const beforeIdle = api.calls.length, idle = performance.now()
+      await pause(35_000)
+      record('statistics idle (35 seconds)', idle, api, beforeIdle)
+      console.log(JSON.stringify({ label: 'statistics idle REST paths', paths: api.calls.slice(beforeIdle) }))
+      const beforeFilters = api.calls.length, filtering = performance.now()
+      const filters = page.locator('.filters')
+      await filters.getByRole('button', { name: 'Members', exact: true }).click()
+      await page.getByRole('checkbox', { name: 'student-12', exact: true }).uncheck()
+      await filters.getByRole('button', { name: 'Projects', exact: true }).click()
+      await page.getByRole('checkbox', { name: 'Archived methods', exact: true }).uncheck()
+      record('statistics member and project filters', filtering, api, beforeFilters)
+      assert.equal(api.calls.length, beforeFilters, 'Changing members and projects uses cached history')
+    } finally {
+      await context.close()
+    }
+  } else if (process.env.STUDY_BENCH_DASHBOARD_VERIFY !== 'only') for (let sample = 0; sample < samples; sample++) {
     for (const name of ['Tracker', 'Dashboard', 'Calendar', 'Statistics']) {
       const api = fixture()
       const { context, page } = await visit(api)
@@ -128,6 +268,7 @@ try {
       await context.close()
     }
     const api = fixture()
+    api.admins.add('student-1')
     const { context, page } = await visit(api)
     try {
       await arrived(page, 'Dashboard', true, api, false)
@@ -165,6 +306,9 @@ try {
     }
   }
 
+  if (process.env.STUDY_BENCH_DASHBOARD_VERIFY) {
+    await verifyStudyDashboard({ dashboardFixture, dashboardDate, visit, origin, latency })
+  }
   if (process.env.STUDY_BENCH_VERIFY === '1') {
     const api = fixture()
     api.admins.add('student-1')

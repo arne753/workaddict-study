@@ -43,7 +43,7 @@ type TouchMode = 'tap' | 'longPress'
  */
 export function useTip<T extends HTMLElement>(
   content: ReactNode,
-  { touch, interactive = false }: { touch: TouchMode; interactive?: boolean },
+  { touch, interactive = false, tipClassName }: { touch: TouchMode; interactive?: boolean; tipClassName?: string },
 ) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -103,9 +103,10 @@ export function useTip<T extends HTMLElement>(
       const h = tip.offsetHeight
       const centered = r.left + r.width / 2 - w / 2
       const left = Math.max(MARGIN, Math.min(centered, window.innerWidth - w - MARGIN))
-      const above = r.top - h - GAP >= MARGIN
+      const above = r.top - h - GAP >= MARGIN || (r.bottom + h + GAP + MARGIN > window.innerHeight && r.top > window.innerHeight - r.bottom)
+      const top = above ? r.top - h - GAP : r.bottom + GAP
       tip.style.left = `${left}px`
-      tip.style.top = `${above ? r.top - h - GAP : r.bottom + GAP}px`
+      tip.style.top = `${Math.max(MARGIN, Math.min(top, window.innerHeight - h - MARGIN))}px`
       tip.dataset.side = above ? 'top' : 'bottom'
     }
     place()
@@ -174,7 +175,7 @@ export function useTip<T extends HTMLElement>(
             ref={tipRef}
             id={id}
             role="tooltip"
-            className={`infotip${interactive ? ' infotip-interactive' : ''}`}
+            className={`infotip${interactive ? ' infotip-interactive' : ''}${tipClassName ? ` ${tipClassName}` : ''}`}
             onPointerEnter={() => interactive && clear()}
             onPointerLeave={(e) => interactive && e.pointerType !== 'touch' && later(hide, CLOSE_DELAY)}
             onBlur={(e) => {

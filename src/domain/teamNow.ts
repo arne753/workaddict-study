@@ -27,28 +27,39 @@ export interface TeamRow {
   /** Elapsed time of the running timer, 0 when idle. */
   elapsedMs: number
   periodMs: number
+  projectMs: ReadonlyMap<string | null, number>
   latest: TimeEntry | null
   /** End of the latest recorded entry, if any. */
   lastEnd: string | null
   tooLong: boolean
 }
 
+const emptyProjectTimes: TeamRow['projectMs'] = new Map()
+
+interface MemberHistory {
+  periodMs: number
+  projectMs: Map<string | null, number>
+  previous: TimeEntry | null
+  recent: { end: number; entry: TimeEntry }[]
+}
+
 export function teamHistory(entries: TimeEntry[], range: DateRange, today: Date) {
   const from = range.from.getTime()
   const until = range.to.getTime() + 1
+  const dayStart = today.getTime()
   const persisted = new Set<string>()
-  const members = new Map<string, {
-    periodMs: number
-    previous: TimeEntry | null
-    recent: { end: number; entry: TimeEntry }[]
-  }>()
+  const members = new Map<string, MemberHistory>()
   for (const entry of entries) {
     persisted.add(sessionKey(entry))
-    const activity = members.get(entry.login) ?? { periodMs: 0, previous: null, recent: [] }
+    const activity: MemberHistory = members.get(entry.login) ?? { periodMs: 0, projectMs: new Map(), previous: null, recent: [] }
     const start = Date.parse(entry.start)
     const end = Date.parse(entry.end)
-    activity.periodMs += overlapMs(start, end, from, until)
-    if (end > today.getTime()) activity.recent.push({ end, entry })
+    const elapsed = overlapMs(start, end, from, until)
+    if (elapsed > 0) {
+      activity.periodMs += elapsed
+      activity.projectMs.set(entry.projectId, (activity.projectMs.get(entry.projectId) ?? 0) + elapsed)
+    }
+    if (end > dayStart) activity.recent.push({ end, entry })
     else if (!activity.previous || end > Date.parse(activity.previous.end)) activity.previous = entry
     members.set(entry.login, activity)
   }
@@ -79,12 +90,18 @@ export function buildTeamRows(input: {
     const activity = history.members.get(member.login)
     const timer = timerByLogin.get(member.login) ?? null
     const timerStart = timer ? Date.parse(timer.start) : timestamp
+    const runningInRange = overlapMs(timerStart, timestamp, history.from, history.until)
+    const finishedProjects = activity?.projectMs ?? emptyProjectTimes
+    const projectMs = timer && runningInRange > 0
+      ? new Map(finishedProjects).set(timer.projectId, (finishedProjects.get(timer.projectId) ?? 0) + runningInRange)
+      : finishedProjects
     const latest = activity?.recent.find(({ end }) => end <= timestamp)?.entry ?? activity?.previous ?? null
     rows.push({
       member,
       timer,
       elapsedMs: timestamp - timerStart,
-      periodMs: (activity?.periodMs ?? 0) + overlapMs(timerStart, timestamp, history.from, history.until),
+      periodMs: (activity?.periodMs ?? 0) + runningInRange,
+      projectMs,
       latest,
       lastEnd: latest?.end ?? null,
       tooLong: timer ? isRunningTooLong(timer.start, now) : false,

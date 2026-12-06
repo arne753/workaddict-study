@@ -65,12 +65,85 @@
   font-variant-numeric: tabular-nums;
 }
 
-.team-today-cell progress {
+.team-project-bar {
   display: block;
+  border: 0;
+  padding: 0.25rem 0;
   width: min(100%, 12rem);
-  height: 0.42rem;
+  background: none;
+  cursor: pointer;
+}
+.team-project-bar:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.team-project-track {
+  display: flex;
+  height: 0.62rem;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.team-project-segment,
+.breakdown-swatch {
+  flex: 0 0 auto;
+  background: #8993a5;
+}
+.team-project-segment + .team-project-segment {
+  box-shadow: inset 1px 0 rgb(255 255 255 / 28%);
+}
+.infotip.breakdown-tip {
+  width: min(22rem, calc(100vw - 16px));
+  max-width: none;
+  padding: 0.65rem 0.75rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.breakdown-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.6rem;
+  margin-bottom: 0.35rem;
+}
+.breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(17rem, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.breakdown-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(7ch, auto);
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--border);
+}
+.breakdown-list li span:last-child {
+  text-align: end;
+  color: var(--text-muted);
+}
+.breakdown-swatch {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 2px;
+  align-self: start;
   margin-top: 0.25rem;
-  accent-color: var(--accent);
+}
+.team-loading {
+  display: grid;
+  place-items: center;
+  min-height: 7rem;
+}
+@media (pointer: coarse) {
+  .team-project-bar { padding-block: 0.48rem; }
 }
 
 .team-activity {
@@ -155,10 +228,7 @@
   .team-action-cell:empty {
     display: none;
   }
-  .team-table tfoot tr {
-    display: block;
-  }
-  .team-table tfoot td {
+  .team-table :is(.team-placeholder, .team-placeholder td, tfoot tr, tfoot td) {
     display: block;
   }
 }

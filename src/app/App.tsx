@@ -1,9 +1,10 @@
 import { Suspense } from 'react'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { Spinner } from '../components/bits'
 import { useAuth } from '../features/auth/AuthContext'
 import { GitHubSignInPage } from '../features/auth/GitHubSignInPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { useAccess } from '../features/data/hooks'
 import { TrackerPage } from '../features/tracker/TrackerPage'
 import { DashboardPage } from '../features/tracker/TeamNow'
 import { HelpOverlayProvider } from '../features/help/HelpOverlayProvider'
@@ -30,6 +31,13 @@ function PublicHelp() {
       <HelpPage shell="public" />
     </Suspense>
   )
+}
+
+function WorkspaceManagement() {
+  const { t } = useI18n()
+  const access = useAccess()
+  if (access.isPending) return <Spinner label={t('common.loading')} />
+  return access.can('manageWorkspace') ? <Outlet /> : <Navigate to="/dashboard" replace />
 }
 
 export function App() {
@@ -84,9 +92,11 @@ export function App() {
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="stats" element={<StatsPage />} />
-              <Route path="projects" element={<ProjectsPage />} />
-              <Route path="groups" element={<Navigate to="/projects" replace />} />
-              <Route path="people" element={<PeoplePage />} />
+              <Route element={<WorkspaceManagement />}>
+                <Route path="projects" element={<ProjectsPage />} />
+                <Route path="groups" element={<Navigate to="/projects" replace />} />
+                <Route path="people" element={<PeoplePage />} />
+              </Route>
               <Route path="settings" element={<SettingsPage />} />
               <Route path="connect-ai" element={<Navigate to="/settings" replace />} />
               <Route path="help" element={<HelpPage />} />

@@ -1,5 +1,13 @@
 # Study edition changelog
 
+## Dashboard project breakdown and API usage — 2026-12-06
+
+- Dashboard bars show project-colored time, scaled to the top member. Hover, focus or tap to see exact project durations and personal percentages, including active, archived, removed and unassigned project time.
+- Restore the saved Dashboard period on the first render. Use a loading state instead of partial standings on cold visits; show cached standings immediately when available.
+- Workers see Dashboard, Tracker, Calendar, Statistics and Settings. People and Projects, including old direct links, remain available to authorized Team Leaders and repository admins only.
+- Statistics reuses cached history on navigation, updates filters locally and offers Refresh statistics instead of polling history in the background. Shared timer sync remains unchanged.
+- Repository admins can see their signed-in GitHub user's real API usage and rate-limit status in Settings. No monitoring requests, schema migration, OAuth changes, or production-data writes.
+
 ## Performance and description autosave — 2026-12-06
 
 - Confirm descriptions in Dashboard and Tracker with Enter, Tab or a click away. Escape cancels an unsubmitted edit. Failed saves keep the draft, and Stop saves the latest description without replacing or duplicating the timer's entry.

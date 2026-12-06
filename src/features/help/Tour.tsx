@@ -36,11 +36,14 @@ export function Tour({ isDemo }: { isDemo: boolean }) {
 }
 
 function TourStepView({ index, isDemo }: { index: number; isDemo: boolean }) {
-  const { t } = useI18n()
   const access = useAccess()
+  return access.isPending ? null : <TourSteps index={index} isDemo={isDemo} steps={stepsFor(access.role)} />
+}
+
+function TourSteps({ index, isDemo, steps }: { index: number; isDemo: boolean; steps: ReturnType<typeof stepsFor> }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const steps = stepsFor(access.role)
   const step = steps[index]
   const titleId = useId()
   // The element found for a step; stale once the step or page changes.

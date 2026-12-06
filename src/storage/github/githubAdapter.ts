@@ -1,7 +1,8 @@
 import type { Member } from '../../domain/types'
 import { isStorageError, StorageError } from '../errors'
 import { RepoAdapter } from '../repoAdapter'
-import type { Collaborator, Identity } from '../types'
+import type { Collaborator, Identity, StorageAdapter } from '../types'
+import type { GitHubApiUsage } from './apiUsage'
 import { createBlobCache, type BlobCache } from './blobCache'
 import { GitHubClient } from './client'
 import { GitHubFileStore } from './githubStore'
@@ -261,6 +262,12 @@ export interface CreateGitHubAdapterOptions {
   sleep?: (ms: number) => Promise<void>
 }
 
+const apiUsageByAdapter = new WeakMap<StorageAdapter, GitHubApiUsage>()
+
+export function getGitHubApiUsage(adapter: StorageAdapter): GitHubApiUsage | undefined {
+  return apiUsageByAdapter.get(adapter)
+}
+
 export function createGitHubAdapter(opts: CreateGitHubAdapterOptions): RepoAdapter {
   const client = new GitHubClient({ token: opts.token, fetchFn: opts.fetchFn })
   const store = new GitHubFileStore({
@@ -273,5 +280,7 @@ export function createGitHubAdapter(opts: CreateGitHubAdapterOptions): RepoAdapt
     maxConcurrentReads: opts.maxConcurrentReads,
     sleep: opts.sleep,
   })
-  return new RepoAdapter(store, new GitHubIdentity(client, opts.owner, opts.repo))
+  const adapter = new RepoAdapter(store, new GitHubIdentity(client, opts.owner, opts.repo))
+  apiUsageByAdapter.set(adapter, client.usage)
+  return adapter
 }

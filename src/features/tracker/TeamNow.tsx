@@ -42,6 +42,7 @@ import { useNow } from './useNow'
 import { useTimerDescription } from './useTimerDescription'
 import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
+import { ProjectBreakdownBar } from './ProjectBreakdownBar'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -65,26 +66,28 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const [period, setPeriod] = useDashboardPeriod()
   const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
   const totals = useMemo(
-    () => teamHistory(history.data ?? [], range, today),
+    () => history.data && teamHistory(history.data, range, today),
     [history.data, range, today],
   )
+  const ready = totals !== undefined && timers.hasSnapshot &&
+    lookups.workspace !== undefined && lookups.membersLoaded
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
     roster.set(user.login, user)
     return [...roster.values()]
   }, [lookups.members, user])
   const rows = useMemo(
-    () =>
-      buildTeamRows({
+    () => ready && totals ? buildTeamRows({
         members,
         timers: timers.data ?? [],
         now: new Date(now),
         history: totals,
-      }),
-    [members, timers.data, totals, now],
+      }) : [],
+    [ready, members, timers.data, totals, now],
   )
   const maxDuration = Math.max(1, rows[0]?.periodMs ?? 0)
-  const rangePicker = <StudyRangePicker range={range} today={today} zone={zone} value={period} onChange={setPeriod} />
+  const rangePicker = <StudyRangePicker range={range} today={today} zone={zone} value={period} onChange={setPeriod}
+    datesPending={lookups.workspace === undefined || (period.preset === 'allTime' && !ready)} />
 
   const stop = useStopOthersTimer({
     onSuccess: (entry) =>
@@ -100,8 +103,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
 
   const canAct = access.can('stopOthersTimer') && !adapter.readOnly
   const tracking = rows.filter((r) => r.timer).length
-  const syncError = timers.isError || history.isError
-  const live = lastSync !== undefined && !history.isPending && !syncError
+  const syncError = timers.isError || history.isError || lookups.isError
+  const live = ready && lastSync !== undefined && !syncError
 
   const onDiscard = async (timer: RunningTimer) => {
     const ok = await confirm({
@@ -129,7 +132,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
-        <span className="small muted team-tracking">{t('team.tracking', { count: tracking })}</span>
+        <span className="small muted team-tracking">{ready ? t('team.tracking', { count: tracking }) : null}</span>
         <span
           className="team-sync small muted"
           role="status"
@@ -142,7 +145,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
         </span>
         {!showPageHeader && rangePicker}
       </div>
-      <table className="team-table" role="table" aria-labelledby="team-now-title">
+      <table className="team-table" role="table" aria-labelledby="team-now-title" aria-busy={!ready && !syncError}>
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader" scope="col">
@@ -165,6 +168,9 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
           </tr>
         </thead>
         <tbody role="rowgroup">
+          {!ready && <tr role="row" className="team-placeholder"><td role="cell" colSpan={canAct ? 5 : 4}>
+            <div className="team-loading muted small">{t(syncError ? 'study.loadStandingsError' : 'study.loadingStandings')}</div>
+          </td></tr>}
           {rows.map((row, index) => (
             <TeamNowRow
               key={row.member.login}
@@ -175,13 +181,13 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
               own={row.member.login === user.login}
               canEditOwn={!adapter.readOnly}
               showActions={canAct}
-              project={lookups.project((row.timer ?? row.latest)?.projectId ?? null)}
+              project={lookups.project}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
           ))}
         </tbody>
-        <tfoot role="rowgroup">
+        {ready && <tfoot role="rowgroup">
           <tr role="row">
             <td role="cell" colSpan={canAct ? 5 : 4}>
               <span className="small muted">
@@ -191,7 +197,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
               </span>
             </td>
           </tr>
-        </tfoot>
+        </tfoot>}
       </table>
       {stopping && (
         <StopOthersTimerDialog
@@ -227,7 +233,7 @@ function TeamNowRow({
   own: boolean
   canEditOwn: boolean
   showActions: boolean
-  project: Parameters<typeof ProjectChip>[0]['project']
+  project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
@@ -244,7 +250,7 @@ function TeamNowRow({
           {own && <span className="small muted">{t('study.you')}</span>}
         </div>
       </th>
-      <TeamActivity activity={activity} project={project} editTimer={own && canEditOwn && timer?.id !== 'pending' ? timer : null} />
+      <TeamActivity activity={activity} project={project(activity?.projectId ?? null)} editTimer={own && canEditOwn && timer?.id !== 'pending' ? timer : null} />
       <td role="cell" className="team-timing-cell">
         {timer ? (
           <span
@@ -268,11 +274,7 @@ function TeamNowRow({
         <span aria-label={t('study.periodDuration', { time: formatHM(row.periodMs) })}>
           {formatHM(row.periodMs)}
         </span>
-        <progress
-          aria-label={t('study.memberProgress', { login: member.login })}
-          max={maxDuration}
-          value={row.periodMs}
-        />
+        <ProjectBreakdownBar login={member.login} durations={row.projectMs} total={row.periodMs} maximum={maxDuration} project={project} />
       </td>
       {showActions && (
         <td role="cell" className="team-action-cell">
