@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTeamRows, isRunningTooLong, suggestedStopEnd } from './teamNow'
+import { buildTeamRows, isRunningTooLong, suggestedStopEnd, teamHistory } from './teamNow'
 import { clipEntries, withActiveEntries } from './intervals'
 import { presetRange } from './studyRange'
 import { durationMs } from './time'
@@ -145,8 +145,8 @@ describe('buildTeamRows', () => {
   it('matches Statistics clipping across DST and never counts a stale timer twice', () => {
     const stamp = new Date('2026-10-25T13:00:00Z')
     const range = presetRange('today', stamp, 'Europe/Brussels')
-    const finished = entry('alice', new Date('2026-10-24T21:00:00Z'), new Date('2026-10-25T03:00:00Z'))
-    const active = timer('bob', new Date('2026-10-24T23:00:00Z'))
+    const finished = { ...entry('alice', new Date('2026-10-24T21:00:00Z'), new Date('2026-10-25T03:00:00Z')), projectId: 'old' }
+    const active = { ...timer('bob', new Date('2026-10-24T23:00:00Z')), projectId: 'current' }
     const manualFuture = entry('bob', new Date('2026-10-25T19:00:00Z'), new Date('2026-10-25T20:00:00Z'))
     const timers = [{ ...finished }, active, { ...active }, { ...active, id: 'pending', login: 'carol' }]
     const entries = [finished, manualFuture]
@@ -157,6 +157,19 @@ describe('buildTeamRows', () => {
         .reduce((sum, record) => sum + durationMs(record.start, record.end), 0))
     }
     expect(rows.find(({ member }) => member.login === 'alice')).toMatchObject({ periodMs: 5 * H, timer: null })
+    expect(rows.find(({ member }) => member.login === 'alice')?.projectMs).toEqual(new Map([['old', 5 * H]]))
     expect(rows[0]).toMatchObject({ member: { login: 'bob' }, periodMs: 15 * H, lastEnd: null })
+    expect(rows[0]?.projectMs).toEqual(new Map([[null, H], ['current', 14 * H]]))
+  })
+  it('updates only the running project without mutating the cached durations', () => {
+    const range = presetRange('today', now)
+    const finished = { ...entry('alice', at(8), at(9)), projectId: 'current' }
+    const active = { ...timer('alice', at(11)), projectId: 'current' }
+    const history = teamHistory([finished], range, range.from)
+    const first = buildTeamRows({ members, timers: [active], now, history })[0]!
+    const next = buildTeamRows({ members, timers: [active], now: at(12, 1), history })[0]!
+    expect(first.projectMs).toEqual(new Map([['current', 2 * H]]))
+    expect(next.projectMs).toEqual(new Map([['current', 2 * H + M]]))
+    expect(history.members.get('alice')?.projectMs).toEqual(new Map([['current', H]]))
   })
 })

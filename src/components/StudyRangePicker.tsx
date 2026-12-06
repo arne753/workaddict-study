@@ -53,19 +53,20 @@ interface RangeProps {
   zone: string
   onChange: (choice: StudyPeriod) => void
   buttonId?: string
+  datesPending?: boolean
 }
 
-export const StudyRangePicker = memo(function StudyRangePicker({ buttonId, ...props }: RangeProps) {
+export const StudyRangePicker = memo(function StudyRangePicker({ buttonId, datesPending, ...props }: RangeProps) {
   const { t, locale } = useI18n()
   const { value, range, zone } = props
   const keys = rangeKeys(range, zone)
   const preset = t(`stats.presets.${value.preset}`)
   const from = format(range.from, keys.from.slice(0, 4) === keys.to.slice(0, 4) && keys.from !== keys.to ? 'MMM d' : 'PP', { locale }, zone)
-  const dates = keys.from === keys.to ? from : `${from} – ${format(range.to, 'PP', { locale }, zone)}`
+  const dates = datesPending ? null : keys.from === keys.to ? from : `${from} – ${format(range.to, 'PP', { locale }, zone)}`
   return (
-    <Popover buttonId={buttonId} label={`${t('stats.range')}: ${preset}, ${dates}`} hasPopup="dialog" restoreFocus
+    <Popover buttonId={buttonId} label={`${t('stats.range')}: ${preset}${dates ? `, ${dates}` : ''}`} hasPopup="dialog" restoreFocus
       align="end" buttonClassName="btn range-trigger" popClassName="study-range-pop"
-      button={<><Icon name="calendar" size={17} /><span><strong>{preset}</strong> <span className="muted">{dates}</span></span><Icon name="chevron" size={14} /></>}
+      button={<><Icon name="calendar" size={17} /><span><strong>{preset}</strong>{dates && <> <span className="muted">{dates}</span></>}</span><Icon name="chevron" size={14} /></>}
     >
       {(close) => <RangePanel {...props} close={close} keys={keys} />}
     </Popover>

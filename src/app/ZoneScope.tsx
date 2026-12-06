@@ -1,4 +1,4 @@
-import { Fragment, useEffect, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, type ReactNode } from 'react'
 import { useWorkspace } from '../features/data/hooks'
 import { setTeamZone, useZone } from '../timeZone'
 
@@ -8,9 +8,9 @@ import { setTeamZone, useZone } from '../timeZone'
  */
 export function ZoneScope({ children }: { children: ReactNode }) {
   const teamZone = useWorkspace().data?.timeZone ?? null
-  useEffect(() => setTeamZone(teamZone), [teamZone])
+  useLayoutEffect(() => setTeamZone(teamZone), [teamZone])
   // Signing out (or switching repositories) must not leave the previous team's zone behind.
-  useEffect(() => () => setTeamZone(null), [])
+  useLayoutEffect(() => () => setTeamZone(null), [])
   const zone = useZone()
   return <Fragment key={zone}>{children}</Fragment>
 }

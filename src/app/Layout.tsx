@@ -29,13 +29,13 @@ import { PageErrorBoundary } from './lazyPage'
 import { Tour } from '../features/help/Tour'
 import { Welcome } from '../features/help/Welcome'
 
-const NAV: { to: string; key: string; icon: IconName; tour: string }[] = [
+const NAV: { to: string; key: string; icon: IconName; tour: string; management?: true }[] = [
   { to: '/dashboard', key: 'nav.dashboard', icon: 'home', tour: 'nav-dashboard' },
   { to: '/', key: 'nav.tracker', icon: 'clock', tour: 'nav-tracker' },
   { to: '/calendar', key: 'nav.calendar', icon: 'calendar', tour: 'nav-calendar' },
   { to: '/stats', key: 'nav.stats', icon: 'chart', tour: 'nav-stats' },
-  { to: '/projects', key: 'nav.projects', icon: 'folder', tour: 'nav-groups' },
-  { to: '/people', key: 'nav.people', icon: 'users', tour: 'nav-people' },
+  { to: '/projects', key: 'nav.projects', icon: 'folder', tour: 'nav-groups', management: true },
+  { to: '/people', key: 'nav.people', icon: 'users', tour: 'nav-people', management: true },
   { to: '/settings', key: 'nav.settings', icon: 'settings', tour: 'nav-settings' },
 ]
 
@@ -283,6 +283,8 @@ export function Layout() {
   const { t } = useI18n()
   const { adapter, session } = useSessionData()
   const { pathname } = useLocation()
+  const manage = useAccess().can('manageWorkspace')
+  const navigation = manage ? NAV : NAV.filter((item) => !item.management)
   const wide = ['/dashboard', '/calendar', '/projects', '/people'].includes(pathname)
   useStoppedByNotice()
 
@@ -295,7 +297,7 @@ export function Layout() {
           <span>{t('common.appName')}</span>
         </Link>
         <nav className="nav" aria-label="Main">
-          {NAV.map((n) => (
+          {navigation.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour}
               onPointerEnter={() => preloadWorkspacePage(n.to)} onFocus={() => preloadWorkspacePage(n.to)}>
               <Icon name={n.icon} size={17} />
@@ -327,7 +329,7 @@ export function Layout() {
       <Tour isDemo={session.mode === 'demo'} />
 
       <nav className="bottom-nav" aria-label="Main">
-        {NAV.map((n) => (
+        {navigation.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour}>
             <Icon name={n.icon} size={20} />
             <span>{t(n.key)}</span>

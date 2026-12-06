@@ -205,7 +205,7 @@ export default function StatsPage() {
 
   const [group, setGroup] = useState('')
   const [resolution, setResolution] = useState<Granularity>()
-  const query = useAllEntries({ live: true })
+  const query = useAllEntries()
   const timers = useTimers().data
   const clock = useNow(true, 5_000)
   const { range, today, completed } = useStudyRange(period, clock, zone, query.data, timers)
@@ -318,9 +318,11 @@ export default function StatsPage() {
           value={filters.projects}
           onChange={(projects) => setFilters({ ...filters, projects })}
         />
+        <button type="button" className="btn btn-sm" disabled={query.isFetching}
+          onClick={() => void query.refetch()}>{t('stats.refresh')}</button>
       </section>
 
-      {query.isError && <p role="alert" className="small muted">{t('study.syncError')}</p>}
+      {query.isError && <p role="alert" className="small muted">{t('stats.refreshError')}</p>}
       {query.isPending ? (
         <Spinner label={t('common.loading')} />
       ) : count === 0 ? (

@@ -17,6 +17,7 @@ import { Avatar } from '../../components/bits'
 import { Icon } from '../../components/Icon'
 import { LANGUAGES, setLanguage, useI18n, type Language } from '../../i18n'
 import type { TimeFormat } from '../../domain/time'
+import { getGitHubApiUsage } from '../../storage/github/githubAdapter'
 import { setTheme, useThemePref, type ThemePref } from '../../theme'
 import { setTimeFormat, useTimeFormat } from '../../timeFormat'
 import { useSessionData } from '../auth/AuthContext'
@@ -30,6 +31,7 @@ import { setStopOnClose, useStopOnClose } from '../tracker/stopOnClose'
 import { ReassignEntriesModal } from './ReassignEntries'
 import { ShiftEntriesModal } from './ShiftEntries'
 import { RoleBadge } from '../workgroups/RoleBadge'
+import { GitHubApiUsageSection } from './GitHubApiUsageSection'
 import { TimeZoneSection } from './TimeZoneSection'
 import './settings.css'
 
@@ -42,6 +44,7 @@ export default function SettingsPage() {
   const timeFormat = useTimeFormat()
   const stopOnClose = useStopOnClose()
   const access = useAccess()
+  const apiUsage = session.mode === 'github' && access.owner ? getGitHubApiUsage(adapter) : undefined
   const onError = useErrorToast()
   const [backingUp, setBackingUp] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -119,6 +122,7 @@ export default function SettingsPage() {
         </div>
         <ProfilesSection />
       </section>
+      {apiUsage && <GitHubApiUsageSection usage={apiUsage} />}
 
       <section className="section">
         <h2>{t('settings.appearance')}</h2>

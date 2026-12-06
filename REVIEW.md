@@ -2,6 +2,25 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Dashboard project breakdown and API usage — December 6, 2026
+
+- **Root cause:** Under delayed history in Chrome, the previous release displayed **This week** from the first render, but drew `0:00` from an incomplete snapshot before replacing it with `7:00`. The selector did not actually hydrate from Today. The candidate gates standings on the workspace, roster, timers and history, applies the workspace zone before paint, and displays warm standings without waiting for revalidation. History is range-independent; late data is aggregated only for the current period.
+- **Measurement:** Deployed baseline `a1050fd8b98eed22081c4fbe1d694c9856f8a075`, same intercepted GitHub fixture and Chrome 145 for both builds. Three Dashboard samples, 12 users, 24 months, approximately 11,520 generated entries, 25 ms base REST delay plus one deliberately slow history blob. These are local observations, not production latency guarantees or estimates of GitHub quota units.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Cold saved week: first correct standings (median) | 3,519 ms / 301 REST requests | 3,543 ms / 301 REST requests |
+| Cold saved week: displayed incorrect totals | 3 of 3 runs | 0 of 3 runs |
+| Data-warm return: first correct standings (median) | 58 ms / 0 requests | 55 ms / 0 requests |
+| Statistics, direct visit, 35 s idle | 5 requests | 5 requests |
+| Statistics, warm visit after timer polling already started, 35 s idle | 7 requests | 6 requests |
+| Statistics, cached range changes | 0 requests | 0 requests |
+
+- **Request finding:** The extra history poll was already coalesced with shared reads on the direct visit. On the phased warm visit, the independent request around 29.5 seconds disappeared, while shared timer and access checks remained. Member and project filter changes also used zero requests; manual refresh worked.
+- **Browser evidence:** Segments scale to the leader; exact durations and percentages use the selected member's total. Archived, removed and no-project time are represented. Hover, keyboard focus, Escape and mobile tap worked without a tooltip request. Active time ticked, slow data respected the latest range and the team zone, and peer activity appeared without shortening the timer poll interval. Worker direct URLs and admin shortcuts were blocked; a Team Leader and repository admin retained access. The quota was visible only to the repo admin, and synthetic secondary limiting showed a different warning. Description confirmation, retry, guarded Stop and refresh were checked again.
+- **Real API boundary:** An authenticated, read-only request to the sandbox's repository metadata verified that it is private and that GitHub exposes all five rate-limit headers to browsers. No sandbox records were read or written by that check. The Chrome sessions were isolated and synthetic, not new real OAuth or two-account acceptance. No production data was accessed; there are no schema, App authorization or Worker changes.
+- **Reproduce:** `npm run build`, then `node scripts/benchmark-study.mjs` with Playwright available. Use `STUDY_BENCH_DASHBOARD=1` for the timings, `STUDY_BENCH_EXPECT_STABLE=1` to assert no incorrect frames in the candidate, `STUDY_BENCH_DASHBOARD=stats-warm` for out-of-phase Statistics polling, and `STUDY_BENCH_DASHBOARD_VERIFY=1` for browser interactions. `STUDY_BENCH_SCREENSHOTS` saves synthetic images to a local folder. The cold scan still has to load historical files when there is no session cache.
+
 ## Performance and description autosave — December 6, 2026
 
 - **Measured bottlenecks:** Dashboard downloaded duplicate blobs during concurrent reads. Timer-only and historical readers repeatedly parsed the same versions. History requests could queue in front of live activity. Stop looked up the timer in a separate preflight before committing. Tracker rows subscribed individually to workspace and timer state, and Statistics recalculated historical charts and sorted detail rows with each live tick.

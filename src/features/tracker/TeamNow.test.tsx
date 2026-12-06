@@ -74,7 +74,7 @@ describe('team now block', () => {
     expect(screen.queryByLabelText('From')).toBeNull()
     expect(screen.queryByLabelText('To')).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
-    expect(screen.getAllByRole('progressbar')).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: /Project breakdown for/ })).toHaveLength(3)
   })
 
   it('scales the bars, keeps live activity on Yesterday, and remembers the period after remount', async () => {
@@ -86,9 +86,9 @@ describe('team now block', () => {
     try {
       const active = await screen.findByText('Working right now')
       expect(active.closest('tr')).toHaveTextContent('#1')
-      const bars = screen.getAllByRole('progressbar')
-      expect(bars[0]).toHaveAttribute('max', bars[0]!.getAttribute('value'))
-      expect(bars[1]).toHaveAttribute('value', '0')
+      const bars = screen.getAllByRole('button', { name: /Project breakdown for/ })
+      expect(bars[0]?.querySelector('.team-project-segment')).toHaveStyle({ width: '100%' })
+      expect(bars[1]?.querySelector('.team-project-segment')).toBeNull()
       expect(ranking()).toEqual(['Rank #1', 'Rank #2', 'Rank #3'])
       fireEvent.click(screen.getByRole('button', { name: /^Range: Today/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }))

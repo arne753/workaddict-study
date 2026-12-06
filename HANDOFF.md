@@ -15,6 +15,14 @@
 
 React/Vite on static Pages, hash routing, TanStack Query for workspace-local read caches, and the GitHub REST API for repository data. The Cloudflare Worker holds the App client secret and only exchanges OAuth codes. It does not store data or act with an installation credential. OAuth requires state and PKCE S256 tied to the exact callback. The owner intentionally turned off scheduled GitHub App user-token expiration. Saving a workspace on a trusted device stores the access token in the encrypted vault, never a refresh token. Replacing a rejected App credential requires the same GitHub account and an unlocked vault. Revoke the App authorization promptly after device loss or credential compromise.
 
+## Dashboard project breakdown and API usage — December 6, 2026
+
+- Dashboard waits for the workspace, roster, timer snapshot and full-history data before showing cold standings. The saved relative period was already restored synchronously; the old live-only/zero totals were the loading jump. Warm navigation and filter changes reuse the session cache, and each clock tick adds only live deltas to the historical project breakdown.
+- People, Projects and `/groups` require the existing workspace-management permission; Workers still have project selection, favorites, Team Now and reports. The tour omits administrative stops for Workers. Repository-level privileges and the adapter's independent mutation guards are unchanged.
+- Statistics refreshes stale history on entry or focus, or with **Refresh statistics**. Filter changes and local updates reuse cached data. The shared eight-second foreground timer refresh and refresh-on-stop behavior remain active.
+- Settings shows the signed-in GitHub user's **core** REST quota only to a repository admin. It passively reads allowed response headers, including on conditional responses when present. Values stay in the current adapter's memory; a missing reading, five-minute-old reading, primary exhaustion and secondary throttling are shown separately. No telemetry or monitoring network requests.
+- Chrome verification and before/after measurements are in [REVIEW.md](REVIEW.md). This release tested synthetic sessions and read only sandbox repository metadata. It did not touch production records, the GitHub App, login Worker, saved sign-ins or running timers. The earlier real two-account test remains owner-reported.
+
 ## Performance and description autosave — December 6, 2026
 
 - Tracker and Dashboard confirm running descriptions on Enter or focus loss (including Tab); Escape drops the unsubmitted change. Press Enter to retry a failed write. A Stop uses the latest draft in the same guarded commit that records the entry and clears the running timer. Finished entry descriptions follow the same confirmation keys.

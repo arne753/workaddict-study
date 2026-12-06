@@ -16,12 +16,12 @@ export const TOUR_STEPS: TourStep[] = [
   { text: 'entries', target: 'entries', route: '/' },
   { text: 'teamNow', target: 'team-now', route: '/dashboard' },
   { text: 'calendar', target: 'calendar', route: '/calendar' },
-  { text: 'workGroups', target: 'work-groups', route: '/projects' },
+  { text: 'workGroups', target: 'work-groups', route: '/projects', roles: ['leader'] },
   { text: 'stats', target: 'stats', route: '/stats' },
   { text: 'export', target: 'export', route: '/stats' },
   { text: 'workspace', target: 'workspace' },
   { text: 'menu', target: 'menu' },
-  { text: 'roles', target: 'roles', route: '/people' },
+  { text: 'roles', target: 'roles', route: '/people', roles: ['leader'] },
   { text: 'help', target: 'help-link', route: '/settings' },
 ]
 
