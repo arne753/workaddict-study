@@ -49,6 +49,10 @@ export interface Summary {
 }
 
 export function summarize(entries: TimeEntry[]): Summary {
+  return displaySummary(activitySummary(entries))
+}
+
+function activitySummary(entries: TimeEntry[]) {
   let totalMs = 0
   const days = new Set<number>()
   for (const e of entries) {
@@ -58,12 +62,15 @@ export function summarize(entries: TimeEntry[]): Summary {
       days.add(day.getTime())
     }
   }
-  return {
-    totalMs,
-    count: entries.length,
-    trackedDays: days.size,
-    avgPerDayMs: days.size ? totalMs / days.size : 0,
-  }
+  return { totalMs, count: entries.length, days }
+}
+
+function displaySummary(base: ReturnType<typeof activitySummary>, live?: ReturnType<typeof activitySummary>): Summary {
+  const totalMs = base.totalMs + (live?.totalMs ?? 0)
+  let trackedDays = base.days.size
+  for (const day of live?.days ?? []) if (!base.days.has(day)) trackedDays++
+  return { totalMs, count: base.count + (live?.count ?? 0), trackedDays,
+    avgPerDayMs: trackedDays ? totalMs / trackedDays : 0 }
 }
 
 // ---- breakdowns --------------------------------------------------------------
@@ -190,13 +197,18 @@ export function timeBuckets(
   range: DateRange,
   ws: Workspace,
   granularity: Granularity = granularityFor(range),
+  base?: Bucket[],
 ): Bucket[] {
   const bucketStart = { day: startOfDay, week: startOfWeek, month: startOfMonth }[granularity]
   const step = (d: Date) =>
     granularity === 'day' ? addDays(d, 1) : granularity === 'week' ? addWeeks(d, 1) : addMonths(d, 1)
   const buckets = new Map<number, Bucket>()
-  for (let d = bucketStart(range.from); d <= range.to; d = step(d)) {
-    buckets.set(d.getTime(), { start: d, totalMs: 0, byProject: {} })
+  if (base) {
+    for (const bucket of base) buckets.set(bucket.start.getTime(), { ...bucket, byProject: { ...bucket.byProject } })
+  } else {
+    for (let date = bucketStart(range.from); date <= range.to; date = step(date)) {
+      buckets.set(date.getTime(), { start: date, totalMs: 0, byProject: {} })
+    }
   }
   const ids = new Set(ws.projects.map((p) => p.id))
   const from = range.from.getTime()
@@ -215,4 +227,24 @@ export function timeBuckets(
     }
   }
   return [...buckets.values()]
+}
+
+export function finishedStats(entries: TimeEntry[], range: DateRange, workspace: Workspace, granularity: Granularity, noProject: string) {
+  const activity = activitySummary(entries)
+  return { activity, summary: displaySummary(activity), projectRows: byProject(entries, workspace, noProject),
+    memberRows: byMember(entries), buckets: timeBuckets(entries, range, workspace, granularity) }
+}
+
+export function withLiveStats(base: ReturnType<typeof finishedStats>, live: TimeEntry[], range: DateRange,
+  workspace: Workspace, granularity: Granularity, noProject: string) {
+  if (!live.length) return base
+  const summary = displaySummary(base.activity, activitySummary(live))
+  const combine = (finished: BreakdownRow[], additions: BreakdownRow[]) => {
+    const rows = new Map(finished.map((row) => [row.key, row]))
+    for (const row of additions) rows.set(row.key, { ...row, ms: row.ms + (rows.get(row.key)?.ms ?? 0) })
+    return [...rows.values()].map((row) => ({ ...row, share: summary.totalMs ? row.ms / summary.totalMs : 0 }))
+      .sort((first, second) => second.ms - first.ms || first.label.localeCompare(second.label))
+  }
+  return { summary, projectRows: combine(base.projectRows, byProject(live, workspace, noProject)),
+    memberRows: combine(base.memberRows, byMember(live)), buckets: timeBuckets(live, range, workspace, granularity, base.buckets) }
 }

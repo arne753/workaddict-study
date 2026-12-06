@@ -1,21 +1,15 @@
-import {
-  focusManager,
-  MutationCache,
-  QueryCache,
-  QueryClient,
-  QueryClientProvider,
-} from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { FrameGuard } from './app/FrameGuard'
+import { appQueryClient } from './app/queryClient'
+import { SessionQueries } from './app/SessionQueries'
 import { ConfirmProvider } from './components/Modal'
 import { ToastProvider } from './components/Toasts'
 import { AuthProvider } from './features/auth/AuthContext'
 import { initPresence } from './features/tracker/presence'
-import { reportError } from './features/auth/authEvents'
 import './i18n'
-import { isStorageError } from './storage'
 import './styles/global.css'
 import './styles/help.css'
 import './styles/study.css'
@@ -42,18 +36,7 @@ focusManager.setEventListener((handleFocus) => {
   }
 })
 
-const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: reportError }),
-  mutationCache: new MutationCache({ onError: reportError }),
-  defaultOptions: {
-    queries: {
-      staleTime: 20_000,
-      retry: (count, e) =>
-        count < 2 && !isStorageError(e, 'auth') && !isStorageError(e, 'rateLimit'),
-    },
-    mutations: { retry: false },
-  },
-})
+const queryClient = appQueryClient()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -62,7 +45,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <ConfirmProvider>
             <AuthProvider>
-              <App />
+              <SessionQueries><App /></SessionQueries>
             </AuthProvider>
           </ConfirmProvider>
         </ToastProvider>

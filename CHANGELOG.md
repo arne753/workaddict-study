@@ -1,5 +1,12 @@
 # Study edition changelog
 
+## Performance and description autosave — 2026-12-06
+
+- Confirm descriptions in Dashboard and Tracker with Enter, Tab or a click away. Escape cancels an unsubmitted edit. Failed saves keep the draft, and Stop saves the latest description without replacing or duplicating the timer's entry.
+- Deduplicate concurrent GitHub reads and reuse immutable tree/blob versions and validated history. Continue checking foreground timers every eight seconds. Cache data and drafts in memory for the active account and workspace, separately from the encrypted sign-in vault.
+- Keep timer ticking separate from tracker controls and historical report calculations. Reuse tracker row lookups, preload secondary page code on navigation intent, and load export code only when needed.
+- No data migration or change to the GitHub App, login helper, or persistent sign-in policy.
+
 ## Dashboard ranking, date ranges and project favorites — 2026-12-06
 
 - Dashboard ranks all current members by study duration, including running timers and zero totals, while keeping current activity visible in historical periods. Progress bars scale against the leaderboard maximum.

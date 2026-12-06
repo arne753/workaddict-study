@@ -114,7 +114,7 @@ function ProjectOptions({ projects, value, onChange, close }: {
           <span className="dot" style={{ background: project.color }} /><span>{project.name}</span>
         </button>
         {!favorites.readOnly && ownIds?.has(project.id) && (
-          <button type="button" className="project-star" disabled={!favorites.loaded}
+          <button type="button" className="project-star" disabled={!favorites.loaded} aria-busy={favorites.pendingIds.has(project.id)}
             aria-label={t('favorites.toggle', { project: project.name })} aria-pressed={favorite}
             onClick={(event) => {
               if (document.activeElement === event.currentTarget) lastStar.current = event.currentTarget

@@ -75,7 +75,7 @@ export interface StorageAdapter {
    * With `target`, stops that member's timer (editors and team leaders for other members) and
    * returns null when it is gone or was replaced by a timer with another id.
    */
-  stopTimer(end?: Date, target?: TimerTarget): Promise<TimeEntry | null>
+  stopTimer(end?: Date, target?: TimerTarget, description?: string): Promise<TimeEntry | null>
   /** Discards the running timer; `target` as for `stopTimer`. Returns whether a timer was cleared. */
   discardTimer(target?: TimerTarget): Promise<boolean>
 

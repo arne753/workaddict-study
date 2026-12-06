@@ -15,7 +15,8 @@ export function useProjectFavorites() {
   const preferences = useQuery({
     queryKey: key,
     queryFn: () => adapter.getProjectFavorites(),
-    staleTime: 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
     retry: false,
   })
   const pending = useMutationState<Change>({
@@ -44,8 +45,10 @@ export function useProjectFavorites() {
     }
     return result
   }, [preferences.data, pending])
+  const pendingIds = useMemo(() => new Set(pending.map(({ id }) => id)), [pending])
   return {
     ids,
+    pendingIds,
     loaded: preferences.data !== undefined,
     loadFailed: preferences.isError,
     retry: () => void preferences.refetch(),

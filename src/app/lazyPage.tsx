@@ -14,13 +14,22 @@ const RELOAD_WINDOW_MS = 10_000
 export function lazyWithReload<P extends object>(
   factory: () => Promise<{ default: ComponentType<P> }>,
 ) {
-  return lazy(() =>
-    factory().catch((e: unknown) => {
+  let loading: ReturnType<typeof factory> | undefined
+  const load = () => {
+    if (loading) return loading
+    const request = factory()
+    loading = request
+    void request.catch(() => { if (loading === request) loading = undefined })
+    return request
+  }
+  const page = lazy(() =>
+    load().catch((e: unknown) => {
       if (!claimReload()) throw e
       window.location.reload()
       return new Promise<never>(() => {})
     }),
   )
+  return Object.assign(page, { preload: () => { void load().catch(() => undefined) } })
 }
 
 function claimReload(): boolean {

@@ -12,6 +12,7 @@ export class GitHubClient {
   private readonly token: string
   private readonly fetchFn: typeof fetch
   private readonly conditionalCache = new Map<string, { etag: string; data: unknown }>()
+  private readonly reads = new Map<string, Promise<unknown>>()
   private limitedUntil?: Date
   /**
    * OAuth scopes of the token from the last response (`X-OAuth-Scopes`, which GitHub exposes
@@ -68,11 +69,24 @@ export class GitHubClient {
   }
 
   get<T>(path: string) {
-    return this.request<T>('GET', path)
+    return this.read<T>(path, false)
   }
 
   getConditional<T>(path: string) {
-    return this.request<T>('GET', path, undefined, true)
+    return this.read<T>(path, true)
+  }
+
+  private async read<T>(path: string, conditional: boolean): Promise<T> {
+    const key = `${conditional}:${path}`
+    const current = this.reads.get(key)
+    if (current) return current as Promise<T>
+    const pending = this.request<T>('GET', path, undefined, conditional)
+    this.reads.set(key, pending)
+    try {
+      return await pending
+    } finally {
+      this.reads.delete(key)
+    }
   }
 }
 
@@ -88,12 +102,14 @@ async function toStorageError(res: Response): Promise<StorageError> {
   const remaining = res.headers.get('x-ratelimit-remaining')
   const retryAfter = res.headers.get('retry-after')
   if (status === 429 || (status === 403 && (remaining === '0' || retryAfter || /rate limit/i.test(message)))) {
-    const reset = res.headers.get('x-ratelimit-reset')
-    const resetAt = retryAfter
-      ? new Date(Date.now() + Number(retryAfter) * 1000)
-      : reset
-        ? new Date(Number(reset) * 1000)
-        : undefined
+    const now = Date.now()
+    const retryMs = retryAfter && /^\d+$/.test(retryAfter)
+      ? now + Number(retryAfter) * 1000
+      : Date.parse(retryAfter ?? '')
+    const resetMs = Number(res.headers.get('x-ratelimit-reset')) * 1000
+    const next = [retryMs, ...(remaining === '0' || !retryAfter ? [resetMs] : [])]
+      .filter((time) => Number.isFinite(time) && time > now && time <= 8.64e15)
+    const resetAt = next.length ? new Date(Math.max(...next)) : undefined
     return new StorageError('rateLimit', message, { resetAt, status })
   }
   switch (status) {

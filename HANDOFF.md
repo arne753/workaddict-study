@@ -15,6 +15,13 @@
 
 React/Vite on static Pages, hash routing, TanStack Query for workspace-local read caches, and the GitHub REST API for repository data. The Cloudflare Worker holds the App client secret and only exchanges OAuth codes. It does not store data or act with an installation credential. OAuth requires state and PKCE S256 tied to the exact callback. The owner intentionally turned off scheduled GitHub App user-token expiration. Saving a workspace on a trusted device stores the access token in the encrypted vault, never a refresh token. Replacing a rejected App credential requires the same GitHub account and an unlocked vault. Revoke the App authorization promptly after device loss or credential compromise.
 
+## Performance and description autosave — December 6, 2026
+
+- Tracker and Dashboard confirm running descriptions on Enter or focus loss (including Tab); Escape drops the unsubmitted change. Press Enter to retry a failed write. A Stop uses the latest draft in the same guarded commit that records the entry and clears the running timer. Finished entry descriptions follow the same confirmation keys.
+- The HTTPS API and Git layouts are unchanged. Timers still poll every eight seconds in a visible tab. Dashboard, Calendar, and Statistics reuse validated monthly history and do not rescan all records on each clock tick. The first exact report can still require older blobs: the existing schema has no trusted end-date index, and historical intervals can span months.
+- Private records and unsent drafts are memory-only and scoped to the open session. Browser reload requires fetching data again; saved sign-ins still use the separate encrypted vault and remain non-expiring as configured. No production data was used for development or verification.
+- See [benchmark and verification evidence](REVIEW.md#performance-and-description-autosave--december-6-2026). Source release and rollback follow [DEPLOYMENT.md](DEPLOYMENT.md#routine-development-and-releases).
+
 ## Dashboard and favorites — December 6, 2026
 
 - Dashboard ranks the current team by elapsed study time in the selected range, breaking ties by login. It includes zero-time members and preserves current activity independently of the range. Statistics still has its analysis filters and includes historical accounts when not filtered; compare totals for the same members and filters.

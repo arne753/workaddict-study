@@ -7,6 +7,7 @@ import {
   byProject,
   byTag,
   filterEntries,
+  finishedStats,
   granularityFor,
   isLabeledBar,
   NO_FILTERS,
@@ -15,6 +16,7 @@ import {
   presetRange,
   summarize,
   timeBuckets,
+  withLiveStats,
 } from './stats'
 
 const H = 3_600_000
@@ -44,6 +46,19 @@ function e(login: string, day: number, hours: number, projectId: string | null, 
     updatedAt: '',
   }
 }
+
+it('adds live statistics without changing the historical baseline or losing overlap totals', () => {
+  const range = presetRange('thisMonth', new Date(2026, 8, 15))
+  const history = [e('alice', 2, 1, 'app'), e('bob', 3, 5, 'web')]
+  const live = [e('alice', 2, 3, 'app'), e('charlie', 4, 17, null)]
+  const baseline = finishedStats(history, range, ws, 'day', 'No project')
+  const combined = [...history, ...live]
+  expect(withLiveStats(baseline, live, range, ws, 'day', 'No project')).toEqual({
+    summary: summarize(combined), projectRows: byProject(combined, ws, 'No project'),
+    memberRows: byMember(combined), buckets: timeBuckets(combined, range, ws, 'day'),
+  })
+  expect(baseline.buckets).toEqual(timeBuckets(history, range, ws, 'day'))
+})
 
 const entries = [
   e('alice', 1, 6, 'web', ['meet', 'client']),

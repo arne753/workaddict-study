@@ -23,6 +23,7 @@ interface InlineEditProps {
   type?: 'text' | 'time' | 'date'
   inputMode?: 'text' | 'decimal'
   placeholder?: string
+  savingLabel?: string
 }
 
 /**
@@ -59,7 +60,10 @@ function InlineEditor(p: InlineEditProps) {
 
   const commit = async () => {
     if (busyRef.current || cancelled.current) return
-    if (value === p.initial) return p.onDone()
+    if (value === p.initial) {
+      cancelled.current = true
+      return p.onDone()
+    }
     busyRef.current = true
     setBusy(true)
     const err = await p.onCommit(value)
@@ -107,6 +111,7 @@ function InlineEditor(p: InlineEditProps) {
         }}
         onBlur={() => void commit()}
       />
+      {busy && p.savingLabel && <span className="small muted" role="status">{p.savingLabel}</span>}
       {error && (
         <span className="form-error inline-error" id={errorId} role="alert">
           {error}

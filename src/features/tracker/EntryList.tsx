@@ -1,5 +1,5 @@
 import { dateKey, format, isToday, isYesterday, startOfDay } from '../../domain/zoned'
-import { useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { MemberLabel, ProjectChip } from '../../components/bits'
 import { Icon } from '../../components/Icon'
 import { useConfirm } from '../../components/Modal'
@@ -44,18 +44,26 @@ export function groupByDay(entries: TimeEntry[]): DayGroup[] {
 
 type InlineField = 'description' | 'date' | InlineTimeField
 
-function EntryRow({
+const EntryRow = memo(function EntryRow({
   entry: source,
   showMember,
   onEdit,
+  lookups,
+  editable,
+  startTimer,
+  busy,
 }: {
   entry: TimeEntry
   showMember: boolean
   onEdit: (e: TimeEntry) => void
+  lookups: ReturnType<typeof useLookups>
+  editable: boolean
+  startTimer: ReturnType<typeof useTimerActions>['startTimer']
+  busy: boolean
 }) {
   const { t, time, locale } = useI18n()
   const { user, adapter } = useSessionData()
-  const { project, member, workspace } = useLookups()
+  const { project, member, workspace } = lookups
   const confirm = useConfirm()
   const toast = useToast()
   const onError = useErrorToast()
@@ -65,14 +73,13 @@ function EntryRow({
   const [inline, setInline] = useState<{ field: InlineField; next?: InlineField } | null>(null)
   const [lastSave, setLastSave] = useState<{ source: TimeEntry; saved: TimeEntry } | null>(null)
   const entry = lastSave?.source === source ? lastSave.saved : source
-  const { startTimer, busy } = useTimerActions()
-  const access = useAccess()
-  const editable =
-    !adapter.readOnly && (entry.login === user.login || access.can('editOthersEntries'))
+  const displayed = save.isPending && save.variables ? save.variables.entry : entry
   const canContinue = !workspace || isProjectAllowed(workspace, user.login, entry.projectId)
+  const projects = useMemo(() => workspace ? availableProjects(workspace, [entry.login]) : [], [workspace, entry.login])
 
   /** Saves a change; resolves to an error message for the field, or null on success. */
   const saveFields = async (patch: Partial<TimeEntry>): Promise<string | null> => {
+    if (Object.keys(patch).every((key) => entry[key as keyof TimeEntry] === patch[key as keyof TimeEntry])) return null
     try {
       const saved = await save.mutateAsync({ entry: { ...entry, ...patch }, previousStart: entry.start })
       setLastSave({ source, saved })
@@ -106,14 +113,15 @@ function EntryRow({
   })
 
   return (
-    <div className="entry">
+    <div className="entry" aria-busy={save.isPending}>
       <InlineEdit
         {...field('description')}
         className={`entry-desc${entry.description ? '' : ' empty'}`}
-        display={entry.description || t('common.noDescription')}
+        display={displayed.description || t('common.noDescription')}
         initial={entry.description}
         label={t('entries.editDescription')}
         placeholder={t('timer.placeholder')}
+        savingLabel={t('study.descriptionSaving')}
         onCommit={(v) => saveFields({ description: v.trim() })}
       />
       <div className="entry-side">
@@ -121,7 +129,7 @@ function EntryRow({
           {...field('date')}
           type="date"
           className="entry-date"
-          display={format(new Date(entry.start), 'd MMM', { locale })}
+          display={format(new Date(displayed.start), 'd MMM', { locale })}
           initial={dateKey(entry.start)}
           label={t('entries.editDate')}
           onCommit={saveDate}
@@ -130,7 +138,7 @@ function EntryRow({
           <InlineEdit
             {...field('start')}
             type="time"
-            display={time(entry.start)}
+            display={time(displayed.start)}
             initial={time(entry.start)}
             label={t('entries.editStart')}
             onCommit={saveTime('start')}
@@ -139,7 +147,7 @@ function EntryRow({
           <InlineEdit
             {...field('end')}
             type="time"
-            display={time(entry.end)}
+            display={time(displayed.end)}
             initial={time(entry.end)}
             label={t('entries.editEnd')}
             onCommit={saveTime('end')}
@@ -148,7 +156,7 @@ function EntryRow({
         <InlineEdit
           {...field('duration')}
           className="entry-duration"
-          display={formatHM(durationMs(entry.start, entry.end))}
+          display={formatHM(durationMs(displayed.start, displayed.end))}
           initial={formatHM(durationMs(entry.start, entry.end))}
           label={t('entries.editDuration')}
           onCommit={saveTime('duration')}
@@ -197,9 +205,9 @@ function EntryRow({
       <div className="entry-meta">
         {editable ? (
           <InlineProject
-            projects={workspace ? availableProjects(workspace, [entry.login]) : []}
-            selectedProject={project(entry.projectId)}
-            value={entry.projectId}
+            projects={projects}
+            selectedProject={project(displayed.projectId)}
+            value={displayed.projectId}
             disabled={inline !== null || save.isPending}
             onSave={(projectId) => void saveFields({ projectId })}
           />
@@ -213,10 +221,14 @@ function EntryRow({
       </div>
     </div>
   )
-}
+})
 
 export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showMember: boolean }) {
   const { t, locale } = useI18n()
+  const { adapter, user } = useSessionData()
+  const canEditOthers = useAccess().can('editOthersEntries')
+  const lookups = useLookups()
+  const { startTimer, busy } = useTimerActions()
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null)
   const closeEditor = useCallback(() => setEditingEntry(null), [])
   const groups = useMemo(() => groupByDay(entries), [entries])
@@ -248,6 +260,10 @@ export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showM
               entry={e}
               showMember={showMember}
               onEdit={setEditingEntry}
+              lookups={lookups}
+              editable={!adapter.readOnly && (e.login === user.login || canEditOthers)}
+              startTimer={startTimer}
+              busy={busy}
             />
           ))}
         </section>

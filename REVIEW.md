@@ -2,6 +2,29 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Performance and description autosave — December 6, 2026
+
+- **Measured bottlenecks:** Dashboard downloaded duplicate blobs during concurrent reads. Timer-only and historical readers repeatedly parsed the same versions. History requests could queue in front of live activity. Stop looked up the timer in a separate preflight before committing. Tracker rows subscribed individually to workspace and timer state, and Statistics recalculated historical charts and sorted detail rows with each live tick.
+- **Response:** Reuse in-flight reads, immutable versions and decoded snapshots across views. Prioritize timers over queued history without increasing the eight concurrent blob-read limit. Retain the eight-second foreground timer refresh. Use the confirmed file receipt for subsequent timer edits. Stop saves a confirmed description with the final entry under the existing non-force ref guard. Move ticking out of tracker controls and combine only the live delta with historical Statistics aggregates.
+- **Reproduction:** `npm run build`, then `node scripts/benchmark-study.mjs` with Playwright available (`STUDY_PLAYWRIGHT_MODULE` and `STUDY_CHROME_PATH` can point to local installations). Set `STUDY_BENCH_VERIFY=1` for the interaction checks. Three Chrome 145 runs per version, with 11,520 generated entries, 12 users, 24 months and six active peers. All GitHub requests use an intercepted REST fixture with a 25 ms delay per request. Counts are requests sent up to the displayed result or committed mutation, not GitHub quota units. Baseline: `2ae26c682d7c493ce9f12c46710fb1dc330ef604`.
+
+| Browser workload | Median elapsed, before → after | Simulated REST, before → after |
+| --- | ---: | ---: |
+| Cold Tracker | 500 → 511 ms | 34 → 39 |
+| Cold Dashboard | 2,522 → 1,987 ms | 340 → 301 |
+| Cold Calendar | 1,958 → 2,041 ms | 303 → 301 |
+| Cold Statistics | 2,092 → 1,981 ms | 303 → 301 |
+| Data-warm Tracker / Dashboard | 101 → 76 ms / 46 → 50 ms | 2 → 1 / 0 → 0 |
+| Start commit | 135 → 96 ms | 3 → 1 |
+| Description commit | 84 → 41 ms | 2 → 1 |
+| Stop commit | 988 → 206 ms | 9 → 5 |
+
+Initial gzip JS: 252,476 → 247,808 bytes. Dashboard blob requests: 332 → 296. Stop feedback: 828 → 67 ms in this browser harness. Data-warm first visits to Calendar, Statistics, Projects, People and Settings still took roughly 0.8 seconds through direct hash navigation; it does not exercise pointer/keyboard-intent preloading. Cold Tracker measurements include background loading of older entries, which explains part of the variable request count. Cold Tracker and Calendar did not improve in this sample. These are local synthetic measurements, not production latency guarantees.
+
+- **Browser evidence:** Enter followed by Tab writes once; unchanged and Escape write nothing; click-away and Tab confirm; a simulated failed write keeps the draft for retry. A separate synthetic Worker browser receives the update but cannot edit the other member's timer. Stop saves the newest text during slow writes and a concurrent ref update, creates one entry, and the edited entry survives reload. The GitHub API independently confirmed the sandbox is private; only repository/HEAD metadata was requested there, with no writes. No production data was accessed. The earlier real two-account test remains owner-reported; this release does not claim a new real OAuth acceptance test.
+- **Cache and reporting limits:** Browser storage stays memory-only for records and drafts, separately from the encrypted saved sign-in. There is no trusted file end-date index in the current Git layout. A cold exact Dashboard, Calendar, or Statistics scan may need older monthly blobs to include legitimate long entries and deduplicate stopped sessions. Tracker reads only its loaded months, and reports reuse the validated scan within the session. No schema change, Worker redeploy, or reauthorization was needed for these changes.
+- **Release checks:** Clean install, build, Worker and MCP type checks, MCP build, browser verification and both audits were run. Six pre-existing moderate dependency findings remain; none are high or critical. The source [CI](https://github.com/arne753/workaddict-study/actions/workflows/ci.yml) generates a synthetic-only preview, and [GitHub Pages](https://github.com/arne753/workaddict-study/actions/workflows/deploy.yml) publishes only reviewed source on `main`.
+
 ## Dashboard ranking and favorites — December 6, 2026
 
 - **Source and data scope:** This is a source-only release. No production data repository, entries, running timers, project assignments, member roles or credentials were accessed or changed. The new preference record is optional and is never read or populated by a deployment workflow.

@@ -14,6 +14,7 @@ import { StopOnClosePrompt } from '../features/tracker/StopOnClosePrompt'
 import { useStoppedByNotice } from '../features/tracker/useStoppedByNotice'
 import { useTimerActions } from '../features/tracker/useTimerActions'
 import { useTimerTitle } from '../features/tracker/useTimerTitle'
+import { preloadWorkspacePage } from './workspacePages'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
 import { useAccess } from '../features/data/hooks'
 import { RoleBadge } from '../features/workgroups/RoleBadge'
@@ -273,16 +274,21 @@ function UserMenu() {
   )
 }
 
+function TimerTitle() {
+  useTimerTitle()
+  return null
+}
+
 export function Layout() {
   const { t } = useI18n()
   const { adapter, session } = useSessionData()
   const { pathname } = useLocation()
   const wide = ['/dashboard', '/calendar', '/projects', '/people'].includes(pathname)
   useStoppedByNotice()
-  useTimerTitle()
 
   return (
     <div className="app">
+      <TimerTitle />
       <header className="header">
         <Link to="/" className="brand">
           <img src="./favicon.svg" width={24} height={24} alt="" />
@@ -290,7 +296,8 @@ export function Layout() {
         </Link>
         <nav className="nav" aria-label="Main">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour}>
+            <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour}
+              onPointerEnter={() => preloadWorkspacePage(n.to)} onFocus={() => preloadWorkspacePage(n.to)}>
               <Icon name={n.icon} size={17} />
               {t(n.key)}
             </NavLink>

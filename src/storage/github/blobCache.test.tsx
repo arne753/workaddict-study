@@ -49,11 +49,10 @@ describe('blob cache lifetime', () => {
     await waitFor(async () => expect(await stored()).toEqual([]))
   })
 
-  it('keeps content on startup with a remembered session', async () => {
+  it('clears legacy unencrypted blobs even for a remembered session', async () => {
     await set('sha1', 'private', idb())
     localStorage.setItem('workaddict.session', SESSION)
     renderAuth()
-    await new Promise((r) => setTimeout(r, 20))
-    expect(await stored()).toEqual(['sha1'])
+    await waitFor(async () => expect(await stored()).toEqual([]))
   })
 })

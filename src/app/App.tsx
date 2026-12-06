@@ -2,30 +2,26 @@ import { Suspense } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Spinner } from '../components/bits'
 import { useAuth } from '../features/auth/AuthContext'
-import { FixPage } from '../features/auth/FixPage'
 import { GitHubSignInPage } from '../features/auth/GitHubSignInPage'
 import { LoginPage } from '../features/auth/LoginPage'
-import { SignInPage } from '../features/auth/SignInPage'
-import { ApprovePage } from '../features/onboarding/ApprovePage'
-import { JoinPage } from '../features/onboarding/JoinPage'
-import { SetupPage } from '../features/onboarding/SetupPage'
-import { AddProjectPage, ReplaceTokenPage } from '../features/profiles/ProfilePages'
 import { TrackerPage } from '../features/tracker/TrackerPage'
 import { DashboardPage } from '../features/tracker/TeamNow'
 import { HelpOverlayProvider } from '../features/help/HelpOverlayProvider'
 import { useI18n } from '../i18n'
 import { Layout } from './Layout'
-import { lazyWithReload } from './lazyPage'
+import { lazyWithReload, PageErrorBoundary } from './lazyPage'
+import { CalendarPage, PeoplePage, ProjectsPage, SettingsPage, StatsPage } from './workspacePages'
 import { ZoneScope } from './ZoneScope'
 
-// Secondary pages are split out so the tracker loads fast.
-const StatsPage = lazyWithReload(() => import('../features/stats/StatsPage'))
-const CalendarPage = lazyWithReload(() => import('../features/calendar/CalendarPage'))
-const ProjectsPage = lazyWithReload(() => import('../features/workgroups/ProjectsPage'))
-const PeoplePage = lazyWithReload(() => import('../features/workgroups/PeoplePage'))
-const SettingsPage = lazyWithReload(() => import('../features/settings/SettingsPage'))
 const StartPage = lazyWithReload(() => import('../features/auth/StartPage'))
 const HelpPage = lazyWithReload(() => import('../features/help/HelpPage'))
+const FixPage = lazyWithReload(async () => ({ default: (await import('../features/auth/FixPage')).FixPage }))
+const SignInPage = lazyWithReload(async () => ({ default: (await import('../features/auth/SignInPage')).SignInPage }))
+const ApprovePage = lazyWithReload(async () => ({ default: (await import('../features/onboarding/ApprovePage')).ApprovePage }))
+const JoinPage = lazyWithReload(async () => ({ default: (await import('../features/onboarding/JoinPage')).JoinPage }))
+const SetupPage = lazyWithReload(async () => ({ default: (await import('../features/onboarding/SetupPage')).SetupPage }))
+const AddProjectPage = lazyWithReload(async () => ({ default: (await import('../features/profiles/ProfilePages')).AddProjectPage }))
+const ReplaceTokenPage = lazyWithReload(async () => ({ default: (await import('../features/profiles/ProfilePages')).ReplaceTokenPage }))
 
 /** Help pages for visitors who are not signed in, with the public header. */
 function PublicHelp() {
@@ -45,6 +41,8 @@ export function App() {
   return (
     <HashRouter>
       <HelpOverlayProvider signedIn={state.status !== 'loggedOut'}>
+        <PageErrorBoundary>
+        <Suspense fallback={<Spinner label={t('common.loading')} />}>
         {state.status === 'loggedOut' ? (
           <Routes>
             <Route path="setup" element={<SetupPage />} />
@@ -98,6 +96,8 @@ export function App() {
             </Route>
           </Routes>
         )}
+        </Suspense>
+        </PageErrorBoundary>
       </HelpOverlayProvider>
     </HashRouter>
   )

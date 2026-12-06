@@ -44,7 +44,7 @@ it('refreshes two independent sessions and keeps a stopped timer’s last messag
     fireEvent.change(editorPage.getByLabelText('What are you working on?'), {
       target: { value: 'Can anyone explain exercise 4?' },
     })
-    fireEvent.click(editorPage.getByRole('button', { name: 'Save description' }))
+    fireEvent.keyDown(editorPage.getByLabelText('What are you working on?'), { key: 'Enter' })
     await advance(TIMER_POLL_MS)
     expect(observerPage.getByText('Can anyone explain exercise 4?')).toBeInTheDocument()
     expect(observerPage.getByText('1 tracking')).toBeInTheDocument()

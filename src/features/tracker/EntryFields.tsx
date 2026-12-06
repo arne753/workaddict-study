@@ -1,4 +1,4 @@
-import { useId, useState, type InputHTMLAttributes } from 'react'
+import { useId, useMemo, useState, type InputHTMLAttributes } from 'react'
 import { format, isSameDay } from '../../domain/zoned'
 import { ProjectPicker } from '../../components/Pickers'
 import { TimeInput } from '../../components/TimeInput'
@@ -39,7 +39,7 @@ export function AssignedProjectPicker({
 }) {
   const ws = useWorkspace().data
   const { user } = useSessionData()
-  const projects = ws ? availableProjects(ws, logins?.length ? logins : [user.login]) : []
+  const projects = useMemo(() => ws ? availableProjects(ws, logins?.length ? logins : [user.login]) : [], [ws, logins, user.login])
   return (
     <ProjectPicker
       projects={projects}
