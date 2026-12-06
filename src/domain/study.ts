@@ -79,6 +79,11 @@ export function assignedProjectIds(workspace: Workspace, login: string): Set<str
   ])
 }
 
+export function availableProjects(workspace: Workspace, logins: readonly string[]) {
+  const assignments = workspace.study ? logins.map((login) => assignedProjectIds(workspace, login)) : []
+  return workspace.projects.filter((project) => !project.archived && assignments.every((ids) => ids.has(project.id)))
+}
+
 export function isProjectAllowed(workspace: Workspace, login: string, projectId: string | null) {
   return (
     projectId === null ||

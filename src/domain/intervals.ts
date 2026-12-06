@@ -41,19 +41,28 @@ export function sessionKey(session: Pick<TimeEntry, 'login' | 'id'>) {
   return `${session.login}/${session.id}`
 }
 
+export function activeTimers(timers: RunningTimer[], completed: ReadonlySet<string>, now: number) {
+  const seen = new Set<string>()
+  return timers.filter((timer) => {
+    const key = sessionKey(timer)
+    if (timer.id === 'pending' || completed.has(key) || seen.has(key) || !(Date.parse(timer.start) <= now)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+export function runningEntries(timers: RunningTimer[], completed: ReadonlySet<string>, now: number): TimeEntry[] {
+  const end = new Date(now).toISOString()
+  return activeTimers(timers, completed, now).map((timer) => ({
+    ...timer, end, createdAt: timer.start, updatedAt: end,
+  }))
+}
+
 export function withActiveEntries(
   entries: TimeEntry[],
   timers: RunningTimer[],
   now: number,
 ): TimeEntry[] {
   const persisted = new Set(entries.map(sessionKey))
-  const end = new Date(now).toISOString()
-  return [
-    ...entries,
-    ...timers.flatMap((timer) =>
-      timer.id === 'pending' || persisted.has(sessionKey(timer)) || Date.parse(timer.start) >= now
-        ? []
-        : [{ ...timer, end, createdAt: timer.start, updatedAt: end }],
-    ),
-  ]
+  return [...entries, ...runningEntries(timers, persisted, now).filter((entry) => Date.parse(entry.start) < now)]
 }

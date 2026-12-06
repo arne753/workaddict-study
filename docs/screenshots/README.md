@@ -4,7 +4,9 @@ Captured in the browser against the in-memory demo. The names, projects, and ses
 
 | View | Capture |
 | --- | --- |
-| Dashboard / Team Now | [Desktop](dashboard.jpg) · [Mobile](mobile-dashboard.jpg) |
+| Dashboard leaderboard | [Desktop](study-leaderboard.jpg) |
+| Shared date range selector | [Desktop](study-range-selector.jpg) · [Mobile](mobile-study-range.jpg) |
+| Favorite projects | [Desktop](study-favorite-picker.jpg) · [Mobile](mobile-study-favorites.jpg) |
 | Populated weekly calendar | [Desktop](calendar-week.jpg) · [Mobile](mobile-calendar.jpg) |
 | People | [Desktop](people.jpg) |
 | Projects | [Desktop](projects.jpg) |

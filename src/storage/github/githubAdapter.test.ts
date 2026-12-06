@@ -49,6 +49,68 @@ runAdapterContract('github (fake API)', async () => {
 })
 
 describe('GitHub adapter specifics', () => {
+  const favoriteWorkspace = {
+    projects: [
+      { id: 'physics', name: 'Physics', color: '#8080ff', archived: false },
+      { id: 'math', name: 'Math', color: '#22aa99', archived: false },
+      { id: 'archive', name: 'Old project', color: '#555555', archived: true },
+    ],
+    tags: [],
+  }
+
+  it('starts empty and synchronizes favorites across independent devices without changing other users or workspaces', async () => {
+    const gh = fake()
+    gh.putRaw('workspace.json', JSON.stringify(favoriteWorkspace))
+    const worker = adapterFor(gh, 'tok-b')
+    const otherDevice = adapterFor(gh, 'tok-b')
+    const alice = adapterFor(gh, 'tok-a')
+    await worker.init()
+    await expect(worker.getProjectFavorites()).resolves.toEqual([])
+    expect(gh.json('preferences/bob.json')).toBeUndefined()
+    await Promise.all([worker.setProjectFavorite('physics', true), alice.setProjectFavorite('math', true)])
+    expect(gh.json('preferences/bob.json')).toEqual({ favoriteProjectIds: ['physics'] })
+    expect(gh.json('preferences/alice.json')).toEqual({ favoriteProjectIds: ['math'] })
+    await expect(otherDevice.getProjectFavorites()).resolves.toEqual(['physics'])
+    await otherDevice.setProjectFavorite('physics', false)
+    await expect(worker.getProjectFavorites()).resolves.toEqual([])
+    await expect(adapterFor(fake(), 'tok-a').getProjectFavorites()).resolves.toEqual([])
+    expect(gh.json('workspace.json')).toEqual(favoriteWorkspace)
+  })
+
+  it('merges concurrent same-account changes and preserves unknown data in preferences', async () => {
+    const gh = fake()
+    gh.putRaw('workspace.json', JSON.stringify(favoriteWorkspace))
+    gh.putRaw('preferences/bob.json', JSON.stringify({ favoriteProjectIds: [], unknownOption: { theme: 'dark' } }))
+    await Promise.all([
+      adapterFor(gh, 'tok-b').setProjectFavorite('physics', true),
+      adapterFor(gh, 'tok-b').setProjectFavorite('math', true),
+    ])
+    expect(gh.json('preferences/bob.json')).toMatchObject({
+      favoriteProjectIds: expect.arrayContaining(['physics', 'math']), unknownOption: { theme: 'dark' },
+    })
+  })
+
+  it('does not overwrite corrupt preferences or save after an access change wins the race', async () => {
+    const gh = fake()
+    gh.putRaw('workspace.json', JSON.stringify(favoriteWorkspace))
+    const worker = adapterFor(gh, 'tok-b')
+    gh.beforeRefUpdate = () => {
+      gh.beforeRefUpdate = null
+      gh.putRaw('workspace.json', JSON.stringify({ ...favoriteWorkspace, study: {
+        groups: [{ id: 'exclusive', name: 'Exclusive', members: ['alice'], projectIds: ['physics'] }],
+        direct: [], sharedProjectIds: ['math', 'archive'],
+      } }))
+    }
+    for (const id of ['physics', 'archive', 'missing']) {
+      await expect(worker.setProjectFavorite(id, true)).rejects.toMatchObject({ kind: 'projectNotAssigned' })
+    }
+    expect(gh.json('preferences/bob.json')).toBeUndefined()
+    gh.putRaw('preferences/bob.json', 'null')
+    await expect(worker.getProjectFavorites()).rejects.toMatchObject({ kind: 'corruptData' })
+    await expect(worker.setProjectFavorite('math', true)).rejects.toMatchObject({ kind: 'corruptData' })
+    expect(gh.json('preferences/bob.json')).toBeNull()
+  })
+
   it('refuses to open a public data repository before reading or writing its contents', async () => {
     const gh = fake()
     gh.privateRepo = false

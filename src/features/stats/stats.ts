@@ -1,87 +1,11 @@
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  differenceInCalendarDays,
-  endOfDay,
-  endOfMonth,
-  endOfWeek,
-  endOfYear,
-  startOfDay,
-  startOfMonth,
-  startOfWeek,
-  startOfYear,
-} from '../../domain/zoned'
+import { addDays, addMonths, addWeeks, differenceInCalendarDays, startOfDay, startOfMonth, startOfWeek } from '../../domain/zoned'
 import { durationMs } from '../../domain/time'
 import { overlapMs } from '../../domain/intervals'
 import type { DateRange, TimeEntry, Workspace } from '../../domain/types'
+export { allTimeRange, presetRange, RANGE_PRESETS, type RangePreset } from '../../domain/studyRange'
 
 export const NO_PROJECT = '__none__'
 export const NO_TAG = '__none__'
-
-// ---- ranges ------------------------------------------------------------------
-
-export type RangePreset =
-  | 'today'
-  | 'yesterday'
-  | 'thisWeek'
-  | 'lastWeek'
-  | 'lastTwoWeeks'
-  | 'thisMonth'
-  | 'lastMonth'
-  | 'thisYear'
-  | 'allTime'
-export const RANGE_PRESETS: RangePreset[] = [
-  'today',
-  'yesterday',
-  'thisWeek',
-  'lastWeek',
-  'lastTwoWeeks',
-  'thisMonth',
-  'lastMonth',
-  'thisYear',
-  'allTime',
-]
-
-/** Presets whose range depends only on the date; 'allTime' depends on the entries (see allTimeRange). */
-export type DatePreset = Exclude<RangePreset, 'allTime'>
-
-/** Range for a preset in the effective time zone; weeks start on Monday. */
-export function presetRange(preset: DatePreset, now = new Date()): DateRange {
-  switch (preset) {
-    case 'today':
-      return { from: startOfDay(now), to: endOfDay(now) }
-    case 'yesterday': {
-      const previous = addDays(now, -1)
-      return { from: startOfDay(previous), to: endOfDay(previous) }
-    }
-    case 'thisWeek':
-      return { from: startOfWeek(now), to: endOfWeek(now) }
-    case 'lastWeek': {
-      const d = addWeeks(now, -1)
-      return { from: startOfWeek(d), to: endOfWeek(d) }
-    }
-    // Labeled "Last 14 days": today and the full 14 days before it, so the same weekday two weeks
-    // ago is included. The key stays so remembered filters keep working.
-    case 'lastTwoWeeks':
-      return { from: startOfDay(addDays(now, -14)), to: endOfDay(now) }
-    case 'thisMonth':
-      return { from: startOfMonth(now), to: endOfMonth(now) }
-    case 'lastMonth': {
-      const d = addMonths(now, -1)
-      return { from: startOfMonth(d), to: endOfMonth(d) }
-    }
-    case 'thisYear':
-      return { from: startOfYear(now), to: endOfYear(now) }
-  }
-}
-
-/** From the day of the earliest entry through the end of today; just today without entries. */
-export function allTimeRange(entries: TimeEntry[], now = new Date()): DateRange {
-  let first = now.getTime()
-  for (const e of entries) first = Math.min(first, new Date(e.start).getTime())
-  return { from: startOfDay(first), to: endOfDay(now) }
-}
 
 // ---- filtering ---------------------------------------------------------------
 

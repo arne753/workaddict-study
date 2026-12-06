@@ -1,8 +1,10 @@
-import { format, fromDateKey } from '../../domain/zoned'
+import { format } from '../../domain/zoned'
 import { useEffect, useState } from 'react'
 import { useSessionData } from '../auth/AuthContext'
 import type { Session } from '../auth/session'
-import { NO_FILTERS, presetRange, RANGE_PRESETS, type RangePreset, type StatsFilters } from './stats'
+import { isRangePreset, presetRange, type RangePreset } from '../../domain/studyRange'
+import { rangeFromDateKeys } from '../../domain/intervals'
+import { NO_FILTERS, type StatsFilters } from './stats'
 
 /**
  * Range and filters of the stats page, remembered for this browser tab (sessionStorage) so that
@@ -44,13 +46,13 @@ export function parseStatsState(raw: string | null, now = new Date()): StatsStat
   if (!isRecord(data) || data.v !== VERSION) return fallback
 
   const preset =
-    data.preset === 'custom' || RANGE_PRESETS.includes(data.preset as RangePreset)
-      ? (data.preset as StatsState['preset'])
+    data.preset === 'custom' || isRangePreset(data.preset)
+      ? data.preset
       : fallback.preset
-  const dateKey = (x: unknown) => typeof x === 'string' && fromDateKey(x) !== null
   const custom =
-    isRecord(data.custom) && dateKey(data.custom.from) && dateKey(data.custom.to)
-      ? { from: data.custom.from as string, to: data.custom.to as string }
+    isRecord(data.custom) && typeof data.custom.from === 'string' && typeof data.custom.to === 'string' &&
+    rangeFromDateKeys(data.custom.from, data.custom.to, 'UTC')
+      ? { from: data.custom.from, to: data.custom.to }
       : fallback.custom
   const f = isRecord(data.filters) ? data.filters : {}
   const ids = (x: unknown): string[] | null =>

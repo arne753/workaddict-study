@@ -31,6 +31,7 @@ export function Popover({
   busy,
   onClose,
   buttonClassName,
+  buttonId,
   hasPopup = 'listbox',
   restoreFocus,
   popClassName,
@@ -48,7 +49,8 @@ export function Popover({
   onClose?: () => void
   /** Replaces the default picker button styling. */
   buttonClassName?: string
-  hasPopup?: 'listbox' | 'menu'
+  buttonId?: string
+  hasPopup?: 'listbox' | 'menu' | 'dialog'
   /** Move focus back to the toggle button when the popover closes and focus would otherwise be lost. */
   restoreFocus?: boolean
   popClassName?: string
@@ -114,6 +116,7 @@ export function Popover({
           tip.setTrigger(el)
         }}
         type="button"
+        id={buttonId}
         className={buttonClassName ?? `picker-btn${hasValue ? ' has-value' : ''}`}
         aria-haspopup={hasPopup}
         aria-expanded={open}

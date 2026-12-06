@@ -2,7 +2,7 @@
 
 ## Status
 
-**Cutover is prepared; production App access/sign-in still needs the owner.** The owner reports completing the real two-account acceptance in the private sandbox with a friend. With explicit cutover approval, Codex independently verified production privacy, collaborator roles, preserved data compatibility and recovery. No production Git writes, history edits, imports, timer changes or identity mappings were performed. The OAuth App, non-expiring authorization policy, Worker and deployment variables were left unchanged.
+**The owner reports that production is active and working.** The owner also reports completing the real two-account acceptance in the private sandbox with a friend. The earlier, separately authorized cutover independently verified production privacy, collaborator roles, data compatibility and recovery. The Dashboard and favorites release did not access the production data repository. The OAuth App, non-expiring authorization policy, Worker and deployment variables were left unchanged.
 
 - Site: [Workaddict Study](https://arne753.github.io/workaddict-study/). Source: [arne753/workaddict-study](https://github.com/arne753/workaddict-study), `main`.
 - [Synthetic-only preview](https://workaddict-study-preview.pages.dev/) runs on a separate origin with no production App configuration and no API connections. Candidate PRs produce the `study-synthetic-preview` artifact. Do not use any real credentials there.
@@ -14,6 +14,14 @@
 ## Implementation and trust boundary
 
 React/Vite on static Pages, hash routing, TanStack Query for workspace-local read caches, and the GitHub REST API for repository data. The Cloudflare Worker holds the App client secret and only exchanges OAuth codes. It does not store data or act with an installation credential. OAuth requires state and PKCE S256 tied to the exact callback. The owner intentionally turned off scheduled GitHub App user-token expiration. Saving a workspace on a trusted device stores the access token in the encrypted vault, never a refresh token. Replacing a rejected App credential requires the same GitHub account and an unlocked vault. Revoke the App authorization promptly after device loss or credential compromise.
+
+## Dashboard and favorites — December 6, 2026
+
+- Dashboard ranks the current team by elapsed study time in the selected range, breaking ties by login. It includes zero-time members and preserves current activity independently of the range. Statistics still has its analysis filters and includes historical accounts when not filtered; compare totals for the same members and filters.
+- Dashboard and Statistics share a Monday-first calendar and zone-aware bounds. Dashboard remembers the preset or custom dates on this device per login, repository and branch. Relative presets move with the reporting date. Past two weeks includes today and the 13 preceding calendar days. All time includes future saved entries.
+- Favorite IDs live in an optional `preferences/<login>.json` on the workspace branch. The adapter resolves the owner from the signed-in identity and checks current project access in the same guarded write. Changing a favorite touches only that preference file. Other devices pick up the change when they open or refocus the picker; the demo intentionally does not persist favorites when reloaded.
+- No schema change or deployment-time data write is needed. Older clients ignore preference files, and a rollback should leave them in place. GitHub collaborators with repository access can read preference records; the in-app owner restriction is not a GitHub access boundary.
+- [Synthetic screenshots](docs/screenshots/README.md) and [verification scope](REVIEW.md#dashboard-ranking-and-favorites--december-6-2026) distinguish browser, sandbox API, and real GitHub App session evidence.
 
 GitHub access is the outer security boundary. [App permissions](src/domain/permissions.ts) and [repository mutations](src/storage/repoAdapter.ts) prevent Workers from modifying other users’ entries or timers **in the app**. A stored Editor has Worker permissions without a migration. GitHub repository admins are Team Leaders and only they assign roles. Direct GitHub Write collaborators can bypass app policy. [Study assignments](src/domain/study.ts) limit project choices for new work, not historical visibility. Only run trusted apps on the Pages origin or use a dedicated hostname.
 

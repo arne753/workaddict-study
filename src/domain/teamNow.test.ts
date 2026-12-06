@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildTeamRows, isRunningTooLong, suggestedStopEnd } from './teamNow'
+import { clipEntries, withActiveEntries } from './intervals'
+import { presetRange } from './studyRange'
+import { durationMs } from './time'
 import type { RunningTimer, TimeEntry } from './types'
 
 const H = 3_600_000
@@ -67,14 +70,14 @@ describe('suggestedStopEnd', () => {
 describe('buildTeamRows', () => {
   const now = at(12)
 
-  it('includes the current user and orders running first, then by last activity', () => {
+  it('ranks the whole roster by duration with username ties and zero-time members', () => {
     const rows = buildTeamRows({
       members,
       timers: [timer('bob', at(11, 18)), timer('carol', at(8, 45)), timer('alice', at(9))],
       entries: [entry('erin', at(8), at(11)), entry('dave', at(6), at(9))],
       now,
     })
-    expect(rows.map((r) => r.member.login)).toEqual(['carol', 'alice', 'bob', 'erin', 'dave', 'frank'])
+    expect(rows.map((r) => r.member.login)).toEqual(['carol', 'alice', 'dave', 'erin', 'bob', 'frank'])
   })
 
   it('sums entries starting today plus the running timer', () => {
@@ -89,7 +92,7 @@ describe('buildTeamRows', () => {
     })
     const bob = rows.find((r) => r.member.login === 'bob')!
     expect(bob.elapsedMs).toBe(42 * M)
-    expect(bob.todayMs).toBe(4 * H + 28 * M + 42 * M)
+    expect(bob.periodMs).toBe(4 * H + 28 * M + 42 * M)
   })
 
   it('reports the latest end today for idle members', () => {
@@ -100,10 +103,10 @@ describe('buildTeamRows', () => {
       now: at(15),
     })
     const erin = rows.find((r) => r.member.login === 'erin')!
-    expect(erin.todayMs).toBe(4 * H + 30 * M)
+    expect(erin.periodMs).toBe(4 * H + 30 * M)
     expect(erin.lastEnd).toBe(at(14).toISOString())
     const frank = rows.find((r) => r.member.login === 'frank')!
-    expect(frank.todayMs).toBe(0)
+    expect(frank.periodMs).toBe(0)
     expect(frank.lastEnd).toBeNull()
   })
 
@@ -115,7 +118,7 @@ describe('buildTeamRows', () => {
       now,
     })
     // Only the part since midnight counts toward today.
-    expect(rows[0]).toMatchObject({ tooLong: true, todayMs: 12 * H })
+    expect(rows[0]).toMatchObject({ tooLong: true, periodMs: 12 * H })
   })
 
   it('lists members with a timer who are missing from the member list', () => {
@@ -126,5 +129,34 @@ describe('buildTeamRows', () => {
       now,
     })
     expect(rows.map((r) => r.member.login)).toEqual(['zoe'])
+  })
+
+  it('re-ranks as the clock advances without changing the historical range or hiding live work', () => {
+    const ongoing = timer('bob', at(11, 0, 20))
+    const input = { members, timers: [ongoing], entries: [entry('alice', at(1, 0, 20), at(8, 0, 20))] }
+    const yesterday = presetRange('yesterday', now)
+    const historical = buildTeamRows({ ...input, range: yesterday, now })
+    expect(historical[0]).toMatchObject({ member: { login: 'bob' }, timer: ongoing, periodMs: 13 * H })
+    const active = { ...input, timers: [timer('bob', at(11))], entries: [entry('alice', at(9), at(10, 30))] }
+    expect(buildTeamRows({ ...active, now })[0]?.member.login).toBe('alice')
+    expect(buildTeamRows({ ...active, now: at(13) })[0]?.member.login).toBe('bob')
+  })
+
+  it('matches Statistics clipping across DST and never counts a stale timer twice', () => {
+    const stamp = new Date('2026-10-25T13:00:00Z')
+    const range = presetRange('today', stamp, 'Europe/Brussels')
+    const finished = entry('alice', new Date('2026-10-24T21:00:00Z'), new Date('2026-10-25T03:00:00Z'))
+    const active = timer('bob', new Date('2026-10-24T23:00:00Z'))
+    const manualFuture = entry('bob', new Date('2026-10-25T19:00:00Z'), new Date('2026-10-25T20:00:00Z'))
+    const timers = [{ ...finished }, active, { ...active }, { ...active, id: 'pending', login: 'carol' }]
+    const entries = [finished, manualFuture]
+    const rows = buildTeamRows({ members, timers, entries, range, now: stamp })
+    const stats = clipEntries(withActiveEntries(entries, timers, stamp.getTime()), range)
+    for (const row of rows) {
+      expect(row.periodMs).toBe(stats.filter((record) => record.login === row.member.login)
+        .reduce((sum, record) => sum + durationMs(record.start, record.end), 0))
+    }
+    expect(rows.find(({ member }) => member.login === 'alice')).toMatchObject({ periodMs: 5 * H, timer: null })
+    expect(rows[0]).toMatchObject({ member: { login: 'bob' }, periodMs: 15 * H, lastEnd: null })
   })
 })

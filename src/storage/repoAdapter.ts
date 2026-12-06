@@ -37,6 +37,7 @@ import {
   isLogin,
   metaCodec,
   ownerOfPath,
+  projectFavoritesCodec,
   rolesCodec,
   timerCodec,
   workspaceCodec,
@@ -49,6 +50,7 @@ export const PATHS = {
   roles: 'roles.json',
   entries: (login: string, month: string) => `entries/${login}/${month}.json`,
   timer: (login: string) => `timers/${login}.json`,
+  preferences: (login: string) => `preferences/${login.toLowerCase()}.json`,
 }
 
 const ENTRY_PATH = /^entries\/([^/]+)\/(\d{4}-\d{2})\.json$/
@@ -257,6 +259,53 @@ export class RepoAdapter implements StorageAdapter {
   async getCurrentUser(): Promise<Member> {
     this.me ??= await this.identity.getCurrentUser()
     return this.me
+  }
+
+  private async preferenceOwner() {
+    const { login } = await this.getCurrentUser()
+    if (!isLogin(login)) throw new StorageError('invalid', 'Invalid preference owner')
+    return login
+  }
+
+  private async readProjectFavorites(path: string, files?: Map<string, string>) {
+    const snapshot = files ?? await this.store.listFiles()
+    if (!snapshot.has(path)) return { value: [], rest: {} } as const
+    const raw = await this.store.read<unknown>(path, snapshot)
+    const decoded = projectFavoritesCodec.decode(raw, path)
+    if (decoded.unreadable) throw new StorageError('corruptData', 'Personal preferences cannot be read', { path })
+    return decoded
+  }
+
+  async getProjectFavorites(): Promise<string[]> {
+    const { value } = await this.readProjectFavorites(PATHS.preferences(await this.preferenceOwner()))
+    return [...value]
+  }
+
+  async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {
+    if (this.readOnly) throw new StorageError('readOnly')
+    const login = await this.preferenceOwner()
+    const path = PATHS.preferences(login)
+    const writes = new Map<string, unknown>()
+    let result: string[] = []
+    await this.store.writeMany(writes, 'preferences: update favorite projects', async (snapshot) => {
+      writes.clear()
+      const files = await snapshot()
+      const current = workspaceCodec.decode(await this.store.read<unknown>(PATHS.workspace, files), PATHS.workspace)
+      if (current.unreadable || Object.hasOwn(current.rest.other, 'study')) {
+        throw new StorageError('corruptData', 'Project assignments cannot be read', { path: PATHS.workspace })
+      }
+      const workspace = current.value
+      if (!workspace.projects.some((project) => project.id === projectId && !project.archived) ||
+          !isProjectAllowed(workspace, login, projectId)) throw new StorageError('projectNotAssigned')
+      const { value, rest } = await this.readProjectFavorites(path, files)
+      const ids = new Set(value)
+      const changed = ids.has(projectId) !== favorite
+      if (favorite) ids.add(projectId)
+      else ids.delete(projectId)
+      result = [...ids]
+      if (changed) writes.set(path, projectFavoritesCodec.encode(result, rest))
+    })
+    return result
   }
 
   async listMembers(): Promise<Member[]> {

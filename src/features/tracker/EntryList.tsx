@@ -12,7 +12,7 @@ import {
   type InlineTimeField,
 } from '../../domain/time'
 import type { TimeEntry } from '../../domain/types'
-import { isProjectAllowed } from '../../domain/study'
+import { availableProjects, isProjectAllowed } from '../../domain/study'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useDeleteEntry, useLookups, useSaveEntry } from '../data/hooks'
@@ -197,7 +197,8 @@ function EntryRow({
       <div className="entry-meta">
         {editable ? (
           <InlineProject
-            projects={workspace?.projects.filter((item) => item.id === entry.projectId || isProjectAllowed(workspace, entry.login, item.id)) ?? []}
+            projects={workspace ? availableProjects(workspace, [entry.login]) : []}
+            selectedProject={project(entry.projectId)}
             value={entry.projectId}
             disabled={inline !== null || save.isPending}
             onSave={(projectId) => void saveFields({ projectId })}

@@ -1,13 +1,13 @@
-import { dateKey, format } from '../../domain/zoned'
+import { format } from '../../domain/zoned'
 import { useMemo, useState, type FormEvent } from 'react'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
-import { rangeFromDateKeys } from '../../domain/intervals'
 import { Avatar, ProjectChip } from '../../components/bits'
 import { Icon } from '../../components/Icon'
 import { Modal, useConfirm } from '../../components/Modal'
 import { TimeInput } from '../../components/TimeInput'
 import { useToast } from '../../components/Toasts'
+import { StudyRangePicker } from '../../components/StudyRangePicker'
 import {
   buildTeamRows,
   isRunningTooLong,
@@ -38,29 +38,16 @@ import {
   useUpdateTimer,
 } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
+import { useDashboardPeriod, useStudyRange } from '../data/useStudyRange'
 import { useNow } from './useNow'
 import { TipButton } from '../../components/InfoTip'
 import './teamNow.css'
 
 export function DashboardPage() {
-  const { t } = useI18n()
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('nav.dashboard')}</h1>
-          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
-        </div>
-        <Link className="btn" to="/">
-          {t('study.openTracker')}
-        </Link>
-      </div>
-      <TeamNow />
-    </>
-  )
+  return <TeamNow showPageHeader />
 }
 
-export function TeamNow() {
+export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }) {
   const { t, dateTime } = useI18n()
   const zone = useZone()
   const { user, adapter } = useSessionData()
@@ -74,11 +61,11 @@ export function TeamNow() {
   const history = useAllEntries({ live: true })
   const lastSync = useLastTimerSync()
   const now = useNow()
-  const today = dateKey(now, zone)
-  const dailyRange = useMemo(() => rangeFromDateKeys(today, today, zone)!, [today, zone])
+  const [period, setPeriod] = useDashboardPeriod()
+  const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
   const totals = useMemo(
-    () => teamHistory(history.data ?? [], dailyRange.from.getTime(), dailyRange.to.getTime() + 1),
-    [history.data, dailyRange],
+    () => teamHistory(history.data ?? [], range, today),
+    [history.data, range, today],
   )
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
@@ -90,13 +77,13 @@ export function TeamNow() {
       buildTeamRows({
         members,
         timers: timers.data ?? [],
-        entries: [],
         now: new Date(now),
         history: totals,
       }),
     [members, timers.data, totals, now],
   )
-  const maxDuration = Math.max(1, ...rows.map((row) => row.todayMs))
+  const maxDuration = Math.max(1, rows[0]?.periodMs ?? 0)
+  const rangePicker = <StudyRangePicker range={range} today={today} zone={zone} value={period} onChange={setPeriod} />
 
   const stop = useStopOthersTimer({
     onSuccess: (entry) =>
@@ -125,6 +112,19 @@ export function TeamNow() {
   }
 
   return (
+    <>
+    {showPageHeader && (
+      <div className="page-head dashboard-head">
+        <div>
+          <h1>{t('nav.dashboard')}</h1>
+          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
+        </div>
+        <div className="row dashboard-actions">
+          <Link className="btn" to="/">{t('study.openTracker')}</Link>
+          {rangePicker}
+        </div>
+      </div>
+    )}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
@@ -139,6 +139,7 @@ export function TeamNow() {
         >
           {t(syncError ? 'study.syncError' : live ? 'study.syncLive' : 'study.syncing')}
         </span>
+        {!showPageHeader && rangePicker}
       </div>
       <table className="team-table" role="table" aria-labelledby="team-now-title">
         <thead role="rowgroup">
@@ -153,7 +154,7 @@ export function TeamNow() {
               {t('study.timerStatus')}
             </th>
             <th role="columnheader" scope="col">
-              {t('study.todayStudy')}
+              {t('study.periodStudy')}
             </th>
             {canAct && (
               <th role="columnheader" scope="col" className="team-action-col">
@@ -163,10 +164,11 @@ export function TeamNow() {
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <TeamNowRow
               key={row.member.login}
               row={row}
+              rank={index + 1}
               now={now}
               maxDuration={maxDuration}
               own={row.member.login === user.login}
@@ -182,8 +184,8 @@ export function TeamNow() {
           <tr role="row">
             <td role="cell" colSpan={canAct ? 5 : 4}>
               <span className="small muted">
-                {t('study.teamToday', {
-                  time: formatHM(rows.reduce((total, row) => total + row.todayMs, 0)),
+                {t('study.teamPeriodTotal', {
+                  time: formatHM(rows.reduce((total, row) => total + row.periodMs, 0)),
                 })}
               </span>
             </td>
@@ -201,11 +203,13 @@ export function TeamNow() {
         />
       )}
     </section>
+    </>
   )
 }
 
 function TeamNowRow({
   row,
+  rank,
   now,
   maxDuration,
   own,
@@ -216,6 +220,7 @@ function TeamNowRow({
   onDiscard,
 }: {
   row: TeamRow
+  rank: number
   now: number
   maxDuration: number
   own: boolean
@@ -232,6 +237,7 @@ function TeamNowRow({
     <tr role="row" className="study-team-row" data-running={Boolean(timer) || undefined}>
       <th role="rowheader" scope="row" className="team-person-cell">
         <div className="row">
+          <span className="team-rank num"><span className="visually-hidden">{t('study.rank')} </span>#{rank}</span>
           <Avatar member={member} />
           <span className="team-login">{member.login}</span>
           {own && <span className="small muted">{t('study.you')}</span>}
@@ -272,13 +278,13 @@ function TeamNowRow({
         {row.tooLong && <div className="small muted">{t('team.tooLong')}</div>}
       </td>
       <td role="cell" className="team-today-cell">
-        <span aria-label={t('team.today', { time: formatHM(row.todayMs) })}>
-          {formatHM(row.todayMs)}
+        <span aria-label={t('study.periodDuration', { time: formatHM(row.periodMs) })}>
+          {formatHM(row.periodMs)}
         </span>
         <progress
           aria-label={t('study.memberProgress', { login: member.login })}
           max={maxDuration}
-          value={row.todayMs}
+          value={row.periodMs}
         />
       </td>
       {showActions && (

@@ -440,7 +440,7 @@ describe('empty states', () => {
     const user = userEvent.setup()
     await renderApp(alice, { path: '/stats' })
     await user.click(await screen.findByRole('button', { name: 'Pick another period' }))
-    expect(screen.getByRole('combobox', { name: 'Range' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^Range:/ })).toHaveFocus()
   })
 })
 

@@ -80,6 +80,8 @@ export interface StorageAdapter {
   discardTimer(target?: TimerTarget): Promise<boolean>
 
   getWorkspace(): Promise<Workspace>
+  getProjectFavorites(): Promise<string[]>
+  setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.
    * The team settings (time zone, AI entry marking) are kept as stored.

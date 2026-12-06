@@ -1,7 +1,8 @@
-import { addDays, startOfDay } from './zoned'
+import { startOfDay } from './zoned'
 import { durationMs } from './time'
-import { overlapMs, sessionKey } from './intervals'
-import type { Member, RunningTimer, TimeEntry } from './types'
+import { activeTimers, overlapMs, sessionKey } from './intervals'
+import { presetRange } from './studyRange'
+import type { DateRange, Member, RunningTimer, TimeEntry } from './types'
 
 const HOUR = 3_600_000
 /** A timer running longer than this (or since before today) is probably forgotten. */
@@ -25,42 +26,48 @@ export interface TeamRow {
   timer: RunningTimer | null
   /** Elapsed time of the running timer, 0 when idle. */
   elapsedMs: number
-  /** Tracked time falling inside today's local day. */
-  todayMs: number
+  periodMs: number
   latest: TimeEntry | null
   /** End of the latest recorded entry, if any. */
   lastEnd: string | null
   tooLong: boolean
 }
 
-export function teamHistory(entries: TimeEntry[], dayStart: number, dayEnd: number) {
+export function teamHistory(entries: TimeEntry[], range: DateRange, today: Date) {
+  const from = range.from.getTime()
+  const until = range.to.getTime() + 1
   const persisted = new Set<string>()
-  const members = new Map<string, { todayMs: number; latest: TimeEntry | null }>()
+  const members = new Map<string, {
+    periodMs: number
+    previous: TimeEntry | null
+    recent: { end: number; entry: TimeEntry }[]
+  }>()
   for (const entry of entries) {
     persisted.add(sessionKey(entry))
-    const activity = members.get(entry.login) ?? { todayMs: 0, latest: null }
+    const activity = members.get(entry.login) ?? { periodMs: 0, previous: null, recent: [] }
     const start = Date.parse(entry.start)
     const end = Date.parse(entry.end)
-    activity.todayMs += overlapMs(start, end, dayStart, dayEnd)
-    if (!activity.latest || end > Date.parse(activity.latest.end)) activity.latest = entry
+    activity.periodMs += overlapMs(start, end, from, until)
+    if (end > today.getTime()) activity.recent.push({ end, entry })
+    else if (!activity.previous || end > Date.parse(activity.previous.end)) activity.previous = entry
     members.set(entry.login, activity)
   }
-  return { persisted, members }
+  for (const { recent } of members.values()) recent.sort((first, second) => second.end - first.end)
+  return { persisted, members, from, until }
 }
 
 export function buildTeamRows(input: {
   members: Member[]
   timers: RunningTimer[]
-  entries: TimeEntry[]
+  entries?: TimeEntry[]
   now: Date
+  range?: DateRange
   history?: ReturnType<typeof teamHistory>
 }): TeamRow[] {
   const { members, timers, entries, now } = input
-  const dayStart = startOfDay(now).getTime()
-  const dayEnd = startOfDay(addDays(dayStart, 1)).getTime()
-  const history = input.history ?? teamHistory(entries, dayStart, dayEnd)
-  const { persisted } = history
-  const active = timers.filter((timer) => timer.id !== 'pending' && !persisted.has(sessionKey(timer)))
+  const timestamp = now.getTime()
+  const history = input.history ?? teamHistory(entries ?? [], input.range ?? presetRange('today', now), startOfDay(now))
+  const active = activeTimers(timers, history.persisted, timestamp)
   const timerByLogin = new Map(active.map((timer) => [timer.login, timer]))
 
   const logins = new Map(members.map((m) => [m.login, m]))
@@ -71,26 +78,19 @@ export function buildTeamRows(input: {
   for (const member of logins.values()) {
     const activity = history.members.get(member.login)
     const timer = timerByLogin.get(member.login) ?? null
-    const elapsedMs = timer ? Math.max(0, durationMs(timer.start, now)) : 0
-    const timerStart = timer ? Date.parse(timer.start) : now.getTime()
+    const timerStart = timer ? Date.parse(timer.start) : timestamp
+    const latest = activity?.recent.find(({ end }) => end <= timestamp)?.entry ?? activity?.previous ?? null
     rows.push({
       member,
       timer,
-      elapsedMs,
-      todayMs: (activity?.todayMs ?? 0) + overlapMs(timerStart, now.getTime(), dayStart, dayEnd),
-      latest: activity?.latest ?? null,
-      lastEnd: activity?.latest?.end ?? null,
+      elapsedMs: timestamp - timerStart,
+      periodMs: (activity?.periodMs ?? 0) + overlapMs(timerStart, timestamp, history.from, history.until),
+      latest,
+      lastEnd: latest?.end ?? null,
       tooLong: timer ? isRunningTooLong(timer.start, now) : false,
     })
   }
 
-  return rows.sort((a, b) => {
-    if (a.timer && b.timer) return b.elapsedMs - a.elapsedMs
-    if (a.timer) return -1
-    if (b.timer) return 1
-    if (a.lastEnd && b.lastEnd) return Date.parse(b.lastEnd) - Date.parse(a.lastEnd)
-    if (a.lastEnd) return -1
-    if (b.lastEnd) return 1
-    return a.member.login.localeCompare(b.member.login)
-  })
+  return rows.sort((first, second) => second.periodMs - first.periodMs ||
+    (first.member.login < second.member.login ? -1 : Number(first.member.login > second.member.login)))
 }

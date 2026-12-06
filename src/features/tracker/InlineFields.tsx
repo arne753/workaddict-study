@@ -118,11 +118,13 @@ function InlineEditor(p: InlineEditProps) {
 /** Project picker that saves on selection. */
 export function InlineProject({
   projects,
+  selectedProject,
   value,
   onSave,
   disabled,
 }: {
   projects: Project[]
+  selectedProject?: Project
   value: string | null
   onSave: (projectId: string | null) => void
   disabled?: boolean
@@ -130,6 +132,7 @@ export function InlineProject({
   return (
     <ProjectPicker
       projects={projects}
+      selectedProject={selectedProject}
       value={value}
       disabled={disabled}
       onChange={(id) => id !== value && onSave(id)}
