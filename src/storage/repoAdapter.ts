@@ -147,7 +147,7 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
-  private deletion?: Awaited<ReturnType<typeof planProjectDeletion>>
+  private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
   private readonly client: string | undefined
@@ -767,24 +767,26 @@ export class RepoAdapter implements StorageAdapter {
     )
   }
   async previewProjectDeletion(ids: readonly string[]): Promise<ProjectDeletionPreview> {
+    const request: NonNullable<typeof this.deletion> = {}
+    this.deletion = request
     await this.assertCan('deleteProjects')
-    this.deletion = undefined
     this.store.invalidate()
     const plan = await planProjectDeletion(this.store, ids)
-    if (plan.preview.isolated) this.deletion = plan
+    if (this.deletion === request && plan.preview.isolated) request.plan = plan
     return structuredClone(plan.preview)
   }
-  async deleteProjects(previewId: string, confirmation: string): Promise<string[]> {
+  async deleteProjects(previewId: string): Promise<string[]> {
     await this.assertCan('deleteProjects')
     if (!this.store.commitIsolatedProjectDeletion) throw new StorageError('forbidden')
-    const plan = this.deletion
-    this.deletion = undefined
+    const plan = this.deletion?.plan
     if (!plan || plan.preview.id !== previewId) throw new StorageError('conflict')
-    if (confirmation !== 'DELETE' || plan.preview.timers.length) throw new StorageError('invalid')
-    await this.store.commitIsolatedProjectDeletion(plan.writes, plan.snapshot)
+    this.deletion = undefined
+    if (plan.preview.timers.length) throw new StorageError('invalid')
+    const projectIds = plan.preview.projects.map(({ id }) => id)
+    await this.store.commitIsolatedProjectDeletion(plan.writes, plan.snapshot, projectIds)
     this.decoded.clear()
     this.history = undefined
-    return plan.preview.projects.map(({ id }) => id)
+    return projectIds
   }
 
   async setTeamTimeZone(zone: string | null): Promise<void> {

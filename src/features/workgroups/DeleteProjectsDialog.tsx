@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useId, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toasts'
 import { formatClock } from '../../domain/time'
 import type { TimeEntry, Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
-import type { ProjectDeletionPreview } from '../../storage'
+import { isStorageError } from '../../storage/errors'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
 import { useErrorText } from '../data/useErrorText'
@@ -20,54 +20,63 @@ export function DeleteProjectsDialog({ selection, workspace, onClose, onDeleted 
   const client = useQueryClient()
   const toast = useToast()
   const errorText = useErrorText()
+  const dialogId = useId()
+  const submitting = useRef(false)
   const [includeHidden, setIncludeHidden] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [preview, setPreview] = useState<ProjectDeletionPreview>()
+  const [deleting, setDeleting] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [error, setError] = useState<string>()
-  const [confirmation, setConfirmation] = useState('')
   const ids = includeHidden ? [...selection.matching, ...selection.hidden] : selection.matching
   const projects = new Map(workspace.projects.map(({ id, name }) => [id, name]))
-  const allowed = preview?.isolated && session.mode === 'demo'
+  const { data: preview, isFetching, error: previewError } = useQuery({
+    queryKey: ['project-deletion-preview', dialogId, revision, ids],
+    queryFn: () => adapter.previewProjectDeletion(ids),
+    enabled: ids.length > 0,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    networkMode: 'always',
+  })
+  const allowed = !deleting && !isFetching && !previewError && session.mode === 'demo' && preview?.isolated && !preview.timers.length
+  const message = previewError ? errorText(previewError) : error
 
-  function clearPreview() { setPreview(undefined); setConfirmation(''); setError(undefined) }
-  async function load() {
-    setBusy(true)
-    clearPreview()
-    try { setPreview(await adapter.previewProjectDeletion(ids)) }
-    catch (failure) { setError(errorText(failure)) }
-    finally { setBusy(false) }
-  }
   async function remove() {
-    if (!allowed || !preview || preview.timers.length || confirmation !== 'DELETE') return
-    setBusy(true)
-    clearPreview()
+    if (!allowed || !preview || submitting.current) return
+    submitting.current = true
+    setDeleting(true)
+    setError(undefined)
+    let deleted: Set<string>
     try {
-      const deleted = new Set(await adapter.deleteProjects(preview.id, confirmation))
-      const favorites = ['project-favorites']
-      await Promise.all([keys.entries, keys.workspace, favorites].map((queryKey) => client.cancelQueries({ queryKey })))
-      client.setQueriesData<TimeEntry[]>({ queryKey: keys.entries }, (entries) => entries?.filter(({ projectId }) => !projectId || !deleted.has(projectId)))
-      client.setQueriesData<string[]>({ queryKey: favorites }, (projects) => projects?.filter((id) => !deleted.has(id)))
-      await Promise.all([keys.entries, keys.workspace, favorites].map((queryKey) => client.invalidateQueries({ queryKey })))
-      toast.info(t('projectAdmin.deleted', { count: deleted.size }))
-      onDeleted()
-    } catch (failure) { setError(errorText(failure)) }
-    finally { setBusy(false) }
+      deleted = new Set(await adapter.deleteProjects(preview.id))
+    } catch (failure) {
+      setError(isStorageError(failure, 'conflict') ? t('projectAdmin.deletePreviewChanged') : errorText(failure))
+      setRevision((current) => current + 1)
+      setDeleting(false)
+      submitting.current = false
+      return
+    }
+    const affected = [keys.entries, keys.workspace, keys.projectFavorites]
+    await Promise.all(affected.map((queryKey) => client.cancelQueries({ queryKey })))
+    client.setQueriesData<TimeEntry[]>({ queryKey: keys.entries }, (entries) => entries?.filter(({ projectId }) => !projectId || !deleted.has(projectId)))
+    client.setQueriesData<string[]>({ queryKey: keys.projectFavorites }, (projects) => projects?.filter((id) => !deleted.has(id)))
+    await Promise.all(affected.map((queryKey) => client.invalidateQueries({ queryKey })))
+    toast.info(t('projectAdmin.deleted', { count: deleted.size }))
+    onDeleted()
   }
 
   return (
-    <Modal title={t('projectAdmin.action_delete')} onClose={onClose} dismissible={!busy} wide>
-      <form className="stack" onSubmit={(event) => { event.preventDefault(); if (!busy) void remove() }}>
+    <Modal title={t('projectAdmin.action_delete')} onClose={onClose} dismissible={!deleting} wide>
+      <div className="stack">
         <p>{t('projectAdmin.deleteExplanation')}</p>
         {session.mode === 'github' && <p className="banner banner-warning" role="note">{t('projectAdmin.deleteBlocked')}</p>}
-        <fieldset className="bulk-fieldset" disabled={busy}>
+        <fieldset className="bulk-fieldset" disabled={deleting}>
           <HiddenSelection count={selection.hidden.length} included={includeHidden}
-            onChange={(value) => { setIncludeHidden(value); clearPreview() }} />
+            onChange={(value) => { setIncludeHidden(value); setError(undefined); setRevision((current) => current + 1) }} />
           {selection.hidden.length > 0 && <details className="small bulk-hidden-names">
             <summary>{t('projectAdmin.hiddenNames')}</summary><ul>{selection.hidden.map((id) => <li key={id}>{projects.get(id) ?? id}</li>)}</ul>
           </details>}
           <div className="row wrap bulk-preview-head">
             <h3>{t('projectAdmin.deletePreview')}</h3>
-            <button type="button" className="btn btn-sm" disabled={!ids.length} onClick={() => void load()}>{t(preview ? 'projectAdmin.reloadPreview' : 'projectAdmin.loadPreview')}</button>
           </div>
           <ul className="bulk-delete-names" aria-label={t('projectAdmin.selected', { count: ids.length })}>
             {(preview?.projects ?? ids.map((id) => ({ id, name: projects.get(id) ?? id }))).map(({ id, name }) => <li key={id} className="chip">{name}</li>)}
@@ -88,19 +97,15 @@ export function DeleteProjectsDialog({ selection, workspace, onClose, onDeleted 
                 {login} · {projects.get(projectId ?? '')} · {dateTime(start)}
               </li>)}</ul>
             </div> : <p className="small muted">{t('projectAdmin.noTimers')}</p>}
-            <label className="field"><span>{t('projectAdmin.typeDelete')}</span>
-              <input className="input" value={confirmation} autoComplete="off" spellCheck={false} disabled={!allowed || preview.timers.length > 0}
-                onChange={(event) => setConfirmation(event.target.value)} />
-            </label>
           </>}
         </fieldset>
-        {busy && <p className="small muted" role="status">{t('common.loading')}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {(isFetching || deleting) && <p className="small muted" role="status">{t('common.loading')}</p>}
+        {message && <p className="form-error" role="alert">{message}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
-          {preview && <button type="submit" className="btn btn-danger" disabled={busy || !allowed || preview.timers.length > 0 || confirmation !== 'DELETE'}>{t('projectAdmin.action_delete')}</button>}
+          <button type="button" className="btn" disabled={deleting} onClick={onClose}>{t('common.cancel')}</button>
+          <button type="button" className="btn btn-danger" disabled={!allowed} onClick={() => void remove()}>{t('projectAdmin.action_delete')}</button>
         </div>
-      </form>
+      </div>
     </Modal>
   )
 }

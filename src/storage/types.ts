@@ -100,7 +100,7 @@ export interface StorageAdapter {
    */
   updateWorkspace(fn: (ws: Workspace) => Workspace, summary: string, strict?: boolean): Promise<Workspace>
   previewProjectDeletion(ids: readonly string[]): Promise<ProjectDeletionPreview>
-  deleteProjects(previewId: string, confirmation: string): Promise<string[]>
+  deleteProjects(previewId: string): Promise<string[]>
   /** Sets or (with null) clears the team time zone in `workspace.json`. Team leaders only. */
   setTeamTimeZone(zone: string | null): Promise<void>
   /** Turns recording of `TimeEntry.addedVia` for AI assistants on or off. Team leaders only. */
@@ -179,7 +179,7 @@ export interface FileStore {
     message: string,
     prepare?: (snapshot: () => Promise<Map<string, string>>) => Promise<string[] | void>,
   ): Promise<void>
-  commitIsolatedProjectDeletion?(files: Map<string, unknown>, expected: Map<string, string>): Promise<void>
+  commitIsolatedProjectDeletion?(files: Map<string, unknown>, expected: Map<string, string>, projectIds: readonly string[]): Promise<void>
   /** Drops any cached snapshot so the next read sees the latest remote state. */
   invalidate(): void
 }

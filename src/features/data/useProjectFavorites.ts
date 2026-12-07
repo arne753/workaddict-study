@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSessionData } from '../auth/AuthContext'
+import { keys } from './hooks'
 import { useErrorToast } from './useErrorText'
 
 type Change = { id: string; favorite: boolean }
@@ -10,7 +11,7 @@ export function useProjectFavorites() {
   const client = useQueryClient()
   const errorToast = useErrorToast()
   const workspace = session.mode === 'github' ? [session.repo.toLowerCase(), session.branch] : ['demo']
-  const key = ['project-favorites', ...workspace, user.login.toLowerCase()]
+  const key = [...keys.projectFavorites, ...workspace, user.login.toLowerCase()]
   const mutationKey = [...key, 'change']
   const preferences = useQuery({
     queryKey: key,

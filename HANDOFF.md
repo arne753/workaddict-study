@@ -15,12 +15,17 @@
 
 React/Vite on static Pages, hash routing, TanStack Query for workspace-local read caches, and the GitHub REST API for repository data. The Cloudflare Worker holds the App client secret and only exchanges OAuth codes. It does not store data or act with an installation credential. OAuth requires state and PKCE S256 tied to the exact callback. The owner intentionally turned off scheduled GitHub App user-token expiration. Saving a workspace on a trusted device stores the access token in the encrypted vault, never a refresh token. Replacing a rejected App credential requires the same GitHub account and an unlocked vault. Revoke the App authorization promptly after device loss or credential compromise.
 
+## Project deletion dialog — December 7, 2026
+
+- The deletion dialog loads its preview on open and offers **Cancel** or **Permanently delete**. It preserves the project, entry, member, duration, date and timer details. A failed stale operation shows the refreshed preview and never retries deletion on its own.
+- The disposable demo rejects duplicate confirmations and commits the backed-up deletion and the stale-reference guard together. The Projects, history/report, and favorite caches refresh afterward. GitHub deletion remains blocked: only an enforced write boundary can prevent old signed-in clients from writing directly. See [the required architecture](DEPLOYMENT.md#enabling-github-backed-permanent-deletion).
+
 ## Bulk project administration — December 7, 2026
 
 - **Projects** supports combined filters, visible-page or all-match selection, and previews for edits, archive/unarchive, creation and access changes. Filter-hidden selections are excluded by default. **Detect study groups from names** recognizes six configured codes and leaves unknown, ambiguous and unmapped rows unchanged. Discovered extra abbreviations are filter-only.
 - Manager writes use the existing `workspace.json` SHA guard and recheck the preview against the latest selected projects. An unrelated workspace update can survive retry; changed targets, duplicates and invalid stored metadata are rejected. No schema, auth, hosting configuration, polling, or data migration was needed.
 - **Permanent deletion is preview-only in every GitHub workspace.** The adapter, not just the button, refuses it. Older authenticated clients can validate a project before a write to a different file, so a deletion commit alone cannot stop a later stale write. No manual flag, mass sign-out or production permissions change was introduced. See [DEPLOYMENT.md](DEPLOYMENT.md) for what would be required to enable it safely.
-- Chrome tested 56 projects and 11,520 generated entries, with separate synthetic admin/Leader/Worker sessions. A disposable in-memory demo also exercised typed deletion and recalculation. The private sandbox check was metadata-only; no production records were accessed. Evidence and release links are recorded in [REVIEW.md](REVIEW.md) and the associated source PR.
+- Chrome tested 56 projects and 11,520 generated entries, with separate synthetic admin/Leader/Worker sessions. A disposable in-memory demo also exercised deletion and recalculation. The private sandbox check was metadata-only; no production records were accessed. Evidence and release links are recorded in [REVIEW.md](REVIEW.md) and the associated source PR.
 
 ## Dashboard project breakdown and API usage — December 6, 2026
 

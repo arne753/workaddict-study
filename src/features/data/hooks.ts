@@ -37,6 +37,7 @@ export const keys = {
   entries: ['entries'] as const,
   entriesRange: (r: DateRange) => ['entries', r.from.toISOString(), r.to.toISOString()] as const,
   entriesAll: ['entries', 'all'] as const,
+  projectFavorites: ['project-favorites'] as const,
   timers: ['timers'] as const,
   timerWrites: ['own-timer'] as const,
   timerTransition: ['own-timer', 'transition'] as const,
