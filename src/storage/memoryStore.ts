@@ -1,5 +1,6 @@
 import type { Member } from '../domain/types'
 import { StorageError } from './errors'
+import { sameProjectDeletionSnapshot } from './projectDeletion'
 import { RepoAdapter } from './repoAdapter'
 import type { Collaborator, FileStore, Identity } from './types'
 
@@ -7,6 +8,7 @@ import type { Collaborator, FileStore, Identity } from './types'
 export class MemoryFileStore implements FileStore {
   private files = new Map<string, { json: string; version: number }>()
   private counter = 0
+  private deletionBackup?: { snapshot: string; after: number }
 
   constructor(initial?: Record<string, unknown>) {
     for (const [path, data] of Object.entries(initial ?? {})) this.put(path, data)
@@ -49,6 +51,24 @@ export class MemoryFileStore implements FileStore {
   }
 
   invalidate(): void {}
+  async commitIsolatedProjectDeletion(writes: Map<string, unknown>, expected: Map<string, string>) {
+    let backup: typeof this.deletionBackup
+    await this.writeMany(writes, 'delete projects in isolated memory', async (snapshot) => {
+      if (!sameProjectDeletionSnapshot(await snapshot(), expected)) throw new StorageError('conflict')
+      const before = JSON.stringify(this.dump())
+      const restored = new MemoryFileStore(JSON.parse(before))
+      if (JSON.stringify(restored.dump()) !== before) throw new StorageError('corruptData')
+      backup = { snapshot: before, after: this.counter + writes.size }
+    })
+    this.deletionBackup = backup
+  }
+  restoreProjectDeletionBackup() {
+    const backup = this.deletionBackup
+    if (!backup || this.counter !== backup.after) throw new StorageError('conflict')
+    const restored = new MemoryFileStore(JSON.parse(backup.snapshot))
+    this.files = new Map([...restored.files].map(([path, contents]) => [path, { ...contents, version: ++this.counter }]))
+    this.deletionBackup = undefined
+  }
 
   /** Raw file contents, for tests and debugging. */
   dump(): Record<string, unknown> {

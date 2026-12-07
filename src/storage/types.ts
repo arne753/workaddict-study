@@ -3,6 +3,7 @@ import type {
   BackupFile,
   DateRange,
   Member,
+  Project,
   Role,
   RunningTimer,
   TimeEntry,
@@ -11,6 +12,17 @@ import type {
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
+export interface ProjectDeletionPreview {
+  id: string
+  projects: Pick<Project, 'id' | 'name'>[]
+  entryCount: number
+  sessionCount: number
+  memberCount: number
+  durationMs: number
+  dateRange?: { first: string; last: string }
+  timers: Pick<RunningTimer, 'login' | 'projectId' | 'start'>[]
+  isolated: boolean
+}
 
 export interface ReassignOptions {
   before?: Date
@@ -86,7 +98,9 @@ export interface StorageAdapter {
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.
    * The team settings (time zone, AI entry marking) are kept as stored.
    */
-  updateWorkspace(fn: (ws: Workspace) => Workspace, summary: string): Promise<Workspace>
+  updateWorkspace(fn: (ws: Workspace) => Workspace, summary: string, strict?: boolean): Promise<Workspace>
+  previewProjectDeletion(ids: readonly string[]): Promise<ProjectDeletionPreview>
+  deleteProjects(previewId: string, confirmation: string): Promise<string[]>
   /** Sets or (with null) clears the team time zone in `workspace.json`. Team leaders only. */
   setTeamTimeZone(zone: string | null): Promise<void>
   /** Turns recording of `TimeEntry.addedVia` for AI assistants on or off. Team leaders only. */
@@ -165,6 +179,7 @@ export interface FileStore {
     message: string,
     prepare?: (snapshot: () => Promise<Map<string, string>>) => Promise<string[] | void>,
   ): Promise<void>
+  commitIsolatedProjectDeletion?(files: Map<string, unknown>, expected: Map<string, string>): Promise<void>
   /** Drops any cached snapshot so the next read sees the latest remote state. */
   invalidate(): void
 }

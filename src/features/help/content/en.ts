@@ -175,17 +175,14 @@ const en: HelpContent = {
         heading: 'Create or assign subjects',
         blocks: [
           'Create a subject with a name and a color. Choose Everyone in the workspace or select one or more study groups before saving.',
-          'To move imported subjects in bulk, select them, click Assign access, and choose Selected study groups only. This replaces sharing and old individual exceptions for just the selected subjects.',
+          'Team Leaders can filter by project name, study direction, group, status or access. Select the matching subjects and choose Assign groups. Make exclusive to selected groups clears shared and individual access; add, remove and replace groups only affect group assignments. Detect study groups from names skips unknown or conflicting codes.',
+          'Add projects in bulk accepts one name per line and lets you correct access, names and colors in the preview. Archive hides subjects from the picker but keeps past time and favorites. Permanent deletion is preview-only in GitHub workspaces.',
         ],
       },
       {
         heading: 'Manage group membership',
         blocks: [
           'Use Edit groups by a name on People to add or remove that person. Select several names and click Add to group to add them together. Past entries and team activity stay visible.',
-          {
-            link: '/people',
-            label: 'Open People',
-          },
         ],
       },
     ],

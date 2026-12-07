@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
 import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
+import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
@@ -102,10 +103,10 @@ try {
     return api
   }
 
-  async function visit(api, login = 'student-1', { period, ...contextOptions } = {}) {
+  async function visit(api, login = 'student-1', { period, signedOut = false, ...contextOptions } = {}) {
     const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
-    await context.addInitScript(({ login, period }) => {
-      sessionStorage.setItem('workaddict.session', JSON.stringify({
+    await context.addInitScript(({ login, period, signedOut }) => {
+      if (!signedOut) sessionStorage.setItem('workaddict.session', JSON.stringify({
         mode: 'github', repo: 'synthetic/study-benchmark', branch: 'main', token: `local-benchmark-${login}`,
       }))
       const periodKey = `workaddict.dashboard-period:${JSON.stringify(['synthetic/study-benchmark', 'main', login])}`
@@ -122,7 +123,7 @@ try {
           window.dashboardFrames.push({ preset, duration, ms: performance.now() })
         }
       }).observe(document, { childList: true, subtree: true, characterData: true })
-    }, { login, period })
+    }, { login, period, signedOut })
     await context.route('**/*', async (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -170,7 +171,9 @@ try {
     assert.fail(label)
   }
 
-  if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {
+  if (process.env.STUDY_BENCH_BULK === '1') {
+    await verifyBulkProjects({ fixture, visit, origin, arrive: arrived })
+  } else if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {
     const api = dashboardFixture()
     const { context, page } = await visit(api)
     try {
