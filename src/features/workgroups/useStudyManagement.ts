@@ -5,19 +5,19 @@ import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useUpdateWorkspace, useWorkspace } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
 
-export function useStudyManagement() {
+export function useStudyManagement(options?: { optimistic?: boolean }) {
   const { t } = useI18n()
   const { adapter } = useSessionData()
   const access = useAccess()
   const workspace = useWorkspace()
   const toast = useToast()
   const onError = useErrorToast()
-  const update = useUpdateWorkspace()
+  const update = useUpdateWorkspace(options)
   const canManage = !adapter.readOnly && access.can('manageWorkspace')
-  const save = async (fn: (workspace: Workspace) => Workspace, summary: string) => {
+  const save = async (fn: (workspace: Workspace) => Workspace, summary: string, strict?: boolean) => {
     try {
-      await update.mutateAsync({ fn, summary })
-      toast.info(t('study.saved'))
+      await update.mutateAsync({ fn, summary, strict })
+      toast.info(t(strict ? 'projectAdmin.saved' : 'study.saved'))
       return true
     } catch (error) {
       onError(error)

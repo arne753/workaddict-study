@@ -19,11 +19,13 @@ import {
   type Workspace,
 } from '../domain/types'
 import { isStorageError, StorageError } from './errors'
+import { planProjectDeletion } from './projectDeletion'
 import type {
   DataProblem,
   FileStore,
   Identity,
   ImportData,
+  ProjectDeletionPreview,
   ReassignOptions,
   StorageAdapter,
   TeamRoles,
@@ -145,6 +147,7 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
+  private deletion?: Awaited<ReturnType<typeof planProjectDeletion>>
 
   private readonly store: FileStore
   private readonly client: string | undefined
@@ -231,6 +234,7 @@ export class RepoAdapter implements StorageAdapter {
     codec: Codec<T, R>,
     fn: (current: T | null) => T,
     message: string,
+    strict = false,
   ): Promise<T> {
     let result!: T
     await this.store.write<unknown>(
@@ -238,7 +242,7 @@ export class RepoAdapter implements StorageAdapter {
       (raw) => {
         if (raw === null) return (result = fn(null))
         const d = codec.decode(raw, path)
-        if (d.unreadable) throw new StorageError('corruptData', `${path} cannot be read`, { path })
+        if (d.unreadable || (strict && d.issues > 0)) throw new StorageError('corruptData', `${path} cannot be safely updated`, { path })
         result = fn(d.value)
         return codec.encode(result, d.rest)
       },
@@ -751,7 +755,7 @@ export class RepoAdapter implements StorageAdapter {
     return (await this.readFile(PATHS.workspace, workspaceCodec)) ?? EMPTY_WORKSPACE
   }
 
-  async updateWorkspace(fn: (ws: Workspace) => Workspace, summary: string): Promise<Workspace> {
+  async updateWorkspace(fn: (ws: Workspace) => Workspace, summary: string, strict = false): Promise<Workspace> {
     const me = await this.assertCan('manageWorkspace')
     return this.writeFile(
       PATHS.workspace,
@@ -759,7 +763,28 @@ export class RepoAdapter implements StorageAdapter {
       // Projects and tags only: team leaders change the team settings with their own methods.
       (cur) => ({ ...withoutTeamSettings(fn(cur ?? EMPTY_WORKSPACE)), ...teamSettings(cur) }),
       `workspace: ${summary} (${me.login})`,
+      strict,
     )
+  }
+  async previewProjectDeletion(ids: readonly string[]): Promise<ProjectDeletionPreview> {
+    await this.assertCan('deleteProjects')
+    this.deletion = undefined
+    this.store.invalidate()
+    const plan = await planProjectDeletion(this.store, ids)
+    if (plan.preview.isolated) this.deletion = plan
+    return structuredClone(plan.preview)
+  }
+  async deleteProjects(previewId: string, confirmation: string): Promise<string[]> {
+    await this.assertCan('deleteProjects')
+    if (!this.store.commitIsolatedProjectDeletion) throw new StorageError('forbidden')
+    const plan = this.deletion
+    this.deletion = undefined
+    if (!plan || plan.preview.id !== previewId) throw new StorageError('conflict')
+    if (confirmation !== 'DELETE' || plan.preview.timers.length) throw new StorageError('invalid')
+    await this.store.commitIsolatedProjectDeletion(plan.writes, plan.snapshot)
+    this.decoded.clear()
+    this.history = undefined
+    return plan.preview.projects.map(({ id }) => id)
   }
 
   async setTeamTimeZone(zone: string | null): Promise<void> {

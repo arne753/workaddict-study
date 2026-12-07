@@ -188,17 +188,14 @@ const de: HelpContent = {
         heading: 'Fächer anlegen und zuweisen',
         blocks: [
           'Lege ein Fach mit Namen und Farbe an. Wähle alle im Arbeitsbereich oder eine oder mehrere Lerngruppen und speichere.',
-          'Markiere importierte Fächer und wähle Zugriff zuweisen und dann nur ausgewählte Lerngruppen. Dies ersetzt nur für diese Fächer die Freigabe und bisherige Einzelzuordnungen.',
+          'Teamleitungen können nach Projektnamen, Studienrichtung, Gruppe, Status und Zugriff filtern. Markiere die passenden Fächer und wähle Gruppen zuweisen. Nur ausgewählten Gruppen freigeben entfernt allgemeine und individuelle Freigaben; Hinzufügen, Entfernen und Ersetzen ändern nur Gruppenzuweisungen. Die automatische Zuordnung überspringt unbekannte und widersprüchliche Codes.',
+          'Unter Mehrere Projekte hinzufügen kannst du einen Namen pro Zeile einfügen und Zugriff, Namen und Farben in der Vorschau korrigieren. Archivieren blendet Fächer in der Auswahl aus, ohne Lernzeiten oder Favoriten zu löschen. Endgültiges Löschen ist in GitHub-Arbeitsbereichen nur als Vorschau verfügbar.',
         ],
       },
       {
         heading: 'Mitglieder einteilen',
         blocks: [
           'Mit Gruppen bearbeiten änderst du die Gruppen einer Person. Markiere mehrere Mitglieder und wähle Zur Gruppe hinzufügen, um sie gemeinsam zuzuweisen. Verlauf und Aktivitäten bleiben sichtbar.',
-          {
-            link: '/people',
-            label: 'Mitglieder öffnen',
-          },
         ],
       },
     ],

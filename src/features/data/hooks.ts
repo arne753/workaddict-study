@@ -476,13 +476,17 @@ export function useDiscardOthersTimer(feedback?: MutationFeedback<boolean>) {
   })
 }
 
-export function useUpdateWorkspace() {
+export function useUpdateWorkspace({ optimistic = true }: { optimistic?: boolean } = {}) {
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ fn, summary }: { fn: (ws: Workspace) => Workspace; summary: string }) =>
-      adapter.updateWorkspace(fn, summary),
+    mutationFn: ({ fn, summary, strict }: { fn: (ws: Workspace) => Workspace; summary: string; strict?: boolean }) =>
+      adapter.updateWorkspace(fn, summary, strict),
     onMutate: async ({ fn }) => {
+      if (!optimistic) {
+        await qc.cancelQueries({ queryKey: keys.workspace })
+        return
+      }
       const snap = await snapshot(qc, keys.workspace)
       qc.setQueryData<Workspace>(keys.workspace, (old) => (old ? fn(old) : old))
       return snap

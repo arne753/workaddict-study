@@ -1,5 +1,12 @@
 # Study edition changelog
 
+## Bulk project administration — 2026-12-07
+
+- Filter Projects by name, prefix/suffix, multiple direction codes, group, archive status and access. Select the current page or every match; a batch excludes hidden selections unless explicitly included.
+- Preview bulk color and name edits, archiving/unarchiving, shared and group-only assignment, and automatic exclusive assignment from recognized codes. Paste up to 500 projects and correct individual rows before saving.
+- Project batches use one guarded workspace write. Existing IDs, entries, running timers, favorites and unrelated metadata remain unchanged.
+- GitHub administrators can preview the impact of permanent deletion. GitHub execution stays blocked because older browser releases still have direct write access. Backed-up execution is exercised only in isolated, disposable demo memory.
+
 ## Dashboard project breakdown and API usage — 2026-12-06
 
 - Dashboard bars show project-colored time, scaled to the top member. Hover, focus or tap to see exact project durations and personal percentages, including active, archived, removed and unassigned project time.

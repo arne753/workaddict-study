@@ -12,11 +12,12 @@ export type Action =
   | 'stopOthersTimer'
   | 'filterByMember'
   | 'assignRoles'
+  | 'deleteProjects'
 
 export const STUDY_ROLES = ['worker', 'leader'] as const
 type StudyRole = (typeof STUDY_ROLES)[number]
 
-const MIN_ROLE: Record<Exclude<Action, 'assignRoles'>, StudyRole> = {
+const MIN_ROLE: Record<Exclude<Action, 'assignRoles' | 'deleteProjects'>, StudyRole> = {
   editOthersEntries: 'leader',
   manageWorkspace: 'leader',
   import: 'leader',
@@ -54,6 +55,6 @@ export function accessFor(login: string, roles: Record<string, Role>, owners: Re
 
 /** Whether `access` allows `action`. Assigning roles is reserved for owners, not a role. */
 export function can(access: Access, action: Action): boolean {
-  if (action === 'assignRoles') return access.owner
+  if (action === 'assignRoles' || action === 'deleteProjects') return access.owner
   return MIN_ROLE[action] === 'worker' || (MIN_ROLE[action] === 'leader' && access.role === 'leader')
 }
