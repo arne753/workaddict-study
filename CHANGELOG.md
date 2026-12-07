@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Project deletion dialog — 2026-12-07
+
+- Load the full preview automatically and confirm with one click, without typing anything. If the preview goes stale, refresh it without retrying the delete.
+- In the disposable demo, prevent duplicate commits and reject writes that try to restore deleted project references. Refresh project, activity and favorite caches after success. GitHub workspaces remain preview-only.
+
 ## Bulk project administration — 2026-12-07
 
 - Filter Projects by name, prefix/suffix, multiple direction codes, group, archive status and access. Select the current page or every match; a batch excludes hidden selections unless explicitly included.

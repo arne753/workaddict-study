@@ -2,6 +2,13 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Project deletion dialog — December 7, 2026
+
+- **Response:** Replaced typed confirmation and manual preview buttons with an automatic, unchanged impact preview and two actions. A delete is a single explicit click after a valid preview; a stale result refreshes the preview without retrying the operation.
+- **Safety:** The disposable demo consumes the newest preview once and atomically checks its snapshot, verifies a recoverable backup, applies the deletion, and fences deleted IDs. Pending or later writes cannot recreate their timers, records, grants or favorites. Unrelated projects remain writable. GitHub still exposes only an admin preview: the current Contents API write checks the target file's SHA, not the workspace/project state. No browser-only fix can fence already-authenticated direct writers; the [architecture and release gate](DEPLOYMENT.md#enabling-github-backed-permanent-deletion) describes the required server-side boundary.
+- **Chrome evidence:** The synthetic GitHub dialog showed both selected projects, 408 entries, 12 members, 204 hours and the running-timer warning; it offered two buttons, no textbox and no write. Reopening used no additional history blob downloads. In the demo, one click removed the selected project from Projects, the Dashboard breakdown and Statistics; the unrelated project remained.
+- **Data boundary:** No production projects, entries, credentials, permissions or data repository were accessed or changed. Browser checks use only a synthetic REST fixture and the disposable demo.
+
 ## Bulk project administration — December 7, 2026
 
 - **Response:** Reuse the current Projects page, role guards and workspace file. Combine direction, group, status and access filters with a stable selected-ID set; previews explicitly opt in to rows hidden by filters. Distinguish additive/removal group operations from exclusive access, which clears shared and individual grants. Auto-assignment applies only when one recognized edge code maps to exactly one existing group. Extra detected abbreviations never grant access.

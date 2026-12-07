@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryAdapter, MemoryFileStore } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
+import { keys } from '../data/hooks'
 import { AssignedProjectPicker } from '../tracker/EntryFields'
 import ProjectsPage from './ProjectsPage'
 
@@ -184,6 +186,60 @@ describe('Projects', () => {
     expect(workspace.study!.groups.at(-1)?.projectIds).toEqual(created.slice(0, 2).map(({ id }) => id))
     expect(workspace.study!.sharedProjectIds).toContain(created[2]?.id)
   })
+
+  it('loads the deletion preview automatically, then confirms once and refreshes the affected caches', async () => {
+    const { manager, store } = setup()
+    const untouched = { ...entry, id: 'retain', projectId: 'Calculus' }
+    await store.write('entries/carol/2026-03.json', () => [entry, untouched])
+    await store.write('preferences/alice.json', () => ({ favoriteProjectIds: ['Dynamics', 'Calculus'] }))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const range = keys.entriesRange({ from: new Date('2026-03-01'), to: new Date('2026-04-01') })
+    const favorites = [...keys.projectFavorites, 'demo', 'alice']
+    client.setQueryData(keys.entriesAll, [entry, untouched])
+    client.setQueryData(range, [entry, untouched])
+    client.setQueryData(favorites, ['Dynamics', 'Calculus'])
+    const remove = vi.spyOn(manager, 'deleteProjects')
+    await renderWithSession(<ProjectsPage />, manager, client)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Dynamics' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const confirm = dialog.getByRole('button', { name: 'Permanently delete' })
+    expect(confirm).toBeDisabled()
+    expect(dialog.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Permanently delete'])
+    expect(dialog.queryByRole('textbox')).toBeNull()
+    expect(await dialog.findByText('Stored entries')).toBeVisible()
+    expect(dialog.getByText('02:00:00')).toBeVisible()
+    expect(dialog.getByText('Affected members')).toBeVisible()
+    expect(confirm).toBeEnabled()
+    act(() => { fireEvent.click(confirm); fireEvent.click(confirm) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('rowheader', { name: 'Dynamics' })).toBeNull()
+    expect(client.getQueryData(keys.entriesAll)).toEqual([untouched])
+    expect(client.getQueryData(range)).toEqual([untouched])
+    expect(client.getQueryData(favorites)).toEqual(['Calculus'])
+  })
+
+  it('refreshes a stale deletion preview without automatically retrying the delete', async () => {
+    const { manager, store } = setup()
+    const remove = vi.spyOn(manager, 'deleteProjects')
+    await renderWithSession(<ProjectsPage />, manager)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Dynamics' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Permanently delete' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await dialog.findByText('02:00:00')
+    await store.write('entries/carol/2026-03.json', () => [entry, { ...entry, id: 'concurrent' }])
+    const confirm = dialog.getByRole('button', { name: 'Permanently delete' })
+    fireEvent.click(confirm)
+    expect(await dialog.findByText('04:00:00')).toBeVisible()
+    expect(dialog.getByRole('alert')).toBeVisible()
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(await manager.listAllEntries()).toHaveLength(2)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await manager.listAllEntries()).toEqual([])
+  })
+
   it('rejects a stale bulk preview instead of overwriting a concurrent edited project', async () => {
     const { manager } = setup()
     await renderWithSession(<ProjectsPage />, manager)

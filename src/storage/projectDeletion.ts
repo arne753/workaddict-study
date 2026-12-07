@@ -5,6 +5,26 @@ import { StorageError } from './errors'
 import type { FileStore, ProjectDeletionPreview } from './types'
 import { entriesCodec, isLogin, ownerOfPath, timerCodec, workspaceCodec, type Codec } from './validate'
 
+const entryFile = (path: string) => /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(path) && isLogin(ownerOfPath(path))
+const timerFile = (path: string) => /^timers\/[^/]+\.json$/.test(path) && isLogin(ownerOfPath(path))
+const preferenceFile = (path: string) => /^preferences\/[^/]+\.json$/.test(path) && isLogin(path.slice('preferences/'.length, -'.json'.length))
+const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+  ? value as Record<string, unknown> : undefined
+
+export function referencesDeletedProject(path: string, value: unknown, deleted: ReadonlySet<string>) {
+  const removed = (id: unknown) => typeof id === 'string' && deleted.has(id)
+  const contains = (list: unknown, match = removed) => Array.isArray(list) && list.some(match)
+  if (entryFile(path)) return contains(value, (entry) => removed(record(entry)?.projectId))
+  if (timerFile(path)) return removed(record(value)?.projectId)
+  if (preferenceFile(path)) return contains(record(value)?.favoriteProjectIds)
+  if (path !== 'workspace.json') return false
+  const workspace = record(value)
+  const study = record(workspace?.study)
+  const hasGrant = (grant: unknown) => contains(record(grant)?.projectIds)
+  return contains(workspace?.projects, (project) => removed(record(project)?.id)) ||
+    contains(study?.sharedProjectIds) || contains(study?.groups, hasGrant) || contains(study?.direct, hasGrant)
+}
+
 export function sameProjectDeletionSnapshot(current: Map<string, string>, expected: Map<string, string>) {
   return current.size === expected.size && [...expected].every(([path, version]) => current.get(path) === version)
 }
@@ -38,7 +58,7 @@ export async function planProjectDeletion(store: FileStore, ids: readonly string
   const timers: ProjectDeletionPreview['timers'] = []
   let entryCount = 0, first = Infinity, last = -Infinity
   await Promise.all([...snapshot.keys()].map(async (path) => {
-    if (/^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(path) && isLogin(ownerOfPath(path))) {
+    if (entryFile(path)) {
       const entries = await decode(path, entriesCodec)
       const remaining = entries.value.filter((entry) => {
         if (entry.projectId === null || !selected.has(entry.projectId)) {
@@ -54,12 +74,12 @@ export async function planProjectDeletion(store: FileStore, ids: readonly string
         return false
       })
       if (remaining.length !== entries.value.length) writes.set(path, entriesCodec.encode(remaining, entries.rest))
-    } else if (/^timers\/[^/]+\.json$/.test(path) && isLogin(ownerOfPath(path))) {
+    } else if (timerFile(path)) {
       const { value: timer } = await decode(path, timerCodec)
       if (timer?.projectId && selected.has(timer.projectId)) {
         timers.push({ login: timer.login, projectId: timer.projectId, start: timer.start })
       }
-    } else if (/^preferences\/[^/]+\.json$/.test(path) && isLogin(path.slice('preferences/'.length, -'.json'.length))) {
+    } else if (preferenceFile(path)) {
       const raw = await store.read<Record<string, unknown>>(path, snapshot)
       if (raw && Array.isArray(raw.favoriteProjectIds)) {
         const filtered = raw.favoriteProjectIds.filter((id: unknown) => typeof id !== 'string' || !selected.has(id))

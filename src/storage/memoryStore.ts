@@ -1,6 +1,6 @@
 import type { Member } from '../domain/types'
 import { StorageError } from './errors'
-import { sameProjectDeletionSnapshot } from './projectDeletion'
+import { referencesDeletedProject, sameProjectDeletionSnapshot } from './projectDeletion'
 import { RepoAdapter } from './repoAdapter'
 import type { Collaborator, FileStore, Identity } from './types'
 
@@ -8,18 +8,29 @@ import type { Collaborator, FileStore, Identity } from './types'
 export class MemoryFileStore implements FileStore {
   private files = new Map<string, { json: string; version: number }>()
   private counter = 0
-  private deletionBackup?: { snapshot: string; after: number }
+  private deletedProjects = new Set<string>()
+  private deletionBackup?: { snapshot: string; deletedProjects: Set<string>; after: number }
 
   constructor(initial?: Record<string, unknown>) {
-    for (const [path, data] of Object.entries(initial ?? {})) this.put(path, data)
+    for (const [path, data] of Object.entries(initial ?? {})) this.put(path, JSON.stringify(data))
   }
 
-  private put(path: string, data: unknown) {
-    this.files.set(path, { json: JSON.stringify(data), version: ++this.counter })
+  private put(path: string, json: string) {
+    this.files.set(path, { json, version: ++this.counter })
+  }
+
+  private encodeWrite(path: string, data: unknown, deleted = this.deletedProjects) {
+    const json = JSON.stringify(data)
+    if (deleted.size && referencesDeletedProject(path, JSON.parse(json), deleted)) throw new StorageError('projectNotAssigned')
+    return json
+  }
+
+  private fileVersions() {
+    return new Map([...this.files].map(([path, file]) => [path, String(file.version)]))
   }
 
   async listFiles(): Promise<Map<string, string>> {
-    return new Map([...this.files].map(([p, f]) => [p, String(f.version)]))
+    return this.fileVersions()
   }
 
   async read<T>(path: string): Promise<T | null> {
@@ -30,8 +41,9 @@ export class MemoryFileStore implements FileStore {
   async write<T>(path: string, fn: (current: T | null) => T): Promise<T> {
     const current = this.files.get(path)
     const next = fn(current ? JSON.parse(current.json) as T : null)
-    this.put(path, next)
-    return JSON.parse(JSON.stringify(next)) as T
+    const json = this.encodeWrite(path, next)
+    this.put(path, json)
+    return JSON.parse(json) as T
   }
 
   async writeMany(
@@ -43,30 +55,32 @@ export class MemoryFileStore implements FileStore {
       const version = this.counter
       const deletes = (await prepare?.(() => this.listFiles())) ?? []
       if (version !== this.counter) continue
+      const staged = [...files].map(([path, data]) => ({ path, json: this.encodeWrite(path, data) }))
       for (const path of deletes) if (this.files.delete(path)) this.counter++
-      for (const [path, data] of files) this.put(path, data)
+      for (const { path, json } of staged) this.put(path, json)
       return
     }
     throw new StorageError('conflict')
   }
 
   invalidate(): void {}
-  async commitIsolatedProjectDeletion(writes: Map<string, unknown>, expected: Map<string, string>) {
-    let backup: typeof this.deletionBackup
-    await this.writeMany(writes, 'delete projects in isolated memory', async (snapshot) => {
-      if (!sameProjectDeletionSnapshot(await snapshot(), expected)) throw new StorageError('conflict')
-      const before = JSON.stringify(this.dump())
-      const restored = new MemoryFileStore(JSON.parse(before))
-      if (JSON.stringify(restored.dump()) !== before) throw new StorageError('corruptData')
-      backup = { snapshot: before, after: this.counter + writes.size }
-    })
-    this.deletionBackup = backup
+  async commitIsolatedProjectDeletion(writes: Map<string, unknown>, expected: Map<string, string>, projectIds: readonly string[]) {
+    if (!sameProjectDeletionSnapshot(this.fileVersions(), expected)) throw new StorageError('conflict')
+    const snapshot = JSON.stringify(this.dump())
+    const restored = new MemoryFileStore(JSON.parse(snapshot))
+    if (JSON.stringify(restored.dump()) !== snapshot) throw new StorageError('corruptData')
+    const deleted = new Set([...this.deletedProjects, ...projectIds])
+    const staged = [...writes].map(([path, data]) => ({ path, json: this.encodeWrite(path, data, deleted) }))
+    for (const { path, json } of staged) this.put(path, json)
+    this.deletionBackup = { snapshot, deletedProjects: this.deletedProjects, after: this.counter }
+    this.deletedProjects = deleted
   }
   restoreProjectDeletionBackup() {
     const backup = this.deletionBackup
     if (!backup || this.counter !== backup.after) throw new StorageError('conflict')
     const restored = new MemoryFileStore(JSON.parse(backup.snapshot))
     this.files = new Map([...restored.files].map(([path, contents]) => [path, { ...contents, version: ++this.counter }]))
+    this.deletedProjects = backup.deletedProjects
     this.deletionBackup = undefined
   }
 
