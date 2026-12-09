@@ -29,6 +29,14 @@ describe('shared study ranges', () => {
     expect(rangeKeys(studyRange({ preset: 'allTime' }, clock, zone, bounds), zone)).toEqual({ from: '2026-02-02', to: '2027-02-01' })
   })
 
+  it('keeps All time valid when a record contains a malformed or reversed timestamp', () => {
+    const valid = { start: '2024-02-03T03:00:00Z', end: '2024-02-03T04:30:00Z' }
+    const entries = [{ start: 'invalid', end: valid.end },
+      { start: valid.start, end: 'invalid' }, { start: valid.end, end: valid.start }, valid]
+    expect(rangeKeys(studyRange({ preset: 'allTime' }, clock, zone, entryBounds(entries)), zone))
+      .toEqual({ from: '2024-02-03', to: '2027-01-04' })
+  })
+
   it('keeps date keys inclusive and preserves the 23/25 hour DST days', () => {
     for (const [day, hours] of [['2026-03-29', 23], ['2026-10-25', 25]] as const) {
       const range = studyRange({ preset: 'custom', custom: { from: day, to: day } }, clock, zone)

@@ -174,7 +174,8 @@ export function useTimers() {
       ...(confirmed ?? []).filter((item) => item.login !== login), ...(timer ? [timer] : []),
     ]
   }, [confirmed, pending, login])
-  return { data, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess, isError: query.isError }
+  return { data, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess,
+    isError: query.isError, error: query.error, isPaused: query.isPaused }
 }
 
 export function useLastTimerSync() {
@@ -189,8 +190,10 @@ export function useMyTimer(): RunningTimer | null {
 
 /** Id → object lookups; unknown ids (deleted items) resolve to undefined. */
 export function useLookups() {
-  const { data: ws, isError: workspaceError } = useWorkspace()
-  const { data: members, isError: membersError } = useMembers()
+  const { data: ws, error: workspaceError, isPaused: workspacePaused } = useWorkspace()
+  const { data: members, error: membersError, isPaused: membersPaused } = useMembers()
+  const error = workspaceError ?? membersError
+  const isPaused = workspacePaused || membersPaused
   return useMemo(() => {
     const projects = new Map<string, Project>((ws?.projects ?? []).map((p) => [p.id, p]))
     const tags = new Map<string, Tag>((ws?.tags ?? []).map((t) => [t.id, t]))
@@ -199,12 +202,13 @@ export function useLookups() {
       workspace: ws,
       members: members ?? [],
       membersLoaded: members !== undefined,
-      isError: workspaceError || membersError,
+      error,
+      isPaused,
       project: (id: string | null) => (id ? projects.get(id) : undefined),
       tag: (id: string) => tags.get(id),
       member: (login: string): Member => memberMap.get(login) ?? { login, avatarUrl: null },
     }
-  }, [ws, members, workspaceError, membersError])
+  }, [ws, members, error, isPaused])
 }
 
 // ---- optimistic cache helpers ---------------------------------------------

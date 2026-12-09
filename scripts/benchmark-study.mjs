@@ -3,11 +3,15 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
+import { verifyStudyBrowser } from './verify-study-browser.mjs'
 import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 
 const require = createRequire(import.meta.url)
-const { chromium } = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
+const browsers = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
+const verifyBrowser = process.argv.includes('--verify-browser')
+const engine = process.env.STUDY_BROWSER || (verifyBrowser ? 'webkit' : 'chromium')
+assert(['webkit', 'chromium', 'firefox', 'edge'].includes(engine))
 const samples = Number(process.env.STUDY_BENCH_SAMPLES || 3)
 const latency = Number(process.env.STUDY_BENCH_LATENCY || 25)
 const now = new Date()
@@ -24,8 +28,10 @@ try {
   const { FakeGitHub } = await loader.ssrLoadModule('/src/storage/github/fakeGitHub.ts')
   server = await preview({ preview: { host: '127.0.0.1', port: 4195, open: false } })
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await chromium.launch({ executablePath: process.env.STUDY_CHROME_PATH })
-  console.log(`Chromium ${browser.version()}; ${samples} sample(s); simulated ${latency}ms per REST request; 12 users × 24 months × 40 entries`)
+  browser = await browsers[engine === 'edge' ? 'chromium' : engine].launch(engine === 'edge' ? { channel: 'msedge' }
+    : { executablePath: engine === 'chromium' ? process.env.STUDY_CHROME_PATH : undefined })
+  console.log(verifyBrowser ? `${engine} ${browser.version()}; synthetic workspace` :
+    `${engine} ${browser.version()}; ${samples} sample(s); simulated ${latency}ms per REST request; 12 users × 24 months × 40 entries`)
 
   const routes = {
     Tracker: ['', '.entry'],
@@ -103,14 +109,20 @@ try {
     return api
   }
 
-  async function visit(api, login = 'student-1', { period, signedOut = false, ...contextOptions } = {}) {
+  async function visit(api, login = 'student-1', { period, signedOut = false, seedOnce = false, ...contextOptions } = {}) {
     const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
-    await context.addInitScript(({ login, period, signedOut }) => {
-      if (!signedOut) sessionStorage.setItem('workaddict.session', JSON.stringify({
-        mode: 'github', repo: 'synthetic/study-benchmark', branch: 'main', token: `local-benchmark-${login}`,
-      }))
+    await context.addInitScript(({ login, period, signedOut, seedOnce }) => {
+      const loginSeeded = 'study-browser-login-seeded'
+      if (!signedOut && !(seedOnce && localStorage.getItem(loginSeeded))) {
+        sessionStorage.setItem('workaddict.session', JSON.stringify({
+          mode: 'github', repo: 'synthetic/study-benchmark', branch: 'main', token: `local-benchmark-${login}`,
+        }))
+        if (seedOnce) localStorage.setItem(loginSeeded, '1')
+      }
       const periodKey = `workaddict.dashboard-period:${JSON.stringify(['synthetic/study-benchmark', 'main', login])}`
-      if (period && localStorage.getItem(periodKey) === null) localStorage.setItem(periodKey, JSON.stringify({ preset: period }))
+      if (period && localStorage.getItem(periodKey) === null) {
+        localStorage.setItem(periodKey, JSON.stringify(typeof period === 'string' ? { preset: period } : period))
+      }
       window.dashboardFrames = []
       new MutationObserver(() => {
         const preset = document.querySelector('.dashboard-head .range-trigger strong')?.textContent
@@ -123,7 +135,7 @@ try {
           window.dashboardFrames.push({ preset, duration, ms: performance.now() })
         }
       }).observe(document, { childList: true, subtree: true, characterData: true })
-    }, { login, period, signedOut })
+    }, { login, period, signedOut, seedOnce })
     await context.route('**/*', async (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -138,13 +150,16 @@ try {
       const path = `${method} ${url.pathname}`
       api.calls.push(path)
       api.callTimes.push(performance.now())
+      if (api.stall?.(method, url.pathname)) return
       await pause(api.delay?.(method, url.pathname) ?? latency)
       const failure = api.fail?.(method, url.pathname, headers)
       const meta = { ...cors, ...api.rateLimit?.(method, url.pathname) }
       if (failure) return route.fulfill({ status: failure, headers: meta,
         json: { message: failure === 429 ? 'Simulated secondary rate limit' : 'Simulated failure' } })
       const etag = method === 'GET' && /\/git\/ref\/heads\//.test(url.pathname) ? `"${api.head}"` : undefined
-      if (etag && headers['if-none-match'] === etag) return route.fulfill({ status: 304, headers: { ...meta, etag } })
+      if ((engine === 'chromium' || engine === 'edge') && etag && headers['if-none-match'] === etag) {
+        return route.fulfill({ status: 304, headers: { ...meta, etag } })
+      }
       const response = await api.fetch(url.href, { method, headers, body: request.postData() ?? undefined })
       return route.fulfill({ status: response.status, headers: { ...meta,
         ...(etag ? { etag } : {}), 'content-type': 'application/json' }, body: await response.text() })
@@ -171,7 +186,11 @@ try {
     assert.fail(label)
   }
 
-  if (process.env.STUDY_BENCH_BULK === '1') {
+  if (verifyBrowser) {
+    const { GITHUB_READ_TIMEOUT_MS } = await loader.ssrLoadModule('/src/storage/github/client.ts')
+    await verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout: GITHUB_READ_TIMEOUT_MS,
+      mobile: engine === 'webkit' ? browsers.devices['iPhone 13'] : undefined })
+  } else if (process.env.STUDY_BENCH_BULK === '1') {
     await verifyBulkProjects({ fixture, visit, origin, arrive: arrived })
   } else if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {
     const api = dashboardFixture()

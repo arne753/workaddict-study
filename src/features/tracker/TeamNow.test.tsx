@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { addDays, format, setHours, startOfDay } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Member, RunningTimer } from '../../domain/types'
 import '../../i18n'
-import { createMemoryAdapter, MemoryFileStore } from '../../storage'
+import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
 import { TeamNow } from './TeamNow'
 import { TrackerPage } from './TrackerPage'
@@ -58,6 +59,39 @@ describe('team now block', () => {
     await renderWithSession(<TrackerPage />, adapter)
     expect(await screen.findByRole('heading', { name: 'Tracker' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Team now' })).toBeNull()
+  })
+
+  it('explains a timed-out archive read and retries only the failed query', async () => {
+    const { adapter } = setup(bob, [timer('carol', new Date(Date.now() - 60_000), 'Review')])
+    const history = vi.spyOn(adapter, 'listAllEntries').mockRejectedValueOnce(new StorageError('timeout'))
+    const members = vi.spyOn(adapter, 'listMembers')
+    const timers = vi.spyOn(adapter, 'listTimers')
+    await renderWithSession(<TeamNow />, adapter)
+
+    expect(await screen.findByText(/GitHub took too long to respond/)).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Team now' })).toHaveAttribute('aria-busy', 'false')
+    expect(screen.queryByText('Loading study totals…')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Review')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(members).toHaveBeenCalledTimes(1)
+    expect(timers).toHaveBeenCalledTimes(1)
+  })
+
+  it('explains a paused offline load and resumes when the connection returns', async () => {
+    const { adapter } = setup(alice, [])
+    onlineManager.setOnline(false)
+    try {
+      await renderWithSession(<TeamNow />, adapter)
+      expect(await screen.findByText(/You are offline/)).toBeInTheDocument()
+      expect(screen.getByRole('table', { name: 'Team now' })).toHaveAttribute('aria-busy', 'false')
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    expect(await screen.findByRole('button', { name: 'Project breakdown for alice' })).toBeInTheDocument()
+    expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument()
   })
 
   it('lists the whole team in duration order, with no live filters', async () => {

@@ -4,6 +4,7 @@ export type StorageErrorKind =
   | 'notFound' // repo or resource missing / not visible
   | 'rateLimit' // GitHub API rate limit reached
   | 'offline' // no network
+  | 'timeout' // GitHub read did not finish in time
   | 'network' // other transport failure
   | 'conflict' // write conflict persisted after retries
   | 'schemaTooNew' // data written by a newer app version

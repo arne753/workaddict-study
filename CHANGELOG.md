@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Dashboard loading and recovery — 2026-12-09
+
+- A stalled GitHub read now times out instead of leaving Dashboard totals loading indefinitely. The Dashboard explains the failure and lets you retry failed reads without signing out, reloading or changing your date range.
+- Invalid timestamps cannot invalidate All time or mask valid activity. Standings still wait for a complete snapshot; the normal view and request optimizations are unchanged.
+- CI runs synthetic WebKit checks for the Dashboard, saved periods and sign-ins, navigation, timers and mobile touch. Pinned a patched ExcelJS archive dependency to clear the high-severity production audit gate.
+
 ## Project deletion dialog — 2026-12-07
 
 - Load the full preview automatically and confirm with one click, without typing anything. If the preview goes stale, refresh it without retrying the delete.

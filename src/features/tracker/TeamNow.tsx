@@ -1,5 +1,6 @@
 import { format } from '../../domain/zoned'
 import { memo, useMemo, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { Avatar, ProjectChip } from '../../components/bits'
@@ -25,9 +26,11 @@ import {
 } from '../../domain/time'
 import type { RunningTimer } from '../../domain/types'
 import { useI18n } from '../../i18n'
+import { isStorageError } from '../../storage'
 import { useZone } from '../../timeZone'
 import { useSessionData } from '../auth/AuthContext'
 import {
+  keys,
   useAccess,
   useAllEntries,
   useDiscardOthersTimer,
@@ -36,7 +39,7 @@ import {
   useStopOthersTimer,
   useTimers,
 } from '../data/hooks'
-import { useErrorToast } from '../data/useErrorText'
+import { useErrorText, useErrorToast } from '../data/useErrorText'
 import { useDashboardPeriod, useStudyRange } from '../data/useStudyRange'
 import { useNow } from './useNow'
 import { useTimerDescription } from './useTimerDescription'
@@ -56,6 +59,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const access = useAccess()
   const toast = useToast()
   const onError = useErrorToast()
+  const errorText = useErrorText()
+  const queryClient = useQueryClient()
   const confirm = useConfirm()
   const lookups = useLookups()
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
@@ -103,8 +108,16 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
 
   const canAct = access.can('stopOthersTimer') && !adapter.readOnly
   const tracking = rows.filter((r) => r.timer).length
-  const syncError = timers.isError || history.isError || lookups.isError
-  const live = ready && lastSync !== undefined && !syncError
+  const error = timers.error ?? history.error ?? lookups.error
+  const paused = timers.isPaused || history.isPaused || lookups.isPaused
+  const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
+  const live = ready && lastSync !== undefined && !syncIssue
+  const retry = () => {
+    for (const queryKey of [keys.timers, keys.entriesAll, keys.workspace, keys.members]) {
+      void queryClient.refetchQueries({ queryKey, exact: true, type: 'active', predicate: (query) => query.state.status === 'error' },
+        { cancelRefetch: false })
+    }
+  }
 
   const onDiscard = async (timer: RunningTimer) => {
     const ok = await confirm({
@@ -141,11 +154,15 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
             lastSync === undefined ? undefined : t('study.lastSync', { time: dateTime(lastSync) })
           }
         >
-          {t(syncError ? 'study.syncError' : live ? 'study.syncLive' : 'study.syncing')}
+          {t(syncIssue ? 'study.syncError' : live ? 'study.syncLive' : 'study.syncing')}
         </span>
         {!showPageHeader && rangePicker}
       </div>
-      <table className="team-table" role="table" aria-labelledby="team-now-title" aria-busy={!ready && !syncError}>
+      {syncIssue && <div className="team-loading muted small">
+        <p role="status">{syncIssue}</p>
+        {error && !paused && <button className="btn" type="button" onClick={retry}>{t('common.retry')}</button>}
+      </div>}
+      <table className="team-table" role="table" aria-labelledby="team-now-title" aria-busy={!ready && !syncIssue}>
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader" scope="col">
@@ -169,7 +186,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
         </thead>
         <tbody role="rowgroup">
           {!ready && <tr role="row" className="team-placeholder"><td role="cell" colSpan={canAct ? 5 : 4}>
-            <div className="team-loading muted small">{t(syncError ? 'study.loadStandingsError' : 'study.loadingStandings')}</div>
+            <div className="team-loading muted small">{t(syncIssue ? 'study.loadStandingsError' : 'study.loadingStandings')}</div>
           </td></tr>}
           {rows.map((row, index) => (
             <TeamNowRow
