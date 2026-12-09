@@ -11,6 +11,10 @@
 - External reviewer conversation and evidence: [REVIEW.md](REVIEW.md). [CHANGELOG.md](CHANGELOG.md) covers the release changes.
 - Upstream: [Workaddict/workaddict](https://github.com/Workaddict/workaddict) at `4f88b46b1e7191973ddc3311197b513e845cf1ff` (upstream package `1.0.0`); AGPL-3.0, attribution and commit history retained.
 
+### Dashboard Safari report — December 9, 2026
+
+A stalled archive read reproduced in both WebKit and Chromium, not just Safari. The Dashboard now times out and offers an in-page retry. Playwright used synthetic roles and sign-ins; the reporting user's cause remains unverified. Once Pages publishes the fix, ask the reporter to reload once, leaving cookies and the saved sign-in alone. If the problem persists, request the Safari/macOS version and the exact message or a sanitized console error, not workspace data.
+
 ## Implementation and trust boundary
 
 React/Vite on static Pages, hash routing, TanStack Query for workspace-local read caches, and the GitHub REST API for repository data. The Cloudflare Worker holds the App client secret and only exchanges OAuth codes. It does not store data or act with an installation credential. OAuth requires state and PKCE S256 tied to the exact callback. The owner intentionally turned off scheduled GitHub App user-token expiration. Saving a workspace on a trusted device stores the access token in the encrypted vault, never a refresh token. Replacing a rejected App credential requires the same GitHub account and an unlocked vault. Revoke the App authorization promptly after device loss or credential compromise.

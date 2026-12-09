@@ -50,10 +50,11 @@ export function teamHistory(entries: TimeEntry[], range: DateRange, today: Date)
   const persisted = new Set<string>()
   const members = new Map<string, MemberHistory>()
   for (const entry of entries) {
-    persisted.add(sessionKey(entry))
-    const activity: MemberHistory = members.get(entry.login) ?? { periodMs: 0, projectMs: new Map(), previous: null, recent: [] }
     const start = Date.parse(entry.start)
     const end = Date.parse(entry.end)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue
+    persisted.add(sessionKey(entry))
+    const activity: MemberHistory = members.get(entry.login) ?? { periodMs: 0, projectMs: new Map(), previous: null, recent: [] }
     const elapsed = overlapMs(start, end, from, until)
     if (elapsed > 0) {
       activity.periodMs += elapsed

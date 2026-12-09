@@ -42,8 +42,11 @@ export function entryBounds(entries: readonly Pick<TimeEntry, 'start' | 'end'>[]
   let first = Infinity
   let last = -Infinity
   for (const entry of entries) {
-    first = Math.min(first, Date.parse(entry.start))
-    last = Math.max(last, Date.parse(entry.end) - 1)
+    const start = Date.parse(entry.start)
+    const end = Date.parse(entry.end)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue
+    first = Math.min(first, start)
+    last = Math.max(last, end - 1)
   }
   return { first, last }
 }

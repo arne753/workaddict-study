@@ -47,7 +47,9 @@ export function useStudyRange(
     if (!isAllTime) return Infinity
     let first = Infinity
     for (const timer of timers ?? []) {
-      if (timer.id !== 'pending' && !completed.has(sessionKey(timer))) first = Math.min(first, Date.parse(timer.start))
+      if (timer.id === 'pending' || completed.has(sessionKey(timer))) continue
+      const start = Date.parse(timer.start)
+      if (Number.isFinite(start)) first = Math.min(first, start)
     }
     return first
   }, [completed, isAllTime, timers])

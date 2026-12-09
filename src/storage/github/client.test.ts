@@ -1,7 +1,46 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { GitHubClient } from './client'
+import { GITHUB_READ_TIMEOUT_MS, GitHubClient } from './client'
 
 afterEach(() => vi.useRealTimers())
+
+it('aborts a stalled read and lets a subsequent caller retry the same resource', async () => {
+  vi.useFakeTimers()
+  const fetchFn = vi.fn<typeof fetch>()
+    .mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    }))
+    .mockResolvedValueOnce(Response.json({ recovered: true }))
+  const client = new GitHubClient({ token: 'synthetic', fetchFn })
+  const path = '/repos/synthetic/study/git/blobs/old-month'
+  const first = expect(client.get(path)).rejects.toMatchObject({ kind: 'timeout' })
+  const second = expect(client.get(path)).rejects.toMatchObject({ kind: 'timeout' })
+  await vi.advanceTimersByTimeAsync(GITHUB_READ_TIMEOUT_MS)
+  await Promise.all([first, second])
+  expect(fetchFn).toHaveBeenCalledTimes(1)
+  expect(await client.get(path)).toEqual({ recovered: true })
+  expect(fetchFn).toHaveBeenCalledTimes(2)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('covers the response body and does not apply the read deadline to writes', async () => {
+  vi.useFakeTimers()
+  const fetchFn = vi.fn<typeof fetch>()
+    .mockImplementationOnce(async (_url, init) => new Response(new ReadableStream({
+      start(stream) {
+        init?.signal?.addEventListener('abort', () => stream.error(new DOMException('Aborted', 'AbortError')))
+      },
+    })))
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, GITHUB_READ_TIMEOUT_MS + 1))
+      return Response.json({ written: true })
+    })
+  const client = new GitHubClient({ token: 'synthetic', fetchFn })
+  const read = expect(client.get('/user')).rejects.toMatchObject({ kind: 'timeout' })
+  const write = expect(client.request('PUT', '/repos/synthetic/study/contents/timer.json', {})).resolves.toEqual({ written: true })
+  await vi.advanceTimersByTimeAsync(GITHUB_READ_TIMEOUT_MS + 1)
+  await Promise.all([read, write])
+  expect(fetchFn.mock.calls[1]?.[1]?.signal).toBeUndefined()
+})
 
 it('reuses the cached body for a conditional response without replacing auth metadata', async () => {
   const head = { object: { sha: 'first' } }

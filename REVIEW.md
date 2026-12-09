@@ -2,6 +2,15 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Dashboard loading and recovery — December 9, 2026
+
+- **Reproduced:** On deployed source `459bb39`, one stalled historical blob GET left the cold standings in “Loading study totals…” after advancing 65 seconds in both Playwright WebKit and Chromium. Returning HTTP 503 left the same dashboard without standings or an in-page retry. Healthy synthetic accounts rendered on WebKit, including a Worker with old entries and a denied collaborator-list request. The transport failure is browser-independent; there is no evidence that it is the cause on the reporting account.
+- **Fix:** GitHub GETs, including response bodies, have a 30-second deadline. Keep complete standings or the prior snapshot, explain offline and failed reads, and retry just the failed queries. Write behavior, caching, batching, polling, data formats and authorization stay unchanged. Malformed timestamps do not contribute to historical bounds or suppress active timers.
+- **Browser evidence:** Playwright WebKit 27.2 exercised desktop Administrator and Worker accounts and iPhone emulation. Tested cold load, account-scoped weekly/monthly reloads, project colors and hover/touch, older and malformed history, restricted IndexedDB, vault-backed sign-in in a new tab, timer start/stop, and navigation across Dashboard, Tracker, Calendar, Statistics and Settings. Fixtures intercepted all workspace traffic. See the [CI workflow](.github/workflows/ci.yml) and [browser test](scripts/verify-study-browser.mjs).
+- **Local validation:** The same desktop suite passed in Chrome 145 and Playwright Firefox 159. An older Playwright WebKit 16.4 build passed five-page, saved-range and hover smoke checks for both roles. Synthetic bulk project commands still used one workspace write per batch and no history blob requests. All 1,204 Vitest tests, lint, production build, login-helper type check, and MCP type check/build passed.
+- **Dependency review:** Production and full audits found no high or critical findings after overriding the affected ExcelJS `unzipper` dependency to `0.12.5`; five moderate findings in the existing export dependency chain remain. The browser uses ExcelJS's published browser bundle, not its Node archive reader.
+- **Not verified:** Native macOS Safari, a physical iPhone, native Edge, the reporting account, and real GitHub OAuth sign-in were not tested. No production workspace, records, preferences, permissions, timers or credentials were accessed or changed.
+
 ## Project deletion dialog — December 7, 2026
 
 - **Response:** Replaced typed confirmation and manual preview buttons with an automatic, unchanged impact preview and two actions. A delete is a single explicit click after a valid preview; a stale result refreshes the preview without retrying the operation.

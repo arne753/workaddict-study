@@ -2,6 +2,7 @@ import { StorageError } from '../errors'
 import { GitHubApiUsageTracker, rateLimitNotice } from './apiUsage'
 
 export const GITHUB_API = 'https://api.github.com'
+export const GITHUB_READ_TIMEOUT_MS = 30_000
 
 export interface GitHubClientOptions {
   token: string
@@ -27,6 +28,20 @@ export class GitHubClient {
   }
 
   async request<T>(method: string, path: string, body?: unknown, conditional = false): Promise<T> {
+    if (method !== 'GET') return this.sendRequest<T>(method, path, body, conditional)
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), GITHUB_READ_TIMEOUT_MS)
+    try {
+      return await this.sendRequest<T>(method, path, body, conditional, controller.signal)
+    } catch (error) {
+      if (controller.signal.aborted) throw new StorageError('timeout')
+      throw error
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  private async sendRequest<T>(method: string, path: string, body: unknown, conditional: boolean, signal?: AbortSignal): Promise<T> {
     const throttle = this.usage.getSnapshot().throttle
     if (throttle && throttle.until > Date.now()) {
       throw new StorageError('rateLimit', undefined, { resetAt: new Date(throttle.until) })
@@ -36,6 +51,7 @@ export class GitHubClient {
     try {
       res = await this.fetchFn(`${GITHUB_API}${path}`, {
         method,
+        signal,
         // GitHub sends max-age=60 on GETs; we always need the latest state.
         cache: 'no-store',
         headers: {

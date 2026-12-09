@@ -70,6 +70,14 @@ describe('suggestedStopEnd', () => {
 describe('buildTeamRows', () => {
   const now = at(12)
 
+  it('ignores a malformed historical record without suppressing a matching active timer', () => {
+    const active = timer('alice', at(11, 30))
+    const valid = entry('alice', at(8), at(9))
+    const invalid = { ...valid, id: active.id, end: 'invalid' }
+    const rows = buildTeamRows({ members, timers: [active], entries: [invalid, valid], now })
+    expect(rows[0]).toMatchObject({ member: { login: 'alice' }, periodMs: H + 30 * M, timer: active, latest: valid })
+  })
+
   it('ranks the whole roster by duration with username ties and zero-time members', () => {
     const rows = buildTeamRows({
       members,

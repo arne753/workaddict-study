@@ -32,13 +32,16 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
-      - name: Build synthetic preview without App configuration
+      - run: npx playwright install --with-deps webkit
+      - name: Test WebKit and package the isolated synthetic preview
         env:
           VITE_GITHUB_APP_CLIENT_ID: ''
           VITE_GITHUB_APP_SLUG: ''
           VITE_LOGIN_HELPER_URL: ''
         run: |
-          npm run build -- --outDir dist-preview
+          npm run build
+          npm run test:browser
+          cp -r dist dist-preview
           node scripts/isolate-study-preview.mjs
       # MCP server (mcp/): its tests run with `npm test`; type-check and bundle it here.
       - run: npm run typecheck -w mcp
