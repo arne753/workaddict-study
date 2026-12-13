@@ -14,7 +14,7 @@ function StatisticsQueries() {
   return null
 }
 
-it('refreshes history on a confirmed remote timer stop even with Wrapped disabled and a still-cached tree', async () => {
+it.each([false, true])('refreshes stale history on a remote timer stop while Wrapped is disabled (replacement cached: %s)', async (replace) => {
   const github = new FakeGitHub()
   github.users = { 'writer-token': 'alice', 'viewer-token': 'bob' }
   github.admins.add('alice')
@@ -42,10 +42,12 @@ it('refreshes history on a confirmed remote timer stop even with Wrapped disable
       expect(client.getQueryData(keys.timers)).toMatchObject([{ description: 'Synthetic study' }])
     })
     await writer.stopTimer()
+    const replacement = replace ? (await writer.startTimer({ description: 'Replacement', projectId: null, tagIds: [] })).timer : null
+    if (replacement) await act(async () => { client.setQueryData(keys.timers, [replacement]) })
     instant = started + 2_100
     expect(await viewer.listAllEntries()).toEqual([])
     await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
-    expect(client.getQueryData(keys.timers)).toEqual([])
+    expect(client.getQueryData(keys.timers)).toEqual(replacement ? [replacement] : [])
     await waitFor(() => expect(client.getQueryData(keys.entriesAll)).toMatchObject({ entries: [{ description: 'Synthetic study' }] }))
     expect(client.getQueryData(keys.studyTimerSnapshot)).toBeUndefined()
   } finally { clock.mockRestore() }

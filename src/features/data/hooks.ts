@@ -102,6 +102,7 @@ export function useTodayEntries() {
 type ConfirmedStudyHistory = Omit<StudyHistorySnapshot, 'timerRevision'> & { timerRevision?: string; timerEpoch?: number }
 type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number }
 const studyTimerEpochs = new WeakMap<QueryClient, number>()
+const confirmedTimerPolls = new WeakMap<QueryClient, Pick<RunningTimer, 'login' | 'id' | 'start'>[]>()
 
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
@@ -166,7 +167,8 @@ export function useTimers() {
       }
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
-      const previousTimers = (observed ? previous?.timers : qc.getQueryData<RunningTimer[]>(keys.timers)) ?? []
+      const previousTimers = (observed ? previous?.timers : confirmedTimerPolls.get(qc)) ?? []
+      if (!observed) confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
       const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (disappeared.length) {
         if (!weeklyWrappedEnabled) adapter.invalidateEntrySnapshot()
