@@ -1,5 +1,5 @@
 import { format } from '../../domain/zoned'
-import { forwardRef, useMemo, useState } from 'react'
+import { forwardRef, useCallback, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -22,6 +22,13 @@ const AXIS = '#8b93a0'
 const GRID = 'rgba(139, 147, 160, 0.25)'
 const MARGIN = { top: 8, right: 8, left: 0, bottom: 0 }
 const Y_AXIS_WIDTH = 48
+const AXIS_TICK = { fill: AXIS, fontSize: 12 }
+const HOURS_TICK = (value: number) => `${value}h`
+const AXIS_LINE = { stroke: GRID }
+const TOOLTIP_CURSOR = { fill: GRID }
+const TOOLTIP_STYLE = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }
+const PIE_ITEM_STYLE = { color: 'var(--text)' }
+const BAR_END: [number, number, number, number] = [3, 3, 0, 0]
 const projectSeries = (id: string) => `project:${id}`
 
 
@@ -30,52 +37,55 @@ export const HoursBarChart = forwardRef<
   { buckets: Bucket[]; projects: BreakdownRow[]; granularity: Granularity; zone: string }
 >(function HoursBarChart({ buckets, projects, granularity, zone }, ref) {
   const { t, locale } = useI18n()
-  const data = useMemo(
-    () =>
-      buckets.map((b) => ({
-        label:
-          granularity === 'month'
-            ? format(b.start, 'MMM yy', { locale }, zone)
-            : granularity === 'week'
-              ? format(b.start, 'd MMM', { locale }, zone)
-              : buckets.length <= 15
-                ? format(b.start, 'EEE d', { locale }, zone)
-                : format(b.start, 'd.M.', { locale }, zone),
-        title:
-          granularity === 'month'
-            ? format(b.start, 'MMMM yyyy', { locale }, zone)
-            : granularity === 'week'
-              ? t('stats.week', { date: format(b.start, 'PP', { locale }, zone) })
-              : format(b.start, 'EEEE, PP', { locale }, zone),
-        day: format(b.start, 'd', { locale }, zone),
-        weekday: format(b.start, 'EEEEE', { locale }, zone),
-        ...Object.fromEntries(Object.entries(b.byProject).map(([id, ms]) => [projectSeries(id), ms / HOUR])),
-      })),
-    [buckets, granularity, locale, t, zone],
-  )
+  const dateSignature = buckets.map(({ start }) => start.getTime()).join(',')
+  const labels = useMemo(() => {
+    const dates = dateSignature ? dateSignature.split(',').map(Number) : []
+    return dates.map((date) => ({
+      label:
+        granularity === 'month'
+          ? format(date, 'MMM yy', { locale }, zone)
+          : granularity === 'week'
+            ? format(date, 'd MMM', { locale }, zone)
+            : dates.length <= 15
+              ? format(date, 'EEE d', { locale }, zone)
+              : format(date, 'd.M.', { locale }, zone),
+      title:
+        granularity === 'month'
+          ? format(date, 'MMMM yyyy', { locale }, zone)
+          : granularity === 'week'
+            ? t('stats.week', { date: format(date, 'PP', { locale }, zone) })
+            : format(date, 'EEEE, PP', { locale }, zone),
+      day: format(date, 'd', { locale }, zone),
+      weekday: format(date, 'EEEEE', { locale }, zone),
+    }))
+  }, [dateSignature, granularity, locale, t, zone])
+  const data = useMemo(() => buckets.map(({ byProject }, index) => ({
+    ...labels[index],
+    ...Object.fromEntries(Object.entries(byProject).map(([id, ms]) => [projectSeries(id), ms / HOUR])),
+  })), [buckets, labels])
   const names = useMemo(() => new Map(projects.map((p) => [projectSeries(p.key), p.label])), [projects])
 
   // Recharts would silently drop labels that don't fit, so we decide which bars get one.
   const [width, setWidth] = useState<number | null>(null)
   const plotWidth = width === null ? null : width - Y_AXIS_WIDTH - MARGIN.left - MARGIN.right
-  const labelChars = Math.max(0, ...data.map((d) => d.label.length))
-  const plan = axisLabelPlan(plotWidth, data.length, granularity, labelChars)
-  const short = plan.format === 'short'
-  const renderTick = ({ x, y, index, payload }: XAxisTickContentProps) => {
-    const d = data[index]
-    if (!d || !isLabeledBar(index, data.length, plan.step)) return <g />
+  const labelChars = Math.max(0, ...labels.map(({ label }) => label.length))
+  const { format: labelFormat, step } = axisLabelPlan(plotWidth, labels.length, granularity, labelChars)
+  const short = labelFormat === 'short'
+  const renderTick = useCallback(({ x, y, index, payload }: XAxisTickContentProps) => {
+    const date = labels[index]
+    if (!date || !isLabeledBar(index, labels.length, step)) return <g />
     // On a thinned axis the bars are narrower than the label: end the last one at the plot edge.
-    const atEnd = plan.step > 1 && index === data.length - 1 && plotWidth
-    const tx = atEnd ? Number(x) + plotWidth / data.length / 2 : x
+    const atEnd = step > 1 && index === labels.length - 1 && plotWidth
+    const tx = atEnd ? Number(x) + plotWidth / labels.length / 2 : x
     return (
       <text x={tx} y={y} textAnchor={atEnd ? 'end' : 'middle'} fill={AXIS} fontSize={short ? 11 : 12}>
         {short ? (
           <>
             <tspan x={x} dy="0.71em">
-              {d.day}
+              {date.day}
             </tspan>
             <tspan x={x} dy="1.25em" opacity={0.75}>
-              {d.weekday}
+              {date.weekday}
             </tspan>
           </>
         ) : (
@@ -85,7 +95,7 @@ export const HoursBarChart = forwardRef<
         )}
       </text>
     )
-  }
+  }, [labels, plotWidth, short, step])
 
   return (
     <div className="chart-box" ref={ref}>
@@ -96,31 +106,25 @@ export const HoursBarChart = forwardRef<
             dataKey="label"
             tick={renderTick}
             tickLine={false}
-            axisLine={{ stroke: GRID }}
+            axisLine={AXIS_LINE}
             interval={0}
             height={short ? 38 : 30}
           />
           <YAxis
             width={Y_AXIS_WIDTH}
-            tick={{ fill: AXIS, fontSize: 12 }}
+            tick={AXIS_TICK}
             tickLine={false}
             axisLine={false}
             allowDecimals={false}
-            tickFormatter={(v: number) => `${v}h`}
+            tickFormatter={HOURS_TICK}
           />
           <Tooltip
-            cursor={{ fill: GRID }}
+            cursor={TOOLTIP_CURSOR}
             labelFormatter={(_l, payload) =>
               (payload?.[0]?.payload as { title?: string } | undefined)?.title ?? ''
             }
             formatter={(v, key) => [formatHM(Number(v) * HOUR), names.get(String(key)) ?? String(key)]}
-            contentStyle={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              color: 'var(--text)',
-              fontSize: 13,
-            }}
+            contentStyle={TOOLTIP_STYLE}
           />
           {projects.map((p, i) => (
             <Bar
@@ -129,7 +133,7 @@ export const HoursBarChart = forwardRef<
               stackId="h"
               fill={p.color}
               isAnimationActive={false}
-              radius={i === projects.length - 1 ? [3, 3, 0, 0] : undefined}
+              radius={i === projects.length - 1 ? BAR_END : undefined}
               maxBarSize={48}
             />
           ))}
@@ -158,13 +162,8 @@ export const ProjectShareChart = forwardRef<HTMLDivElement, { projects: Breakdow
             />
             <Tooltip
               formatter={(v, name) => [formatHM(Number(v) * HOUR), String(name)]}
-              contentStyle={{
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                fontSize: 13,
-              }}
-              itemStyle={{ color: 'var(--text)' }}
+              contentStyle={TOOLTIP_STYLE}
+              itemStyle={PIE_ITEM_STYLE}
             />
           </PieChart>
         </ResponsiveContainer>

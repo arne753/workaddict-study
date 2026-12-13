@@ -4,6 +4,7 @@
 
 - Release 1 tracks its scope, test evidence, benchmark results, and remaining gates in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It starts from independently verified Pages source `08edbe17`. Statistics and exports still use the existing workspace queries; the new analytics modules have no storage write path.
 - The date picker, KPIs, charts, advanced views, and exports use the configured workspace time zone even when the device override differs. Standard reports retain future-dated entries; achievements and advanced charts use elapsed time. The chart and export regressions use intercepted synthetic requests; review screenshots use the in-memory demo only.
+- Statistics reuses date-axis labels when filters change only the data. A same-fixture WebKit run improved the cached group median from 261 ms to 138 ms, still above the 100 ms target. All three browser engines verified zero filter and tooltip requests.
 - [Advanced Statistics #15](https://github.com/arne753/workaddict-study/pull/15) is first in the release stack. [Weekly Wrapped #16](https://github.com/arne753/workaddict-study/pull/16), [timer and diagnostics #17](https://github.com/arne753/workaddict-study/pull/17), and [secure startup cache #18](https://github.com/arne753/workaddict-study/pull/18) must be reconciled with and retargeted to `main` in order after the preceding verified deployment. A green check or preview is not an approving review or a release.
 
 ## Status

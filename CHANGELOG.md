@@ -6,6 +6,7 @@
 - Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.
 - Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
 - Use the workspace reporting time zone consistently for Statistics date ranges, KPIs, chart labels, and CSV, ODS, XLSX, and PDF exports. The device override still applies elsewhere and remains the report fallback for workspaces without a configured zone.
+- Speed up cached Statistics filter changes by reusing axis labels and settings while refreshing chart values.
 
 ## Dashboard loading and recovery — 2026-12-09
 
