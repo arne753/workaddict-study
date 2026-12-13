@@ -227,7 +227,8 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
   }
   const timerPath = `timers/${tracking.login}.json`
   const historyPath = `entries/${tracking.login}/2026-12.json`
-  reconciling.putRaw(timerPath, JSON.stringify(tracking))
+  reconciling.putRaw(timerPath, 'null')
+  const idleTimer = reconciling.files.get(timerPath)
   const remote = await visit(reconciling)
   try {
     await remote.page.clock.install({ time: MONDAY })
@@ -235,11 +236,17 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     const member = (running) => remote.page.locator(`.study-team-row${running ? '[data-running]' : ':not([data-running])'}`)
       .filter({ has: remote.page.getByText(tracking.login, { exact: true }) })
     const recap = (state) => remote.page.locator(`.wrapped-dialog[data-recap-availability="${state}"]`)
-    await member(true).waitFor()
+    await member(false).waitFor()
     await freshButton(remote.page).click()
+    await recap('ready').waitFor()
+    reconciling.putRaw(timerPath, JSON.stringify(tracking))
+    const activeTree = `/git/trees/${reconciling.head}`
+    reconciling.delay = (method, path) => method === 'GET' && path.endsWith(activeTree) ? 12000 : 25
+    await remote.page.clock.fastForward(8300)
+    await member(true).waitFor()
     await recap('provisional').waitFor()
     const end = '2026-12-14T01:00:00Z'
-    reconciling.files.delete(timerPath)
+    reconciling.files.set(timerPath, idleTimer)
     reconciling.putRaw(historyPath, JSON.stringify([...reconciling.json(historyPath),
       { ...tracking, end, createdAt: tracking.start, updatedAt: end }]))
     const historyBlob = reconciling.files.get(historyPath).sha
@@ -249,9 +256,9 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await recap('provisional').waitFor()
     await remote.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     assert.equal(await storyFor(remote.page).getAttribute('data-recap-availability'), 'provisional',
-      'The recap must not publish ranks or awards while the history for a disappeared timer is stale')
-    assert.ok(reconciling.calls.some((path) => path.endsWith(historyBlob)), 'The reconciliation uses the existing history refresh')
+      'Returning to an identical idle timer blob must not verify history from before the crossing timer stopped')
     await recap('ready').waitFor()
+    assert.ok(reconciling.calls.some((path) => path.endsWith(historyBlob)), 'The reconciliation uses the existing history refresh')
   } finally { await remote.context.close() }
 
   if (screenshotDir) await onlySyntheticScreenshots({ fixture, visit, origin, mobile, screenshotDir })

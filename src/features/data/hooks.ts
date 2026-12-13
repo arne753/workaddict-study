@@ -98,12 +98,17 @@ export function useTodayEntries() {
   return useEntries(range)
 }
 
+type ConfirmedStudyHistory = StudyHistorySnapshot & { timerEpoch: number }
+type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number }
+
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
-  queryFn: () => {
-    const observed = cache.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
-    const cached = cache.getQueryData<StudyHistorySnapshot>(keys.entriesAll)
-    return adapter.listStudyHistory(!!observed && cached?.timerRevision !== observed.timerRevision)
+  queryFn: async (): Promise<ConfirmedStudyHistory> => {
+    const observed = cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+    const cached = cache.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
+    const fresh = !!observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
+    const history = await adapter.listStudyHistory(fresh)
+    return { ...history, timerEpoch: observed?.timerEpoch ?? 0 }
   },
 })
 
@@ -119,7 +124,7 @@ export function useAllEntries({ enabled = true, live = false }: { enabled?: bool
     refetchIntervalInBackground: false,
     retry: live ? false : undefined,
   })
-  return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision }
+  return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch }
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */
@@ -149,8 +154,9 @@ export function useTimers() {
       const observed = await adapter.listStudyTimers()
       const { timers } = observed
       if (signal.aborted) return timers
-      const previous = qc.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
-      qc.setQueryData(keys.studyTimerSnapshot, observed)
+      const previous = qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+      const timerEpoch = previous ? previous.timerEpoch + Number(previous.timerRevision !== observed.timerRevision) : 0
+      qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch })
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
       const disappeared = previous?.timers.filter((timer) => current.get(timer.login) !== timer.id) ?? []
@@ -190,7 +196,7 @@ export function useTimers() {
 }
 
 export function useStudyTimerSnapshot() {
-  return useQuery<StudyTimerSnapshot>({ queryKey: keys.studyTimerSnapshot, queryFn: skipToken, enabled: false }).data
+  return useQuery<ObservedStudyTimers>({ queryKey: keys.studyTimerSnapshot, queryFn: skipToken, enabled: false }).data
 }
 
 export function useLastTimerSync() {
@@ -240,7 +246,7 @@ function restore(qc: QueryClient, snap: Snapshot | undefined) {
 }
 
 export function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[], filter: QueryFilters = { queryKey: keys.entries }) {
-  for (const [key, value] of qc.getQueriesData<TimeEntry[] | StudyHistorySnapshot>(filter)) {
+  for (const [key, value] of qc.getQueriesData<TimeEntry[] | ConfirmedStudyHistory>(filter)) {
     if (!value) continue
     if (!Array.isArray(value)) {
       qc.setQueryData(key, { ...value, entries: fn(value.entries) })
@@ -276,9 +282,9 @@ async function confirmEntry(qc: QueryClient, entry: TimeEntry, previousStart?: s
   const filter = entryQueries(previousStart ? [entry.start, previousStart] : [entry.start])
   await qc.cancelQueries(filter)
   patchEntries(qc, upsert(entry), filter)
-  const observed = qc.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
-  const cached = qc.getQueryData<StudyHistorySnapshot>(keys.entriesAll)
-  const reconcile = observed && cached?.timerRevision !== observed.timerRevision
+  const observed = qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+  const cached = qc.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
+  const reconcile = observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
   void qc.invalidateQueries({ ...filter, predicate: (query) => filter.predicate(query) &&
     (query.state.data === undefined || Boolean(reconcile && query.queryKey[1] === keys.entriesAll[1])) })
 }

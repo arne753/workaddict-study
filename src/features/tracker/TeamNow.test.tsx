@@ -85,10 +85,10 @@ describe('team now block', () => {
     const client = new QueryClient()
     const pending = timer('carol', new Date(), 'Unrelated local result')
     const entry = { ...pending, end: pending.start, createdAt: pending.start, updatedAt: pending.start }
-    client.setQueryData(keys.entriesAll, { entries: [], timerRevision: 'old-timers' })
-    client.setQueryData(keys.studyTimerSnapshot, { timers: [], timerRevision: 'new-timers' })
+    client.setQueryData(keys.entriesAll, { entries: [], timerRevision: 'idle-timers', timerEpoch: 0 })
+    client.setQueryData(keys.studyTimerSnapshot, { timers: [], timerRevision: 'idle-timers', timerEpoch: 2 })
     patchEntries(client, (entries) => [...entries, entry])
-    expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [entry], timerRevision: 'old-timers' })
+    expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [entry], timerRevision: 'idle-timers', timerEpoch: 0 })
     client.clear()
   })
 

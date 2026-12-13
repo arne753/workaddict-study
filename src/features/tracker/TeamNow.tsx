@@ -71,9 +71,9 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const history = useAllEntries({ live: true })
   const recapTimers = useStudyTimerSnapshot()
   const pendingRecapTimerChange = useTimerHistoryTransitionPending()
-  const attemptedRecapRefresh = useRef<string | undefined>(undefined)
-  const mismatchedRevision = recapTimers && history.timerRevision !== undefined &&
-    recapTimers.timerRevision !== history.timerRevision ? recapTimers.timerRevision : undefined
+  const attemptedRecapRefresh = useRef<number | undefined>(undefined)
+  const matchingRecapHistory = recapTimers && recapTimers.timerRevision === history.timerRevision && recapTimers.timerEpoch === history.timerEpoch
+  const mismatchedRevision = recapTimers && history.timerRevision !== undefined && !matchingRecapHistory ? recapTimers.timerEpoch : undefined
   const { refetch: refreshHistory, isFetching: fetchingHistory, isError: historyFailed, fetchStatus: historyFetchStatus } = history
   useEffect(() => {
     if (mismatchedRevision === undefined) {
@@ -137,7 +137,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
     recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
       timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
   const verifiedRecap = ready && !error && !paused && !pendingRecapTimerChange && !recapDataProblem &&
-    Boolean(confirmedRecapTimers && recapTimers?.timerRevision === history.timerRevision)
+    Boolean(confirmedRecapTimers && matchingRecapHistory)
   const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
   const live = ready && lastSync !== undefined && !syncIssue
   const retry = () => {
