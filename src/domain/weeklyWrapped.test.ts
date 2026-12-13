@@ -95,7 +95,7 @@ describe('personal and team recaps', () => {
     expect(result.team.ranking.map(({ rank }) => rank)).toEqual([1, 1, 1, 4])
     expect(result.personal.rank?.rank).toBe(1)
     expect(result.personal.priorRank?.rank).toBe(1)
-    expect(result.personal.groups).toEqual([
+    expect(result.personal.groups).toMatchObject([
       { id: 'physics-track', name: 'Physics track', rank: 1, participants: 2 },
       { id: 'project-track', name: 'Project track', rank: 1, participants: 2 },
     ])
@@ -103,6 +103,34 @@ describe('personal and team recaps', () => {
     expect(result.personal.rivals.map(({ login }) => login)).toEqual(['steady', 'varied'])
     expect(result.personal.records.find(({ id }) => id === 'weekly')?.status).toBe('tied')
     expect(recap().personal.progression).toHaveLength(2)
+  })
+
+  it('compares each of the member’s current groups with its own prior ranks and participant counts', () => {
+    const earlier = '2026-11-23T12:00:00Z'
+    const previous = '2026-11-30T12:00:00Z'
+    const current = december(7, 12)
+    const entries = [study('archive-only', ANCHOR, .5), study('grind', earlier, 3), study('steady', earlier, 5),
+      study('varied', earlier, 2), study('grind', previous, 2), study('steady', previous, 6), study('new-student', previous, 1),
+      study('grind', current, 6), study('steady', current, 4), study('varied', current, 7)]
+    const result = recap({ entries })
+    const first = Date.parse('2026-11-23T00:00:00Z')
+    const second = Date.parse('2026-11-30T00:00:00Z')
+    expect(result.personal.rank?.rank).toBe(2)
+    expect(result.personal.priorRank?.rank).toBe(2)
+    expect(result.personal.groups).toMatchObject([
+      { id: 'physics-track', rank: 1, participants: 2, priorRank: 2, progression: [
+        { start: first, rank: 2, participants: 2 }, { start: second, rank: 2, participants: 2 },
+      ] },
+      { id: 'project-track', rank: 2, participants: 2, priorRank: 1, progression: [
+        { start: first, rank: 1, participants: 2 }, { start: second, rank: 1, participants: 2 },
+      ] },
+    ])
+    const missedWeek = recap({ entries: entries.filter(({ login, start }) => login !== 'grind' || start !== previous) })
+    expect(missedWeek.personal.groups.map(({ priorRank, progression }) => ({ priorRank, weeks: progression.length })))
+      .toEqual([{ priorRank: null, weeks: 1 }, { priorRank: null, weeks: 1 }])
+    const provisional = recap({ entries, verified: false })
+    expect(provisional.personal.groups.map(({ priorRank, progression }) => ({ priorRank, progression })))
+      .toEqual([{ priorRank: null, progression: [] }, { priorRank: null, progression: [] }])
   })
 
   it('handles empty, incomplete and corrected history without freezing old totals', () => {

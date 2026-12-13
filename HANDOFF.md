@@ -3,7 +3,8 @@
 ## Weekly Wrapped candidate — December 13, 2026
 
 - The Dashboard trigger is scoped to account, workspace branch and completed workspace week. The story is lazy and uses Dashboard's existing historical and timer snapshots; it adds no timer mutations, weekly repository writes or background polls. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records synthetic measurements and staged deployment gates.
-- The [Release 1 draft](https://github.com/arne753/workaddict-study/pull/15) passed CI and its [isolated preview](https://48011a02.workaddict-study-preview.pages.dev/) matches the synthetic CI artifact. Production has not changed. The separately stacked Wrapped candidate is not yet published.
+- Group rankings compare each selected group independently, with the current-roster limitation visible. Switching scopes reuses already derived history. Unranked weeks are not substituted with a position, and provisional data cannot produce verified rankings or awards.
+- [Release 1](https://github.com/arne753/workaddict-study/pull/15) is ready for independent review at `428e55b`, with [passing CI](https://github.com/arne753/workaddict-study/actions/runs/49119413115) and a [matching isolated preview](https://c70d54e5.workaddict-study-preview.pages.dev/). Production has not changed. Keep Wrapped stacked until Release 1 is reviewed, deployed and verified; reconcile the accepted source, retarget to `main`, and rerun exact-head CI before publishing the R2 preview.
 
 ## Advanced Statistics candidate — December 13, 2026
 

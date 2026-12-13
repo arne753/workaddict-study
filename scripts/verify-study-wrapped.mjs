@@ -17,18 +17,29 @@ function prepare(fixture) {
     sharedProjectIds: ws.projects.map(({ id }) => id), direct: [],
   }
   api.putRaw('workspace.json', JSON.stringify(ws))
-  const old = api.json('entries/student-1/2026-12.json')
-  const intervals = [
+  const setDecember = (login, intervals) => {
+    const path = `entries/${login}/2026-12.json`
+    const template = api.json(path)[0]
+    api.putRaw(path, JSON.stringify(intervals.map(([from, until, projectId], index) => {
+      const start = `2026-12-${from}`, end = `2026-12-${until}`
+      return { ...template, id: `wrapped-${login}-${index}`, start, end, projectId, createdAt: start, updatedAt: end }
+    })))
+  }
+  setDecember('student-1', [
     ['06T22:30:00Z', '07T00:00:00Z', 'synthetic-subject'],
     ['07T05:30:00Z', '07T09:30:00Z', 'synthetic-subject'],
     ['11T11:00:00Z', '11T13:00:00Z', 'archived-signals'],
     ['13T21:00:00Z', '13T23:30:00Z', 'synthetic-subject'],
     ['16T08:00:00Z', '16T16:00:00Z', 'synthetic-subject'],
-  ]
-  api.putRaw('entries/student-1/2026-12.json', JSON.stringify(intervals.map(([from, until, projectId], index) => {
-    const start = `2026-12-${from}`, end = `2026-12-${until}`
-    return { ...old[0], id: `wrapped-student-1-${index}`, start, end, projectId, createdAt: start, updatedAt: end }
-  })))
+  ])
+  setDecember('student-2', [
+    ['01T08:00:00Z', '01T10:00:00Z', 'synthetic-subject'],
+    ['09T09:00:00Z', '09T09:45:00Z', 'synthetic-subject'],
+  ])
+  setDecember('student-3', [
+    ['08T08:00:00Z', '08T13:00:00Z', 'synthetic-subject'],
+    ['10T09:00:00Z', '10T14:00:00Z', 'synthetic-subject'],
+  ])
   return api
 }
 
@@ -88,6 +99,14 @@ async function onlySyntheticScreenshots({ fixture, visit, origin, mobile, screen
         assert.ok(!seen.has(slide), 'Capture each actual story scene once')
         seen.add(slide)
         await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-${slide}.png`), animations: 'disabled' })
+        if (slide === 'ranking') {
+          const scope = story.getByRole('combobox', { name: 'Ranking scope' })
+          if (await scope.locator('option').count() > 1) {
+            await scope.selectOption({ index: 1 })
+            await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-group-ranking.png`), animations: 'disabled' })
+            await scope.selectOption('')
+          }
+        }
         if (slide === 'summary') break
         await story.getByRole('button', { name: 'Next', exact: true }).click()
       }
@@ -143,8 +162,19 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
       if (await story.getAttribute('data-scene') === 'ranking') {
         const group = story.getByRole('combobox', { name: 'Ranking scope' })
         assert.equal(await group.locator('option').count(), 3)
+        const rankRequests = api.calls.length
+        await group.selectOption('engineering')
+        await story.getByText(/Previously #2 · now #1/).waitFor()
+        const timeline = story.getByRole('list', { name: 'Past weeks in which you ranked' })
+        assert.match(await timeline.locator('li').nth(-2).innerText(), /#2/)
         await group.selectOption('science')
+        await story.getByText(/Previously #1 · now #2/).waitFor()
+        assert.match(await timeline.locator('li').nth(-2).innerText(), /#1/)
         assert.match(await story.innerText(), /current membership/)
+        assert.ok(!api.calls.slice(rankRequests).some((call) => /\/git\/(?:blobs|trees)\//.test(call)), 'Switching ranking scopes makes no history requests')
+      }
+      if (await story.getAttribute('data-scene') === 'awards') {
+        assert.match(await story.innerText(), /0:00 → 10:00 · New activity/)
       }
     }
     await story.getByRole('button', { name: 'Share recap' }).click()
