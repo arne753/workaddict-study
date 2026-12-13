@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 
 const authenticated = (page) => page.getByLabel('Study time in period: 7:00', { exact: true })
 
-function realBlob(api, path, text) {
+export function realBlob(api, path, text) {
   const hash = createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex')
   api.files.set(path, { sha: hash, text })
   api.blobs.set(hash, text)
@@ -24,7 +24,7 @@ function report(api, previous, started, oversized) {
     oversizedHistoryBlobs: ids.filter((id) => oversized.has(id)).length }
 }
 
-function readDiskMetadata(page, keys = false) {
+export function readDiskMetadata(page, keys = false) {
   return page.evaluate(async (keys) => {
     const databases = indexedDB.databases ? await indexedDB.databases() : []
     if (!databases.some((item) => item.name === 'workaddict-private-study-v1')) return keys ? [] : 0
