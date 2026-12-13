@@ -209,7 +209,9 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
     await story.getByRole('button', { name: 'Recap archive' }).click()
     const archive = story.getByRole('region', { name: 'Recap archive' })
-    assert.doesNotMatch(await archive.innerText(), /Week 50\b/i, 'Before 07:00 even the archive must not offer the new week')
+    const releasedDates = /Dec 7, 2026.+Dec 13, 2026/
+    assert.ok((await archive.getByRole('option').allTextContents()).every((option) => !releasedDates.test(option)),
+      'Before 07:00 even the archive must not offer the new week')
     await scheduled.page.keyboard.press('Escape')
     await story.waitFor({ state: 'hidden' })
     const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
@@ -220,6 +222,8 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await freshButton(scheduled.page).waitFor()
     await openAndMeasure(freshButton(scheduled.page))
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
     await scheduled.page.keyboard.press('Escape')
     await story.waitFor({ state: 'hidden' })
     await replay.waitFor()

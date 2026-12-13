@@ -5,6 +5,7 @@
 ## Weekly Wrapped visibility follow-up — December 13, 2026
 
 - Owner decision: temporarily hide all Weekly Wrapped UI and archive access in production without reverting PR #16. Only the isolated synthetic `study-preview` build enables the feature. Both standard and preview builds receive browser checks. The archived and current recap limits use Monday 07:00 in the workspace zone, not local device midnight; no scheduled service or extra poll is introduced.
+- The independent review identified a stale-tree read after a remote timer stop in the disabled build. The follow-up invalidates the existing entry snapshot before its normal refetch, without starting recap reconciliation. A synthetic GitHub-backed query regression exercises both the stale tree and the confirmed completed entry.
 - PR #16 itself is independently verified at Pages version `1.0.0-study.0c0429a5`. The follow-up's review, CI, matching isolated preview and public deployment evidence are separate; do not report the production feature as hidden before that deployment is verified.
 
 ## Weekly Wrapped initial release — December 13, 2026

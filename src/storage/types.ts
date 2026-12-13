@@ -72,6 +72,7 @@ export interface StorageAdapter {
   /** Entries of all members whose start lies within the range (inclusive). */
   listEntries(range: DateRange): Promise<TimeEntry[]>
   listAllEntries(): Promise<TimeEntry[]>
+  invalidateEntrySnapshot(): void
   listStudyHistory(fresh?: boolean): Promise<StudyHistorySnapshot>
   listStudyTimers(): Promise<StudyTimerSnapshot>
   /**

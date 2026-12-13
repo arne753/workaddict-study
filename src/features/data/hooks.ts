@@ -169,6 +169,7 @@ export function useTimers() {
       const previousTimers = (observed ? previous?.timers : qc.getQueryData<RunningTimer[]>(keys.timers)) ?? []
       const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (disappeared.length) {
+        if (!weeklyWrappedEnabled) adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
       return timers
@@ -290,8 +291,8 @@ async function confirmEntry(qc: QueryClient, entry: TimeEntry, previousStart?: s
   const filter = entryQueries(previousStart ? [entry.start, previousStart] : [entry.start])
   await qc.cancelQueries(filter)
   patchEntries(qc, upsert(entry), filter)
-  const observed = qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
-  const cached = qc.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
+  const observed = weeklyWrappedEnabled ? qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot) : undefined
+  const cached = observed && qc.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
   const reconcile = observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
   void qc.invalidateQueries({ ...filter, predicate: (query) => filter.predicate(query) &&
     (query.state.data === undefined || Boolean(reconcile && query.queryKey[1] === keys.entriesAll[1])) })
