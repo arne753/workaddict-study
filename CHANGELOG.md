@@ -1,6 +1,14 @@
 # Study edition changelog
 
-## Advanced Statistics — unreleased
+## Weekly Wrapped — unreleased
+
+- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a timer stops across a week boundary.
+
+- Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
+- Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
+- Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
+
+## Advanced Statistics — 2026-12-13
 
 - Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.
 - Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.

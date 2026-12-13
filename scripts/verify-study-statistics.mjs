@@ -105,6 +105,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     const tooltipStart = api.calls.length
     await hour.hover()
     await heatmap.getByRole('status').getByText(/1:00 total/).waitFor()
+    assert.match(await heatmap.getByRole('status').innerText(), /Monday · 08:00–09:00/)
     await hour.focus()
     await page.keyboard.press('ArrowRight')
     await heatmap.getByRole('status').getByText(/09:00–10:00/).waitFor()
@@ -176,7 +177,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
       await button.waitFor()
       const before = mobileApi.calls.length
       await button.tap()
-      assert.match(await heatmap.getByRole('status').innerText(), /Monday · 08:00–09:00/)
+      await heatmap.getByRole('status').getByText('Monday · 08:00–09:00', { exact: true }).waitFor({ timeout: 5000 })
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
       assert.deepEqual(withoutTimerPolling(mobileApi.calls.slice(before)), [])
     } finally {

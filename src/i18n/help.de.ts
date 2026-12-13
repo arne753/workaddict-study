@@ -146,7 +146,7 @@ const help: Resources['help'] = {
       },
       teamNow: {
         title: 'Team jetzt',
-        body: 'Sieh, wer gerade lernt und wie viel Lernzeit alle heute erfasst haben.',
+        body: 'Sieh, wer gerade lernt und wie viel Lernzeit alle heute erfasst haben. Der Wochenrückblick zeigt vergangene Wochen, ohne deinen Timer zu unterbrechen.',
       },
       workGroups: {
         title: 'Projekte & Lerngruppen',
