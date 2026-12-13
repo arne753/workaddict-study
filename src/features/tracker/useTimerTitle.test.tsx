@@ -1,11 +1,12 @@
 import { QueryClient } from '@tanstack/react-query'
 import { act, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunningTimer } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
 import { useTimerTitle } from './useTimerTitle'
+import { keys } from '../data/hooks'
 
 const alice = { login: 'alice', avatarUrl: null }
 const bob = { login: 'bob', avatarUrl: null }
@@ -35,39 +36,55 @@ async function setup(timers: RunningTimer[]) {
 
 describe('timer in the tab title', () => {
   afterEach(() => {
+    vi.restoreAllMocks()
     document.title = 'Workaddict'
   })
 
   it('shows the elapsed time of the own running timer', async () => {
     document.title = 'Normal'
-    await setup([timer('alice', (3600 + 23 * 60 + 45) * 1000)])
-    await waitFor(() => expect(document.title).toMatch(/^▶ 1:23:4\d · Workaddict$/))
+    const own = timer('alice', (3600 + 23 * 60 + 45) * 1000)
+    const { qc } = await setup([])
+    await act(async () => qc.setQueryData(keys.timers, [own]))
+    await waitFor(() => expect(document.title).toMatch(/^01:23:4\d — No project \| Workaddict$/))
   })
 
   it('restores the title when the timer stops and on unmount', async () => {
     document.title = 'Normal'
-    const { adapter, view, qc } = await setup([timer('alice', 60_000)])
-    await waitFor(() => expect(document.title).toMatch(/^▶ /))
-
-    await act(async () => {
-      await adapter.stopTimer()
-      await qc.invalidateQueries()
-    })
+    const { view, qc } = await setup([])
+    const own = timer('alice', 60_000)
+    await act(async () => qc.setQueryData(keys.timers, [own]))
+    await waitFor(() => expect(document.title).toMatch(/^00:01:/))
+    await act(async () => qc.setQueryData(keys.timers, []))
     await waitFor(() => expect(document.title).toBe('Normal'))
-
-    await adapter.startTimer({ description: '', projectId: null, tagIds: [] })
-    await act(async () => {
-      await qc.invalidateQueries()
-    })
-    await waitFor(() => expect(document.title).toMatch(/^▶ /))
+    await act(async () => qc.setQueryData(keys.timers, [own]))
+    await waitFor(() => expect(document.title).toMatch(/^00:01:/))
     view.unmount()
     expect(document.title).toBe('Normal')
   })
 
   it("ignores another member's timer", async () => {
     document.title = 'Normal'
-    await setup([timer('bob', 60_000)])
-    await act(async () => {})
+    const { qc } = await setup([])
+    await act(async () => qc.setQueryData(keys.timers, [timer('bob', 60_000), { ...timer('alice', 60_000), id: 'pending' }]))
     expect(document.title).toBe('Normal')
+  })
+
+  it('shows the confirmed project and catches up on focus without making a request', async () => {
+    const { adapter, qc } = await setup([])
+    const requests = vi.spyOn(adapter, 'listTimers')
+    const now = Date.now()
+    const time = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const own = { ...timer('alice', 60_000), projectId: 'math' }
+    await act(async () => {
+      qc.setQueryData(keys.workspace, { projects: [{ id: 'math', name: 'Applied Mathematics', color: '#333', archived: false }], tags: [] })
+      qc.setQueryData(keys.timers, [own])
+    })
+    await waitFor(() => expect(document.title).toBe('00:01:00 — Applied Mathematics | Workaddict'))
+    time.mockReturnValue(now + 128_000)
+    window.dispatchEvent(new Event('focus'))
+    expect(document.title).toBe('00:03:08 — Applied Mathematics | Workaddict')
+    await act(async () => qc.setQueryData(keys.timers, [{ ...own, projectId: null }]))
+    await waitFor(() => expect(document.title).toBe('00:03:08 — No project | Workaddict'))
+    expect(requests).not.toHaveBeenCalled()
   })
 })

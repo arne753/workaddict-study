@@ -6,6 +6,7 @@ import type { GitHubApiUsage } from './apiUsage'
 import { createBlobCache, type BlobCache } from './blobCache'
 import { GitHubClient } from './client'
 import { GitHubFileStore } from './githubStore'
+import { repositoryMeasurement } from './repositoryMetrics'
 
 interface GitHubUser {
   login: string
@@ -24,6 +25,8 @@ export interface GitHubRepoInfo {
   owner?: GitHubAccount
   default_branch: string
   private: boolean
+  size?: number
+  visibility?: string
   permissions?: { push?: boolean; pull?: boolean; admin?: boolean }
 }
 
@@ -50,12 +53,22 @@ export class GitHubIdentity implements Identity {
     await this.repoInfo()
   }
 
-  private async repoInfo(): Promise<GitHubRepoInfo> {
-    if (this.metadata && this.now() - this.metadata.at < ADMIN_TTL_MS) return this.metadata.repo
+  private async repoInfo(refresh = false): Promise<GitHubRepoInfo> {
+    if (!refresh && this.metadata && this.now() - this.metadata.at < ADMIN_TTL_MS) return this.metadata.repo
     const repo = await this.client.getConditional<GitHubRepoInfo>(this.base)
     if (repo.private !== true) throw new StorageError('publicRepo')
     this.metadata = { at: this.now(), repo }
     return repo
+  }
+
+  peekMetadata() { return this.metadata }
+
+  async refreshAdminMetadata() {
+    const [{ login }, repo] = await Promise.all([this.getCurrentUser(), this.repoInfo(true)])
+    const allowed = isAdminOf(this.owner, login, repo.permissions)
+    this.admin = { at: this.now(), value: allowed }
+    if (!allowed) throw new StorageError('forbidden')
+    return this.metadata
   }
 
   getCurrentUser(): Promise<Member> {
@@ -263,24 +276,50 @@ export interface CreateGitHubAdapterOptions {
 }
 
 const apiUsageByAdapter = new WeakMap<StorageAdapter, GitHubApiUsage>()
+const diagnosticsByAdapter = new WeakMap<StorageAdapter, { client: GitHubClient; identity: GitHubIdentity; cache: BlobCache }>()
 
 export function getGitHubApiUsage(adapter: StorageAdapter): GitHubApiUsage | undefined {
   return apiUsageByAdapter.get(adapter)
 }
 
+export function getGitHubTransportMetrics(adapter: StorageAdapter) {
+  const state = diagnosticsByAdapter.get(adapter)
+  return state ? { requests: state.client.usage.requestCount(), cache: state.cache.diagnostics?.() } : undefined
+}
+
+export function getCachedWorkspaceMeasurement(adapter: StorageAdapter) {
+  const metadata = diagnosticsByAdapter.get(adapter)?.identity.peekMetadata()
+  return metadata ? repositoryMeasurement(metadata.repo, metadata.at) : null
+}
+
+export async function refreshRepositoryMeasurements(adapter: StorageAdapter) {
+  const state = diagnosticsByAdapter.get(adapter)
+  if (!state) throw new StorageError('forbidden')
+  const workspace = await state.identity.refreshAdminMetadata()
+  let source = null
+  try {
+    const repo = await state.client.getConditional<GitHubRepoInfo>('/repos/arne753/workaddict-study')
+    source = repositoryMeasurement(repo, Date.now())
+  } catch { source = null }
+  return { workspace: workspace ? repositoryMeasurement(workspace.repo, workspace.at) : null, source }
+}
+
 export function createGitHubAdapter(opts: CreateGitHubAdapterOptions): RepoAdapter {
   const client = new GitHubClient({ token: opts.token, fetchFn: opts.fetchFn })
+  const cache = opts.cache ?? createBlobCache({ persist: false })
   const store = new GitHubFileStore({
     client,
     owner: opts.owner,
     repo: opts.repo,
     branch: opts.branch,
-    cache: opts.cache ?? createBlobCache(),
+    cache,
     treeTtlMs: opts.treeTtlMs,
     maxConcurrentReads: opts.maxConcurrentReads,
     sleep: opts.sleep,
   })
-  const adapter = new RepoAdapter(store, new GitHubIdentity(client, opts.owner, opts.repo))
+  const identity = new GitHubIdentity(client, opts.owner, opts.repo)
+  const adapter = new RepoAdapter(store, identity)
   apiUsageByAdapter.set(adapter, client.usage)
+  diagnosticsByAdapter.set(adapter, { client, identity, cache })
   return adapter
 }

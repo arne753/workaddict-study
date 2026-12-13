@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Browser-tab timer and owner diagnostics — unreleased
+
+- The browser tab shows the confirmed timer's elapsed time and project. It catches up when the tab regains focus and restores the normal title after the timer stops or the workspace closes.
+- Repository administrators can inspect storage size, local size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+
 ## Weekly Wrapped — unreleased
 
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.

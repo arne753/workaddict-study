@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Timer and owner diagnostics candidate — December 13, 2026
+
+- Title reads the confirmed own timer from the existing query cache, uses local wall-clock elapsed time and performs no additional network reads. Settings diagnostics stay behind existing GitHub repository admin checks; optional size refresh rechecks permission and uses only metadata.
+- Private diagnostics are local and bounded. History completeness is not inferred from loaded counters, and GitHub's official quota is separate from application HTTP counts. No production data was used for testing.
+
 ## Weekly Wrapped candidate — December 13, 2026
 
 - The Dashboard trigger is scoped to account, workspace branch and completed workspace week. The story is lazy and uses Dashboard's existing historical and timer snapshots; it adds no timer mutations, weekly repository writes or background polls. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records synthetic measurements and staged deployment gates.

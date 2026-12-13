@@ -13,6 +13,7 @@ export class FakeGitHub {
   collaboratorsForbidden = false
   push = true
   privateRepo = true
+  repoSizeKb: number | undefined
   /** Logins with admin permission on the repository (owners). */
   admins = new Set<string>()
   log: string[] = []
@@ -88,6 +89,7 @@ export class FakeGitHub {
         owner: { login: this.owner, type: this.accounts[this.owner] ?? 'Organization' },
         default_branch: 'main',
         private: this.privateRepo,
+        ...(this.repoSizeKb === undefined ? {} : { size: this.repoSizeKb }),
         permissions: { push: this.push, pull: true, admin: this.admins.has(login) },
       })
     }

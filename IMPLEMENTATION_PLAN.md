@@ -5,8 +5,8 @@ This checklist tracks the 43 numbered sections of the owner specification. An un
 | Release | Scope | State | Source / preview / production |
 | --- | --- | --- | --- |
 | 1 | Shared analytics and Advanced Statistics | Verified locally and in CI; review pending | [Draft PR #15](https://github.com/arne753/workaddict-study/pull/15), `4b94eca`; [isolated preview](https://48011a02.workaddict-study-preview.pages.dev/), not deployed to production |
-| 2 | Weekly Wrapped | Implemented; local/browser verification, review and main-based CI pending | [Draft PR #16](https://github.com/arne753/workaddict-study/pull/16), stacked on Release 1; not published |
-| 3 | Tab timer and owner diagnostics | Not started | Not published |
+| 2 | Weekly Wrapped | Verified locally; review and main-based CI pending | [Draft PR #16](https://github.com/arne753/workaddict-study/pull/16), `ad44b17`, stacked on Release 1; not published |
+| 3 | Tab timer and owner diagnostics | In progress | `codex/study-diagnostics`, stacked on Release 2; not published |
 | 4 | Startup and secure caching | Not started | Not published |
 
 - Previous working deployment: `08edbe176f96766caa0988925ba4c07e2e35b920`, [successful Pages run](https://github.com/arne753/workaddict-study/actions/runs/48424106491), served version `1.0.0-study.08edbe17` independently found in the public Pages bundle. Public `main` and the local starting revision match. No production workspace repository request was made.
@@ -42,6 +42,8 @@ R2 browser coverage and visual review: use `STUDY_BENCH_WRAPPED=1` in `scripts/b
 
 Cached Wrapped performance: cold story chunk with history already cached, click to modal open / first meaningful slide / domain computation: Chromium 75 / 186 / 96 ms, WebKit 130 / 435 / 124 ms, zero workspace requests in both. The earlier Suspense open fell above 500 ms in both, so the final path imports the story on explicit click without a Suspense reveal delay. When the history fixture intentionally delays one blob, the first meaningful result took 4,204 ms Chromium and 4,139 ms WebKit, sharing the single pending history read with Dashboard. Initial JavaScript 827,201 B raw (+3.15% from production baseline), 264,469 B gzip (+3.52%). The history retrieval numbers are synthetic, not production latency.
 
+Firefox 159 passed the same final story checks: 80 ms to open, 212 ms to render the first cached slide, 121 ms to calculate, zero requests. The full local suite on the exact latest draft commit passed 1,226/1,226 (Windows timeout override as for R1), build and lint passed, and the unchanged dependency production audit remained green. Desktop and mobile contact sheets and the standalone poster were reviewed; mobile archive controls fit without clipping after the layout adjustment.
+
 The R2 PR is intentionally stacked. Existing CI only runs for PRs targeting `main`; retarget R2 after Release 1 is reviewed and merged, then require the full CI results and use its synthetic artifact. Do not combine source releases or bypass this review/deployment gate to make a preview run.
 
 | ID | Traceable acceptance checklist | Planned evidence / source |
@@ -60,6 +62,10 @@ The R2 PR is intentionally stacked. Existing CI only runs for PRs targeting `mai
 | 21 | [ ] Lazy open; no Dashboard precompute, slide/award reads or extra polling; reuse shared history or one shared load; no definitive incomplete results; cache by revisions/workspace/zone/week and invalidate on edits. [ ] Preserve timer/Dashboard performance (<500 ms cached target), no server/analytics cost. | Browser network instrumentation and benchmark |
 
 ## Release 3 — browser-tab timer and owner diagnostics
+
+Implementation candidate: `src/features/tracker/useTimerTitle.ts` reads only the confirmed timer and workspace cache and updates the document directly. `src/features/settings/WorkspaceDiagnostics.tsx` and `src/storage/github/repositoryMetrics.ts` expose sanitized data under existing administrator authorization, reuse cached metadata and refresh only on request. Size histories are numeric, scoped and bounded; dashboard loading statistics sample data readiness and app HTTP counts, not GitHub quota units.
+
+Initial Chromium synthetic scenario (`scripts/verify-study-diagnostics.mjs`): no title tick API requests, known timer project/route/stop, confirmed remote project reflected on the existing timer synchronization path (about 8.2 seconds with simulated time), worker cannot see diagnostics, actual response-header quota, scoped repository size, one explicit metadata check with no history blob requests. Browser and type-check evidence is not a change to the timer polling interval.
 
 | ID | Traceable acceptance checklist | Planned evidence / source |
 | --- | --- | --- |

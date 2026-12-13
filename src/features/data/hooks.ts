@@ -42,6 +42,7 @@ export const keys = {
   timerWrites: ['own-timer'] as const,
   timerTransition: ['own-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
+  dashboardDiagnostics: ['dashboard-diagnostics'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
 }
@@ -532,7 +533,7 @@ export function useSetMarkAiEntries(feedback?: MutationFeedback<void>) {
  */
 export function useAccess() {
   const { adapter, user } = useSessionData()
-  const { data, isPending } = useQuery({
+  const { data, isPending, isError } = useQuery({
     queryKey: keys.access,
     queryFn: () => adapter.getAccess(),
     refetchInterval: HISTORY_POLL_MS,
@@ -541,8 +542,8 @@ export function useAccess() {
   })
   return useMemo(() => {
     const access: Access = data ?? { login: user.login, role: 'worker', owner: false }
-    return { ...access, isPending, can: (action: Action) => can(access, action) }
-  }, [data, isPending, user.login])
+    return { ...access, isPending, isError, can: (action: Action) => can(access, action) }
+  }, [data, isPending, isError, user.login])
 }
 
 export function useTeamRoles(opts?: { enabled?: boolean }) {

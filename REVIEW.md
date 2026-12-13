@@ -2,6 +2,12 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Tab timer and owner diagnostics candidate — December 13, 2026
+
+- Extended the existing tab timer to use only confirmed own timer/project data. It computes duration from the original start time, handles focus and page resume, and restores the original title on stop or session scope change. The normal timer polling cadence is unchanged.
+- Owners see GitHub's existing header-based quota, observed repository metadata, up to 30 local daily numeric size samples, loaded query counts, version, sanitized failure classes, and local cache and request counters. A manual check validates current admin access before checking optional source size; no history query or monitoring interval is introduced. Dashboard timing measures readiness from page observation, not an auth-inclusive startup time.
+- Release 3 tests and privacy limitations are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). No credentials, authenticated URLs, private descriptions, or other members' quotas are retained by diagnostics.
+
 ## Weekly Wrapped candidate — December 13, 2026
 
 - Each recap uses Monday-inclusive to Monday-exclusive workspace time, regardless of the Dashboard date range or a device display-zone override. A recap includes only actual overlap with its completed week. Available stored history is the baseline; partial coverage, failed refreshes and unresolved week-overlapping timers are labeled provisional. Current study-group membership is applied to archive rankings; historical group rosters are not stored.

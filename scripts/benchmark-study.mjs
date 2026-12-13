@@ -8,6 +8,7 @@ import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
 import { verifyStudyWrapped } from './verify-study-wrapped.mjs'
+import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
 
 const require = createRequire(import.meta.url)
 const browsers = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
@@ -196,6 +197,11 @@ try {
       mobile: engine !== 'firefox', screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
     await verifyStudyWrapped({ fixture, visit, origin, arrive: arrived, mobile: engine !== 'firefox',
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
+    await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
+      screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
+  } else if (process.env.STUDY_BENCH_DIAGNOSTICS === '1') {
+    await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
+      screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
   } else if (process.env.STUDY_BENCH_WRAPPED === '1') {
     await verifyStudyWrapped({ fixture, visit, origin, arrive: arrived, mobile: engine !== 'firefox',
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
