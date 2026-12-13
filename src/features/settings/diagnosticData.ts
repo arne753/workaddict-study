@@ -3,6 +3,7 @@ import type { RepositoryMeasurement } from '../../storage/github/repositoryMetri
 import type { Session } from '../auth/session'
 
 const MAX_SAMPLES = 30
+const SIZE_SAMPLE_PREFIX = 'workaddict.diagnostics-size.v1:'
 export const STORAGE_ADVISORY_KB = 1_000_000
 export const STALE_METADATA_MS = 15 * 60_000
 
@@ -10,7 +11,16 @@ interface SizeSample { day: string; sizeKb: number }
 
 export function diagnosticStorageKey(session: Session, login: string) {
   const scope = session.mode === 'github' ? [session.repo.toLowerCase(), session.branch] : ['demo']
-  return `workaddict.diagnostics-size.v1:${JSON.stringify([...scope, login.toLowerCase()])}`
+  return `${SIZE_SAMPLE_PREFIX}${JSON.stringify([...scope, login.toLowerCase()])}`
+}
+
+export function clearSizeSamples() {
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index)
+      if (key?.startsWith(SIZE_SAMPLE_PREFIX)) localStorage.removeItem(key)
+    }
+  } catch { return }
 }
 
 export function readSizeSamples(key: string): SizeSample[] {

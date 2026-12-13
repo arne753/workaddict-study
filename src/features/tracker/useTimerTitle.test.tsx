@@ -40,6 +40,16 @@ describe('timer in the tab title', () => {
     document.title = 'Workaddict'
   })
 
+  it('observes cache updates without replacing the existing timer query function', async () => {
+    const { qc } = await setup([])
+    const read = vi.fn(async () => [timer('alice', 120_000)])
+    await act(async () => { await qc.fetchQuery({ queryKey: keys.timers, queryFn: read }) })
+    await waitFor(() => expect(document.title).toMatch(/00:02:\d\d/))
+    await act(async () => { await qc.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(qc.getQueryState(keys.timers)?.status).toBe('success')
+  })
+
   it('shows the elapsed time of the own running timer', async () => {
     document.title = 'Normal'
     const own = timer('alice', (3600 + 23 * 60 + 45) * 1000)

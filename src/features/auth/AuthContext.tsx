@@ -33,6 +33,7 @@ import {
 } from '../profiles/vault'
 import { getVault, VaultLockedError } from '../profiles/vaultStore'
 import { VAULT_KEY } from '../profiles/vaultSync'
+import { clearSizeSamples } from '../settings/diagnosticData'
 import { onAuthExpired } from './authEvents'
 import { createDemoAdapter } from './demoData'
 import {
@@ -466,6 +467,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const forgetAll = useCallback(async () => {
     clearTabSession()
     clearLegacySession()
+    clearSizeSamples()
     await vault.forget()
     await clearBlobCache()
   }, [vault])

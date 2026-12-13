@@ -13,7 +13,6 @@ import { useNow } from '../features/tracker/useNow'
 import { StopOnClosePrompt } from '../features/tracker/StopOnClosePrompt'
 import { useStoppedByNotice } from '../features/tracker/useStoppedByNotice'
 import { useTimerActions } from '../features/tracker/useTimerActions'
-import { useTimerTitle } from '../features/tracker/useTimerTitle'
 import { preloadWorkspacePage } from './workspacePages'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
 import { useAccess } from '../features/data/hooks'
@@ -275,10 +274,6 @@ function UserMenu() {
   )
 }
 
-function TimerTitle() {
-  useTimerTitle()
-  return null
-}
 
 export function Layout() {
   const { t } = useI18n()
@@ -293,7 +288,6 @@ export function Layout() {
 
   return (
     <div className="app">
-      <TimerTitle />
       <header className="header">
         <Link to="/" className="brand">
           <img src="./favicon.svg" width={24} height={24} alt="" />
