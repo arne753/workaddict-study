@@ -88,14 +88,16 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     const hour = heatmap.getByRole('button', { name: 'Monday 08:00–09:00' })
     const tooltipStart = api.calls.length
     await hour.hover()
+    await heatmap.getByRole('status').getByText('Monday · 08:00–09:00', { exact: true }).waitFor({ timeout: 5000 })
     assert.match(await heatmap.getByRole('status').innerText(), /1:00 total/)
     await hour.focus()
     await page.keyboard.press('ArrowRight')
-    assert.match(await heatmap.getByRole('status').innerText(), /09:00–10:00/)
+    await heatmap.getByRole('status').getByText('Monday · 09:00–10:00', { exact: true }).waitFor({ timeout: 5000 })
     await heatmap.getByRole('button', { name: 'Average per weekday occurrence' }).click()
     assert.equal(await heatmap.getByRole('button', { name: 'Average per weekday occurrence' }).getAttribute('aria-pressed'), 'true')
     const annual = chart(page, 'year')
     await annual.getByRole('button', { name: /Monday, October 26/ }).focus()
+    await annual.getByRole('status').getByText(/Monday, October 26/).waitFor({ timeout: 5000 })
     assert.match(await annual.getByRole('status').innerText(), /3:00 tracked.*1 session/s)
     assert.match(await annual.getByRole('status').innerText(), /Synthetic subject.*3:00/)
     assert.deepEqual(api.calls.slice(tooltipStart), [], 'Chart hover, focus and presentation controls make no requests')
@@ -133,7 +135,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
       await button.waitFor()
       const before = mobileApi.calls.length
       await button.tap()
-      assert.match(await heatmap.getByRole('status').innerText(), /Monday · 08:00–09:00/)
+      await heatmap.getByRole('status').getByText('Monday · 08:00–09:00', { exact: true }).waitFor({ timeout: 5000 })
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
       assert.deepEqual(withoutTimerPolling(mobileApi.calls.slice(before)), [])
     } finally {

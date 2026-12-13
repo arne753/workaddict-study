@@ -144,7 +144,7 @@ const help = {
       },
       teamNow: {
         title: 'Team now',
-        body: 'See who is studying now and how much everyone tracked today.',
+        body: 'See who is studying now and how much everyone tracked today. Open Weekly Recap to revisit a completed week without interrupting your timer.',
       },
       workGroups: {
         title: 'Projects & study groups',

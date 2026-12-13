@@ -2,6 +2,13 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Weekly Wrapped candidate — December 13, 2026
+
+- Each recap uses Monday-inclusive to Monday-exclusive workspace time, regardless of the Dashboard date range or a device display-zone override. A recap includes only actual overlap with its completed week. Available stored history is the baseline; partial coverage, failed refreshes and unresolved week-overlapping timers are labeled provisional. Current study-group membership is applied to archive rankings; historical group rosters are not stored.
+- Personality priority, after at least two sessions and 90 minutes: 45% early (05–09) or late (20–24), higher share first and early first on an exact tie; 75% on one subject; at least three subjects with 30 minutes each; at least five active days; balanced otherwise. These are descriptive patterns, not measures of ability or productivity.
+- Competition ranks and award ties retain equal positions. Specialist qualifies after three tracked hours; All-Rounder subjects need 30 minutes each; Record Breaker needs two reliable prior active weeks. No definitive awards from provisional data. Share files contain only the signed-in student's report, not teammate names or auth/diagnostic data, and are rendered locally with file sharing or a download fallback.
+- The feature test verifies a workspace Monday against a UTC device override, scoped seen state, archive, navigation, keyboard and touch, protected rankings and a local-only 1080 × 1920 image payload. Screenshots of the full story and poster were made with the in-memory demo only. See the [implementation plan](IMPLEMENTATION_PLAN.md) for per-browser evidence and timings. No private workspace or real OAuth acceptance was tested.
+
 ## Advanced Statistics candidate — December 13, 2026
 
 - Independently verified public Pages version `1.0.0-study.08edbe17` and [successful deployment](https://github.com/arne753/workaddict-study/actions/runs/48424106491) before starting. Release 1 is source-only until reviewed; no production workspace, records, credentials, timers, auth config, repository permissions, or Worker operations were accessed or changed.

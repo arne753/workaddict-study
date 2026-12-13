@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped — unreleased
+
+- Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
+- Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
+
 ## Advanced Statistics — unreleased
 
 - Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.

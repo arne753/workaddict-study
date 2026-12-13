@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Weekly Wrapped candidate — December 13, 2026
+
+- The Dashboard trigger is scoped to account, workspace branch and completed workspace week. The story is lazy and uses Dashboard's existing historical and timer snapshots; it adds no timer mutations, weekly repository writes or background polls. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records synthetic measurements and staged deployment gates.
+- The [Release 1 draft](https://github.com/arne753/workaddict-study/pull/15) passed CI and its [isolated preview](https://48011a02.workaddict-study-preview.pages.dev/) matches the synthetic CI artifact. Production has not changed. The separately stacked Wrapped candidate is not yet published.
+
 ## Advanced Statistics candidate — December 13, 2026
 
 - Release 1 tracks its scope, test evidence, benchmark results, and remaining gates in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It starts from independently verified Pages source `08edbe17`. Statistics and exports still use the existing workspace queries; the new analytics modules have no storage write path.

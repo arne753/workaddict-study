@@ -1,4 +1,4 @@
-import { format } from '../../domain/zoned'
+import { format, startOfDay } from '../../domain/zoned'
 import { memo, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
@@ -46,6 +46,7 @@ import { useTimerDescription } from './useTimerDescription'
 import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
 import { ProjectBreakdownBar } from './ProjectBreakdownBar'
+import WrappedEntry from '../wrapped/WrappedEntry'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -70,6 +71,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
   const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
+  const recapZone = lookups.workspace?.timeZone ?? zone
+  const recapToday = recapZone === zone ? today : startOfDay(now, recapZone)
   const totals = useMemo(
     () => history.data && teamHistory(history.data, range, today),
     [history.data, range, today],
@@ -142,6 +145,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
         </div>
       </div>
     )}
+    {showPageHeader && lookups.workspace && <WrappedEntry today={recapToday.getTime()} zone={recapZone} workspace={lookups.workspace}
+      entries={history.data} timers={timers.data} verified={ready && !error && !paused} waiting={history.isPending && !paused} />}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
