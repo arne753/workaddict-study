@@ -6,16 +6,23 @@
 - Repository administrators can inspect storage size, local size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
 - Recent synchronization read failures remain visible to the repository administrator after recovery, with only a timestamp, source category and safe error label retained for the session.
 
-## Weekly Wrapped — unreleased
+## Weekly Wrapped — 2026-12-13
+
+- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a cross-week stop or navigation that evicts the timer snapshot.
 
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
+- Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
 - Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49162923123) as `1.0.0-study.0c0429a5`.
 
-## Advanced Statistics — unreleased
+## Advanced Statistics — 2026-12-13
 
 - Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.
 - Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.
 - Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
+- Use the workspace reporting time zone consistently for Statistics date ranges, KPIs, chart labels, and CSV, ODS, XLSX, and PDF exports. The device override still applies elsewhere and remains the report fallback for workspaces without a configured zone.
+- Speed up cached Statistics filter changes by reusing axis labels and settings while refreshing chart values.
+- Keep comparisons monotonic through clock changes, flag partial history as provisional, and prevent older browsers from widening historical-project selections on rollback.
 
 ## Dashboard loading and recovery — 2026-12-09
 

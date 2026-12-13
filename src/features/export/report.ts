@@ -4,11 +4,11 @@ import { format } from '../../domain/zoned'
 import type { DateRange, TimeEntry, Workspace } from '../../domain/types'
 import { isIssueRef } from '../../domain/issueRef'
 import { durationMs, type TimeFormat } from '../../domain/time'
+import { getZone } from '../../timeZone'
 import {
   byMember,
   byProject,
   byTag,
-  projectKey,
   summarize,
   type BreakdownRow,
   type Summary,
@@ -29,6 +29,7 @@ export interface ReportEntry {
 /** Everything the exports need, already filtered and localized. */
 export interface Report {
   range: DateRange
+  zone: string
   filtersText: string
   summary: Summary
   projects: BreakdownRow[]
@@ -50,17 +51,21 @@ export function buildReport(args: {
   charts: Report['charts']
   t: TFunction
   locale: Locale
+  zone?: string
   timeFormat?: TimeFormat
 }): Report {
   const { entries, ws, t } = args
+  const zone = ws.timeZone ?? args.zone ?? getZone()
   const projects = new Map(ws.projects.map((p) => [p.id, p]))
-  const ids = new Set(projects.keys())
+  const noProject = t('common.noProject')
+  const historicalProject = (id: string) => t('advancedStats.historicalProject', { id })
   const tags = new Map(ws.tags.map((x) => [x.id, x]))
   return {
     range: args.range,
+    zone,
     filtersText: args.filtersText,
-    summary: summarize(entries),
-    projects: byProject(entries, ws, t('common.noProject')),
+    summary: summarize(entries, zone),
+    projects: byProject(entries, ws, noProject, historicalProject),
     members: byMember(entries),
     tags: byTag(entries, ws, t('common.noTag')),
     entries: [...entries]
@@ -69,7 +74,7 @@ export function buildReport(args: {
         start: new Date(e.start),
         end: new Date(e.end),
         member: e.login,
-        project: projects.get(projectKey(e, ids))?.name ?? t('common.noProject'),
+        project: e.projectId ? projects.get(e.projectId)?.name ?? historicalProject(e.projectId) : noProject,
         tags: e.tagIds
           .map((id) => tags.get(id)?.name)
           .filter(Boolean)
@@ -181,7 +186,7 @@ export function cellKind(c: Cell, column: SheetColumn): CellKind {
 
 /** The report as sheets, in the same layout as the Excel export. Entries come second. */
 export function reportSheets(r: Report): Sheet[] {
-  const { t, locale } = r
+  const { t } = r
   const breakdown = (name: string, rows: BreakdownRow[]): Sheet => ({
     name,
     columns: [
@@ -194,7 +199,7 @@ export function reportSheets(r: Report): Sheet[] {
   return [
     {
       name: t('exports.summary'),
-      title: `${t('exports.reportTitle')} ${format(r.range.from, 'P', { locale })} – ${format(r.range.to, 'P', { locale })}`,
+      title: reportTitle(r),
       header: false,
       columns: [
         { header: t('exports.name'), kind: 'text', width: 30 },
@@ -230,7 +235,12 @@ export function reportSheets(r: Report): Sheet[] {
   ]
 }
 
+export function reportTitle(r: Report): string {
+  const { t, locale, zone, range } = r
+  return `${t('exports.reportTitle')} ${format(range.from, 'P', { locale }, zone)} – ${format(range.to, 'P', { locale }, zone)}`
+}
+
 /** `time-report_2026-09-01_2026-09-30.<ext>` */
 export function reportFileName(r: Report, ext: string): string {
-  return `time-report_${format(r.range.from, 'yyyy-MM-dd')}_${format(r.range.to, 'yyyy-MM-dd')}.${ext}`
+  return `time-report_${format(r.range.from, 'yyyy-MM-dd', {}, r.zone)}_${format(r.range.to, 'yyyy-MM-dd', {}, r.zone)}.${ext}`
 }

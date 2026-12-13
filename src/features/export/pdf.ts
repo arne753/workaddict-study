@@ -2,9 +2,8 @@ import { format } from '../../domain/zoned'
 import { jsPDF } from 'jspdf'
 import { autoTable, type RowInput } from 'jspdf-autotable'
 import { formatHM, formatTime } from '../../domain/time'
-import { getTimeFormat } from '../../timeFormat'
 import type { BreakdownRow } from '../stats/stats'
-import type { Report } from './report'
+import { reportFileName, type Report } from './report'
 
 const PAGE_W = 210
 const PAGE_H = 297
@@ -21,10 +20,10 @@ function finalY(doc: jsPDF): number {
 }
 
 export async function exportPdf(r: Report) {
-  const { t, locale } = r
+  const { t, locale, zone, timeFormat } = r
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const fmtDate = (d: Date) => format(d, 'P', { locale })
-  const fmtTime = (d: Date) => formatTime(d, getTimeFormat())
+  const fmtDate = (d: Date) => format(d, 'P', { locale }, zone)
+  const fmtTime = (d: Date) => formatTime(d, timeFormat, zone)
   let y = 20
 
   // Header
@@ -45,7 +44,7 @@ export async function exportPdf(r: Report) {
   y += filterLines.length * 5
   doc.text(
     t('exports.generated', {
-      date: `${format(new Date(), 'PP', { locale })}, ${fmtTime(new Date())}`,
+      date: `${format(new Date(), 'PP', { locale }, zone)}, ${fmtTime(new Date())}`,
     }),
     M,
     y,
@@ -186,7 +185,5 @@ export async function exportPdf(r: Report) {
     doc.text(`${i} / ${pages}`, PAGE_W - M, PAGE_H - 8, { align: 'right' })
   }
 
-  doc.save(
-    `time-report_${format(r.range.from, 'yyyy-MM-dd')}_${format(r.range.to, 'yyyy-MM-dd')}.pdf`,
-  )
+  doc.save(reportFileName(r, 'pdf'))
 }

@@ -1,4 +1,5 @@
-import { NO_FILTERS, NO_PROJECT } from './stats'
+import { EMPTY_WORKSPACE, type TimeEntry } from '../../domain/types'
+import { filterEntries, NO_FILTERS, NO_PROJECT } from './stats'
 import {
   defaultStatsState,
   parseStatsState,
@@ -27,6 +28,23 @@ describe('stats state', () => {
       filters: { members: ['alice'], projects: [NO_PROJECT, 'web'], tags: [] },
     }
     expect(parseStatsState(serializeStatsState(state), now)).toEqual(state)
+  })
+
+  it('preserves removed and unassigned projects without widening a legacy export', () => {
+    const workspace = { ...EMPTY_WORKSPACE, projects: [{ id: 'web', name: 'Web', color: '#000000', archived: false }] }
+    const instant = now.toISOString()
+    const entries: TimeEntry[] = ['web', 'removed-physics', 'removed-math', null].map((projectId, index) => ({
+      id: String(index), projectId, login: 'alice', tagIds: [], description: '', start: instant, end: instant,
+      createdAt: instant, updatedAt: instant,
+    }))
+    for (const selected of [['removed-physics'], [NO_PROJECT, 'removed-physics'], ['web', NO_PROJECT, 'removed-physics']]) {
+      const state = { ...defaults, filters: { ...defaults.filters, projects: selected } }
+      const raw = serializeStatsState(state, ['web', NO_PROJECT])
+      const legacy = JSON.parse(raw)
+      expect(parseStatsState(raw, now)).toEqual(state)
+      const filters = pruneFilters(legacy.filters, { projects: ['web', NO_PROJECT], tags: [], members: [] })
+      expect(filterEntries(entries, filters, workspace).map(({ projectId }) => projectId)).toEqual(selected.filter((id) => id === 'web'))
+    }
   })
 
   it('falls back to defaults for missing, malformed or other-version values', () => {

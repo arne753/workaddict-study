@@ -35,14 +35,20 @@ export function studySnapshot(entries: readonly TimeEntry[]): StudySnapshot {
   if (cached) return cached
   const sessions: StudySession[] = []
   const completedKeys = new Set<string>()
+  const zeroLengthKeys = new Set<string>()
   for (const entry of entries) {
     const start = Date.parse(entry.start)
     const end = Date.parse(entry.end)
     const key = sessionKey(entry)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || completedKeys.has(key)) continue
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || completedKeys.has(key)) continue
+    if (end === start) {
+      zeroLengthKeys.add(key)
+      continue
+    }
     completedKeys.add(key)
     sessions.push({ login: entry.login, projectId: entry.projectId, start, end, running: false })
   }
+  for (const key of zeroLengthKeys) completedKeys.add(key)
   const snapshot = { completedKeys, sessions }
   snapshots.set(entries, snapshot)
   return snapshot
@@ -174,12 +180,12 @@ function mergeMap<Key>(first: ReadonlyMap<Key, number>, second: ReadonlyMap<Key,
   return merged
 }
 
-function firstDay(days: readonly StudyDay[], start: number) {
+export function firstOverlappingWindow(windows: readonly StudyWindow[], start: number) {
   let low = 0
-  let high = days.length
+  let high = windows.length
   while (low < high) {
     const middle = Math.floor((low + high) / 2)
-    if (days[middle]!.end <= start) low = middle + 1
+    if (windows[middle]!.end <= start) low = middle + 1
     else high = middle
   }
   return low
@@ -220,7 +226,7 @@ export function measureStudy(
     project.count += 1
     if (completed) project.lengths.push(duration)
     if (start < asOf) project.last = Math.max(project.last ?? -Infinity, Math.min(end, asOf) - 1)
-    for (let index = firstDay(calendar, start); index < calendar.length; index += 1) {
+    for (let index = firstOverlappingWindow(calendar, start); index < calendar.length; index += 1) {
       const frame = calendar[index]
       if (!frame || frame.start >= end) break
       const from = Math.max(start, frame.start)

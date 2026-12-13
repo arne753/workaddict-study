@@ -1,12 +1,13 @@
 import { de, enUS } from 'date-fns/locale'
 import type { TFunction } from 'i18next'
 import type { Locale } from 'date-fns'
+import { presetRange } from '../../domain/studyRange'
 import type { TimeFormat } from '../../domain/time'
 import type { TimeEntry, Workspace } from '../../domain/types'
 import { csvDialect, reportCsv } from './csv'
 import { odsFiles, xml } from './ods'
-import { buildReport, cellValue, reportSheets, shortDateParts, type Report } from './report'
-import { setTeamZone } from '../../timeZone'
+import { buildReport, cellValue, reportFileName, reportSheets, shortDateParts, type Report } from './report'
+import { setDeviceZone, setTeamZone } from '../../timeZone'
 import { excelDate, xlsxDateFormat, xlsxTimeFormat, xlsxWorkbook } from './xlsx'
 
 const H = 3_600_000
@@ -282,7 +283,10 @@ describe('Excel export', () => {
 })
 
 describe('exports in the team time zone', () => {
-  afterEach(() => setTeamZone(null))
+  afterEach(() => {
+    setDeviceZone(null)
+    setTeamZone(null)
+  })
 
   // 06:00 UTC is 08:00 in Vienna; the process runs on UTC like a privacy browser.
   const vienna = (): TimeEntry => ({
@@ -307,5 +311,30 @@ describe('exports in the team time zone', () => {
     expect(excelDate(new Date('2026-09-21T06:00:00Z')).toISOString()).toBe(
       '2026-09-21T06:00:00.000Z',
     )
+  })
+
+  it('uses the same workspace day for cross-midnight statistics and all export dates', async () => {
+    setDeviceZone('UTC')
+    const timeZone = 'Europe/Brussels'
+    const range = presetRange('today', new Date('2026-09-20T23:10:00Z'), timeZone)
+    const reports = buildReport({
+      entries: [
+        { ...entry(20, 1), start: '2026-09-20T22:30:00Z', end: '2026-09-20T23:30:00Z', projectId: 'removed' },
+        { ...entry(21, 1), start: '2026-09-21T09:00:00Z', end: '2026-09-21T10:00:00Z' },
+      ],
+      ws: { ...ws, timeZone }, range, filtersText: 'all', charts: {}, t, locale: enUS,
+    })
+    expect(reports.summary).toEqual({ totalMs: 2 * H, count: 2, trackedDays: 1, avgPerDayMs: 2 * H })
+    expect(reports.projects).toContainEqual(expect.objectContaining({ key: 'removed', label: 'advancedStats.historicalProject' }))
+    expect(reportFileName(reports, 'pdf')).toBe('time-report_2026-09-21_2026-09-21.pdf')
+    expect(reportSheets(reports)[0]!.title).toBe('exports.reportTitle 09/21/2026 – 09/21/2026')
+    expect(reportCsv(reports).split('\r\n')[1]).toMatch(/^2026-09-21,00:30,01:30,/)
+    const ods = odsFiles(reports).find(({ name }) => name === 'content.xml')!.data as string
+    expect(ods).toContain('office:date-value="2026-09-21"')
+    expect(ods).toContain('office:time-value="PT00H30M00S"')
+    const xlsx = await xlsxWorkbook(reports)
+    const row = xlsx.getWorksheet('exports.entries')!.getRow(2)
+    expect(row.getCell('date').value).toEqual(new Date('2026-09-21T00:30:00Z'))
+    expect(row.getCell('end').value).toEqual(new Date('2026-09-21T01:30:00Z'))
   })
 })

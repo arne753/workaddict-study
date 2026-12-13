@@ -13,6 +13,7 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
   api.rateLimit = () => ({ 'x-ratelimit-limit': '8000', 'x-ratelimit-used': '2211', 'x-ratelimit-remaining': '5789',
     'x-ratelimit-reset': String(Math.floor(dashboardDate.getTime() / 1000) + 3600), 'x-ratelimit-resource': 'core' })
   const { context, page } = await visit(api, 'student-1', { viewport: { width: 1360, height: 980 } })
+  let normalTitle
   try {
     let sourceChecks = 0
     await context.route(PUBLIC_SOURCE, async (route) => {
@@ -42,6 +43,12 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     const reflected = await page.evaluate(() => Date.now())
     const afterRemoteChange = await page.title()
     assert.ok(reflected - observed < 13_000, 'Confirmed remote title update follows existing synchronization')
+    await page.locator('.wrapped-entry').click()
+    const story = page.locator('.wrapped-dialog')
+    await story.waitFor()
+    assert.match(await page.title(), /Archived methods \| Workaddict$/)
+    await story.locator('.wrapped-close').click()
+    await story.waitFor({ state: 'detached' })
     await arrive(page, 'Settings', false, api, false)
     assert.match(await page.title(), /Archived methods/)
     const panel = page.getByRole('region', { name: 'Workspace diagnostics', exact: true })
@@ -62,6 +69,7 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     await page.locator('.header-timer .stop-btn').click()
     await page.waitForFunction(() => !document.title.includes('| Workaddict'))
     const afterStop = await page.title()
+    normalTitle = afterStop
     assert.ok(!afterStop.includes('Archived methods'))
 
     await arrive(page, 'Statistics', false, api, false)
@@ -109,6 +117,10 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     await worker.page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
     assert.equal(await worker.page.getByRole('region', { name: 'Workspace diagnostics' }).count(), 0)
     assert.equal(await worker.page.getByRole('region', { name: 'GitHub API usage' }).count(), 0)
+    await worker.page.waitForFunction(() => /\d\d:\d\d:\d\d — .+ \| Workaddict$/.test(document.title))
+    await worker.page.locator('[data-tour="menu"]').click()
+    await worker.page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+    await worker.page.waitForFunction((title) => document.title === title, normalTitle)
   } finally { await worker.context.close() }
   console.log('Owner diagnostics and own-tab title: scope, failure retention, demotion, quota, confirmed project, local tick and restore checks passed.')
 }

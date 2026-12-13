@@ -1,6 +1,6 @@
 import type { StudyActivity, StudyDay, StudyWindow } from './studyAnalytics'
 import type { StudyPeriod } from './studyRange'
-import { addDays, addMonths, differenceInCalendarDays, fromWallClock, startOfDay, wallClock } from './zoned'
+import { addDays, addMonths, differenceInCalendarDays, startOfDay } from './zoned'
 
 export function elapsedStudyWindow(window: StudyWindow, now: number): StudyWindow {
   return { start: window.start, end: Math.max(window.start, Math.min(window.end, now)) }
@@ -13,7 +13,7 @@ export function comparableStudyWindows(window: StudyWindow, preset: StudyPeriod[
     : preset === 'thisMonth' || preset === 'lastMonth' ? 1 : 0
   const days = differenceInCalendarDays(window.end - 1, window.start, zone) + 1
   const localElapsedDays = differenceInCalendarDays(now, window.start, zone)
-  const clock = wallClock(now, zone)
+  const elapsedOnDay = now - startOfDay(now, zone).getTime()
   const full = current.end === window.end
   const move = (instant: number, step: number) => startOfDay(monthStep
     ? addMonths(instant, step * monthStep, zone) : addDays(instant, step * days, zone), zone).getTime()
@@ -21,10 +21,10 @@ export function comparableStudyWindows(window: StudyWindow, preset: StudyPeriod[
     const start = move(window.start, -index - 1)
     const limit = monthStep ? move(window.start, -index) : move(window.end, -index - 1)
     if (full) return { start, end: limit }
-    const date = wallClock(addDays(start, localElapsedDays, zone), zone)
-    const localUntil = fromWallClock(date.year, date.month, date.day, clock.hours, clock.minutes, zone).getTime()
-      + clock.seconds * 1000 + now % 1000
-    return { start, end: Math.max(start, Math.min(limit, localUntil)) }
+    const targetDay = addDays(start, localElapsedDays, zone)
+    const targetDayEnd = startOfDay(addDays(targetDay, 1, zone), zone).getTime()
+    const localUntil = startOfDay(targetDay, zone).getTime() + elapsedOnDay
+    return { start, end: Math.max(start, Math.min(limit, targetDayEnd, localUntil)) }
   })
   return { current, previous }
 }

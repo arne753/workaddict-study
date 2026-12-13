@@ -12,11 +12,19 @@ export interface WrappedRank {
   readonly rank: number
 }
 
+interface WrappedRankPoint {
+  readonly start: number
+  readonly rank: number
+  readonly participants: number
+}
+
 export interface WrappedGroupRank {
   readonly id: string
   readonly name: string
   readonly rank: number | null
   readonly participants: number
+  readonly priorRank: number | null
+  readonly progression: readonly WrappedRankPoint[]
 }
 
 export interface WrappedProject {
@@ -323,13 +331,24 @@ export function weeklyWrapped({ entries, timers, groups, login, now, zone, week,
   const eligible = availability === 'ready'
   const own = current.people.get(login) ?? measureStudy([], week, current.days, zone)
   const ownProjects = topProjects(own)
+  const history = pastHistory(archive, week.start)
   const ownRank = rankedMembers(current.team.members)
   const rank = ownRank.find((person) => person.login === login) ?? null
-  const priorRank = priorAvailable ? rankedMembers(previous.team.members).find((person) => person.login === login) ?? null : null
+  const priorRankFor = (members?: readonly string[]) => eligible && priorAvailable
+    ? rankedMembers(previous.team.members, members).find((person) => person.login === login) ?? null : null
+  const recentRankTotals = eligible ? history.slice(-4).map(([start, value]) => ({ start,
+    totals: new Map([...value.people].map(([member, record]) => [member, record.ms])),
+  })) : []
+  const progressionFor = (members?: readonly string[]): WrappedRankPoint[] => recentRankTotals.flatMap(({ start, totals }) => {
+    const rows = rankedMembers(totals, members)
+    const found = rows.find((row) => row.login === login)
+    return found ? [{ start, rank: found.rank, participants: rows.length }] : []
+  })
   const groupRanks = groups.flatMap((group): WrappedGroupRank[] => {
     if (!group.members.includes(login)) return []
     const groupRank = rankedMembers(current.team.members, group.members)
-    return [{ id: group.id, name: group.name, rank: groupRank.find((person) => person.login === login)?.rank ?? null, participants: groupRank.length }]
+    return [{ id: group.id, name: group.name, rank: groupRank.find((person) => person.login === login)?.rank ?? null,
+      participants: groupRank.length, priorRank: priorRankFor(group.members)?.rank ?? null, progression: progressionFor(group.members) }]
   })
   let gap = Infinity
   const rivals: WrappedRank[] = []
@@ -339,21 +358,15 @@ export function weeklyWrapped({ entries, timers, groups, login, now, zone, week,
     if (difference < gap) { gap = difference; rivals.length = 0 }
     if (difference === gap) rivals.push(other)
   }
-  const history = pastHistory(archive, week.start)
   const awards = eligible ? awardsFor(current, previous, history, priorAvailable) : []
   const rhythm = wrappedRhythm(own, current.days)
   const priorMs = priorAvailable ? previous.people.get(login)?.ms ?? 0 : null
-  const progression = eligible ? history.slice(-4).flatMap(([start, value]) => {
-    const rows = rankedMembers(new Map([...value.people].map(([member, record]) => [member, record.ms])))
-    const found = rows.find((row) => row.login === login)
-    return found ? [{ start, rank: found.rank, participants: rows.length }] : []
-  }) : []
   return {
     week, availability, oldest: archive.first, awards,
     personal: { ms: own.ms, sessions: own.count, activeDays: own.days.size, previous: priorMs, projects: ownProjects, rhythm,
       personality: wrappedPersonality(own, ownProjects, rhythm.hours),
       records: eligible && own.ms ? personalRecords(own, ownProjects, history, projectHistory(archive, entries, login, zone), login) : [],
-      rank, priorRank, groups: groupRanks, progression, rivals, gap: Number.isFinite(gap) ? gap : null,
+      rank, priorRank: priorRankFor(), groups: groupRanks, progression: progressionFor(), rivals, gap: Number.isFinite(gap) ? gap : null,
       awards: awards.filter((award) => award.winners.some((winner) => winner.login === login)).map(({ id }) => id),
     },
     team: { ms: current.team.ms, members: ownRank.length, projects: topProjects(current.team), sessions: current.team.count,
