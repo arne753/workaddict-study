@@ -4,6 +4,7 @@
 
 - Cache activation follows the existing authenticated adapter initialization and requires an unlocked saved profile with the verified GitHub login, private repository permissions, branch and matching credential. Persist only encrypted archive blobs referenced by the latest authorized Git tree; no cache writes back to study data. Architecture, performance and release evidence are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 - The previous browser release continues using its memory cache and existing vault schema. Source rollback does not require a repository repair or a fresh sign-in. The new encrypted disk generation can be invalidated in Settings or by sign-out. See [SECURITY.md](SECURITY.md) for the same-origin limitations.
+- The complete local suite is green (1,237 tests). Start review with [#15](https://github.com/arne753/workaddict-study/pull/15), the only draft currently targeting `main`; once reviewed and merged, retarget [#16](https://github.com/arne753/workaddict-study/pull/16), [#17](https://github.com/arne753/workaddict-study/pull/17), then [#18](https://github.com/arne753/workaddict-study/pull/18) one at a time. Review the cache threat model and do not deploy without the new exact head's CI and preview evidence. The public production revision is unchanged.
 
 ## Timer and owner diagnostics candidate — December 13, 2026
 
