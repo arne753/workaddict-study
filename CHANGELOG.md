@@ -1,12 +1,18 @@
 # Study edition changelog
 
-## Weekly Wrapped — unreleased
+## Weekly Wrapped visibility follow-up — unreleased
+
+- Temporarily hide Weekly Wrapped, its announcement and archive in production. Keep the complete implementation available for synthetic preview review.
+- The next preview recap publishes at Monday 07:00 in the workspace time zone, with the previous published week still available before then. Opening the recap replaces the prominent announcement with Replay. This schedule does not enable production access.
+
+## Weekly Wrapped — 2026-12-13
 
 - Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a timer stops across a week boundary.
 
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
 - Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
 - Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
+- Initial production rollout verified at `1.0.0-study.0c0429a5`; production visibility is managed by the follow-up above.
 
 ## Advanced Statistics — 2026-12-13
 

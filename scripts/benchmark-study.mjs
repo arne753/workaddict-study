@@ -188,7 +188,26 @@ try {
     assert.fail(label)
   }
 
-  if (verifyBrowser) {
+  if (process.env.STUDY_BENCH_WRAPPED_HIDDEN === '1') {
+    const api = dashboardFixture()
+    const { context, page } = await visit(api)
+    try {
+      await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'))
+      const requested = []
+      page.on('request', (request) => requested.push(request.url()))
+      await arrived(page, 'Dashboard', true, api, false)
+      await page.locator('.team-sync[data-live]').waitFor()
+      const wrapped = page.locator('.wrapped-entry, .wrapped-dialog')
+      assert.equal(await wrapped.count(), 0, 'Production Dashboard must not offer Wrapped')
+      for (const hash of ['/wrapped', '/wrapped/archive', '/dashboard?wrapped=archive']) {
+        await page.evaluate((target) => { location.hash = target }, hash)
+        await page.waitForURL(hash.startsWith('/dashboard') ? '**/#/dashboard?wrapped=archive' : '**/#/')
+        assert.equal(await wrapped.count(), 0, `Production URL must not expose Wrapped: ${hash}`)
+      }
+      assert.ok(requested.every((url) => !/assets\/WrappedStory-/.test(url)), 'Production must not load the Wrapped story chunk')
+      console.log('Production visibility: no Wrapped entry, archive, announcement or direct access.')
+    } finally { await context.close() }
+  } else if (verifyBrowser) {
     const { GITHUB_READ_TIMEOUT_MS } = await loader.ssrLoadModule('/src/storage/github/client.ts')
     await verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout: GITHUB_READ_TIMEOUT_MS,
       mobile: engine === 'webkit' ? browsers.devices['iPhone 13'] : undefined })
