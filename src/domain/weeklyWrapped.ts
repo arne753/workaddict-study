@@ -4,7 +4,7 @@ import {
 } from './studyAnalytics'
 import type { RunningTimer, StudyGroup, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
-import { completedStudyWeek, type WrappedWeek } from './wrappedWeek'
+import { completedStudyWeek, publishedStudyWeek, type WrappedWeek } from './wrappedWeek'
 
 export interface WrappedRank {
   readonly login: string
@@ -312,7 +312,7 @@ export function weeklyWrapped({ entries, timers, groups, login, now, zone, week,
   entries: readonly TimeEntry[]; timers: readonly RunningTimer[]; groups: readonly StudyGroup[]; login: string; now: number
   zone: string; week: WrappedWeek; verified: boolean
 }) {
-  const latest = completedStudyWeek(now, zone)
+  const latest = publishedStudyWeek(now, zone)
   const archive = getArchive(entries, latest.end, zone)
   const snapshot = studySnapshot(entries)
   const live = studyTimers(snapshot, timers, now)

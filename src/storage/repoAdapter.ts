@@ -635,11 +635,15 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listTimers(): Promise<RunningTimer[]> {
-    return (await this.listStudyTimers()).timers
+    return this.timersAt(await (this.store.listTimerFiles?.() ?? this.store.listFiles()))
   }
 
   async listStudyTimers() {
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
+    return { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+  }
+
+  private async timersAt(files: Map<string, string>) {
     for (const path of this.problems.keys()) {
       if (isTimerPath(path) && !files.has(path)) {
         this.problems.delete(path)
@@ -648,7 +652,7 @@ export class RepoAdapter implements StorageAdapter {
     }
     const paths = [...files.keys()].filter(isTimerPath)
     const timers = await Promise.all(paths.map((p) => this.readFile(p, timerCodec, files)))
-    return { timers: timers.filter((t): t is RunningTimer => t !== null), timerRevision: timerRevision(files) }
+    return timers.filter((timer): timer is RunningTimer => timer !== null)
   }
 
   async startTimer(

@@ -10,6 +10,9 @@ import { keys, patchEntries, useAllEntries, useTimers } from '../data/hooks'
 import { TeamNow } from './TeamNow'
 import { TrackerPage } from './TrackerPage'
 
+vi.mock('../wrapped/visibility', () => ({ weeklyWrappedEnabled: true }))
+
+
 const alice = { login: 'alice', avatarUrl: null } // owner → team leader
 const bob = { login: 'bob', avatarUrl: null }
 const carol = { login: 'carol', avatarUrl: null }

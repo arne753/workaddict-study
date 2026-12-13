@@ -1,7 +1,7 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner } from '../../components/bits'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
-import { completedStudyWeek } from '../../domain/wrappedWeek'
+import { nextStudyWeekRelease, publishedStudyWeek } from '../../domain/wrappedWeek'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { hasSeenWrapped, noteSeenWrapped, wrappedSeenKey } from './seen'
@@ -9,13 +9,38 @@ import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
 
-export default memo(function WrappedEntry({ today, zone, workspace, entries, timers, verified, waiting }: {
-  today: number; zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
+function useReleaseClock(zone: string) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const synchronize = () => {
+      clearTimeout(timeout)
+      const current = Date.now()
+      setNow(current)
+      timeout = setTimeout(synchronize, nextStudyWeekRelease(current, zone) - current)
+    }
+    synchronize()
+    document.addEventListener('visibilitychange', synchronize)
+    window.addEventListener('pageshow', synchronize)
+    window.addEventListener('focus', synchronize)
+    return () => {
+      clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', synchronize)
+      window.removeEventListener('pageshow', synchronize)
+      window.removeEventListener('focus', synchronize)
+    }
+  }, [zone])
+  return now
+}
+
+export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting }: {
+  zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
   timers: readonly RunningTimer[] | undefined; verified: boolean; waiting: boolean
 }) {
   const { t } = useI18n()
   const { session, user } = useSessionData()
-  const week = useMemo(() => completedStudyWeek(today, zone), [today, zone])
+  const now = useReleaseClock(zone)
+  const week = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const preference = wrappedSeenKey(session, user.login)
   const version = `${preference}/${week.key}`
   const [dialog, setDialog] = useState<{ preference: string; at: number; Story: LoadedStory }>()

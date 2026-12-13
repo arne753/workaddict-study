@@ -30,6 +30,7 @@ import { StorageError } from '../../storage/errors'
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
 import { useSessionData } from '../auth/AuthContext'
 import { recordTimerStart, timerDeviceKey } from '../tracker/stopOnClose'
+import { weeklyWrappedEnabled } from '../wrapped/visibility'
 
 export const keys = {
   workspace: ['workspace'] as const,
@@ -98,13 +99,14 @@ export function useTodayEntries() {
   return useEntries(range)
 }
 
-type ConfirmedStudyHistory = StudyHistorySnapshot & { timerEpoch: number }
+type ConfirmedStudyHistory = Omit<StudyHistorySnapshot, 'timerRevision'> & { timerRevision?: string; timerEpoch?: number }
 type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number }
 const studyTimerEpochs = new WeakMap<QueryClient, number>()
 
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
   queryFn: async (): Promise<ConfirmedStudyHistory> => {
+    if (!weeklyWrappedEnabled) return { entries: await adapter.listAllEntries() }
     const observed = cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
     const cached = cache.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
     const fresh = !!observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
@@ -152,17 +154,20 @@ export function useTimers() {
   const query = useQuery({
     queryKey: keys.timers,
     queryFn: async ({ signal }) => {
-      const observed = await adapter.listStudyTimers()
-      const { timers } = observed
+      const observed = weeklyWrappedEnabled ? await adapter.listStudyTimers() : undefined
+      const timers = observed?.timers ?? await adapter.listTimers()
       if (signal.aborted) return timers
-      const previous = qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
-      const lastEpoch = studyTimerEpochs.get(qc)
-      const timerEpoch = lastEpoch === undefined ? 0 : lastEpoch + Number(previous?.timerRevision !== observed.timerRevision)
-      studyTimerEpochs.set(qc, timerEpoch)
-      qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch })
+      const previous = observed && qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+      if (observed) {
+        const lastEpoch = studyTimerEpochs.get(qc)
+        const timerEpoch = lastEpoch === undefined ? 0 : lastEpoch + Number(previous?.timerRevision !== observed.timerRevision)
+        studyTimerEpochs.set(qc, timerEpoch)
+        qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch })
+      }
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
-      const disappeared = previous?.timers.filter((timer) => current.get(timer.login) !== timer.id) ?? []
+      const previousTimers = (observed ? previous?.timers : qc.getQueryData<RunningTimer[]>(keys.timers)) ?? []
+      const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (disappeared.length) {
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }

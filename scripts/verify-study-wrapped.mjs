@@ -194,6 +194,37 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, workspaceRequests: 0 }))
   } finally { await context.close() }
 
+  const release = Date.parse('2026-12-14T06:00:00Z')
+  const scheduledApi = prepare(fixture)
+  const scheduled = await visit(scheduledApi, 'student-1', { reducedMotion: 'reduce' })
+  try {
+    await scheduled.page.clock.install({ time: release - 120_000 })
+    await arrive(scheduled.page, 'Dashboard', true, scheduledApi, false)
+    await openAndMeasure(freshButton(scheduled.page))
+    const story = storyFor(scheduled.page)
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    const archive = story.getByRole('region', { name: 'Recap archive' })
+    assert.doesNotMatch(await archive.innerText(), /Week 50\b/i, 'Before 07:00 even the archive must not offer the new week')
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
+    await replay.waitFor()
+    await scheduled.page.clock.pauseAt(new Date(release - 1))
+    assert.equal(await replay.isVisible(), true, 'Keep the earlier recap until exactly 07:00')
+    await scheduled.page.clock.runFor(1)
+    await freshButton(scheduled.page).waitFor()
+    await scheduled.page.clock.resume()
+    await openAndMeasure(freshButton(scheduled.page))
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    await replay.waitFor()
+    await scheduled.page.clock.setSystemTime(new Date('2026-12-21T06:05:00Z'))
+    await scheduled.page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+    await freshButton(scheduled.page).waitFor()
+  } finally { await scheduled.context.close() }
+
   const late = prepare(fixture)
   const delayedBlob = late.files.get('entries/student-12/2026-12.json').sha
   late.delay = (method, path) => method === 'GET' && path.endsWith(delayedBlob) ? 2500 : 25

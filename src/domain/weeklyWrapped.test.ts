@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HOUR_MS, measureStudy, studyDays, studySnapshot } from './studyAnalytics'
 import { weeklyWrapped, wrappedPersonality, wrappedRhythm, type WeeklyWrapped } from './weeklyWrapped'
-import { completedStudyWeek } from './wrappedWeek'
+import { completedStudyWeek, nextStudyWeekRelease, publishedStudyWeek } from './wrappedWeek'
 import type { TimeEntry } from './types'
 
 const UTC = 'UTC'
@@ -37,7 +37,7 @@ const winners = (result: WeeklyWrapped, id: WeeklyWrapped['awards'][number]['id'
   result.awards.find((award) => award.id === id)?.winners.map((winner) => winner.login)
 
 describe('completed workspace weeks', () => {
-  it('releases the prior Monday–Monday report at local midnight and uses the ISO week-year', () => {
+  it('ends the reporting week at local midnight and uses the ISO week-year', () => {
     expect(completedStudyWeek(Date.parse('2026-12-13T22:59:59.999Z'), BRUSSELS).key).toBe('2026-11-30')
     const result = completedStudyWeek(Date.parse('2026-12-13T23:00:00.000Z'), BRUSSELS)
     expect(result).toMatchObject({ key: '2026-12-07', number: 50, year: 2026 })
@@ -46,8 +46,28 @@ describe('completed workspace weeks', () => {
     expect(completedStudyWeek(Date.parse('2028-03-06T00:00:00Z'), UTC)).toMatchObject({ key: '2028-02-28', number: 9 })
   })
 
+  it.each([
+    ['2026-12-14T06:00:00Z', '2026-12-07'],
+    ['2026-03-30T05:00:00Z', '2026-03-23'],
+    ['2026-10-26T06:00:00Z', '2026-10-19'],
+    ['2021-01-04T06:00:00Z', '2020-12-28'],
+  ])('publishes the finished week precisely at the workspace release instant %s', (instant, expectedWeek) => {
+    const release = Date.parse(instant)
+    expect(nextStudyWeekRelease(release - 1, BRUSSELS)).toBe(release)
+    expect(nextStudyWeekRelease(release, BRUSSELS)).toBeGreaterThan(release)
+    const previous = publishedStudyWeek(release - 1, BRUSSELS)
+    const published = publishedStudyWeek(release, BRUSSELS)
+    expect(published.key).toBe(expectedWeek)
+    expect(published.start).toBe(previous.end)
+    expect(publishedStudyWeek(release, BRUSSELS, 1)).toEqual(previous)
+    expect(completedStudyWeek(release - 1, BRUSSELS)).toEqual(published)
+    expect(recap({ now: release - 1, week: published, zone: BRUSSELS })).toMatchObject({
+      availability: 'unavailable', awards: [], personal: { ms: 0 },
+    })
+  })
+
   it('clips completed and active contributions at a DST-short week, and marks unreconciled activity', () => {
-    const now = Date.parse('2026-03-30T00:15:00Z')
+    const now = Date.parse('2026-03-30T05:15:00Z')
     const week = completedStudyWeek(now, BRUSSELS)
     expect(week.end - week.start).toBe(167 * HOUR_MS)
     const entries = [study('earlier', '2026-03-15T23:00:00Z', 1), study('grind', '2026-03-29T00:00:00Z', 3),
