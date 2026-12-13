@@ -60,6 +60,7 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
   let diskMisses = 0
   let flushing: ReturnType<typeof setTimeout> | undefined
   const backlog = new Map<string, EncryptedStudyRecord>()
+  const memoryOnlyHistory = new Map<string, string>()
   const eligible = (candidate: ActiveAccess | undefined): candidate is ActiveAccess => Boolean(candidate && candidate === active &&
     !unavailable && candidate.access.allowed() && epoch() === candidate.epoch)
 
@@ -68,6 +69,7 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
     clearTimeout(flushing)
     flushing = undefined
     backlog.clear()
+    memoryOnlyHistory.clear()
   }
   const flush = (candidate: ActiveAccess) => {
     flushing = undefined
@@ -75,6 +77,26 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
     const records = new Map(backlog)
     backlog.clear()
     void privateStudyDisk.store(records, Date.now()).catch(() => { unavailable = true })
+  }
+  const persistHistory = async (candidate: ActiveAccess, sha: string, text: string) => {
+    if (!eligible(candidate) || encoder.encode(text).byteLength > MAX_BLOB_BYTES) return
+    const context = `${candidate.scope}:${sha}`
+    if (await gitBlobSha(text) !== sha || !eligible(candidate)) return
+    const sealed = await candidate.access.seal(context, text)
+    if (!sealed || !eligible(candidate)) return
+    if (backlog.size < MAX_CACHE_BLOBS) backlog.set(context, { ...sealed, version: 1, savedAt: Date.now() })
+    flushing ??= setTimeout(() => flush(candidate), 12)
+  }
+  const promoteHistory = async (candidate: ActiveAccess) => {
+    while (eligible(candidate) && memoryOnlyHistory.size) {
+      const batch = []
+      for (const [sha, text] of memoryOnlyHistory) {
+        memoryOnlyHistory.delete(sha)
+        batch.push(persistHistory(candidate, sha, text).catch(() => {}))
+        if (batch.length === 8) break
+      }
+      await Promise.all(batch)
+    }
   }
 
   return {
@@ -86,7 +108,9 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
         const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([generation, ...access.identity])))
         if (!access.allowed() || generation !== epoch()) return
         const scope = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+        if (active) disable()
         active = { scope, epoch: generation, access }
+        void promoteHistory(active)
       } catch { return }
     },
     async get(sha, history = false) {
@@ -113,16 +137,14 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
     },
     async set(sha, text, history = false) {
       await memory.set(sha, text)
-      if (!history || !SHA.test(sha) || !eligible(active) || text.length > MAX_BLOB_BYTES || encoder.encode(text).byteLength > MAX_BLOB_BYTES) return
+      if (!history || !SHA.test(sha) || text.length > MAX_BLOB_BYTES) return
       const candidate = active
-      const context = `${candidate.scope}:${sha}`
-      void (async () => {
-        if (await gitBlobSha(text) !== sha || !eligible(candidate)) return
-        const sealed = await candidate.access.seal(context, text)
-        if (!sealed || !eligible(candidate)) return
-        if (backlog.size < MAX_CACHE_BLOBS) backlog.set(context, { ...sealed, version: 1, savedAt: Date.now() })
-        flushing ??= setTimeout(() => flush(candidate), 12)
-      })().catch(() => {})
+      if (eligible(candidate)) {
+        memoryOnlyHistory.delete(sha)
+        void persistHistory(candidate, sha, text).catch(() => {})
+      } else if (!candidate && !unavailable && memoryOnlyHistory.size < MAX_CACHE_BLOBS) {
+        memoryOnlyHistory.set(sha, text)
+      }
     },
     async clear() {
       disable()

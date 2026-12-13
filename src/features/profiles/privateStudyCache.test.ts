@@ -72,6 +72,40 @@ describe('authenticated encrypted blob reuse', () => {
     expect(reader.diagnostics?.().mode).toBe('memory')
   })
 
+  it('encrypts previously memory-only history once after the saved profile is authorized', async () => {
+    const { session, sha } = await setup()
+    const seal = vi.fn(session.seal)
+    const cache = createPrivateStudyCache()
+    const timer = '{"timer":"synthetic active timer"}'
+    const timerSha = await gitBlobSha(timer)
+    await cache.set(sha, study, true)
+    await cache.set(timerSha, timer, false)
+    expect(await cache.get(sha, false)).toBe(study)
+    expect(await cache.get(timerSha, true)).toBe(timer)
+    expect(seal).not.toHaveBeenCalled()
+    expect(await stored()).toEqual([])
+
+    await cache.activate({ ...session, seal })
+    await waitFor(async () => expect(await stored()).toHaveLength(1))
+    expect(seal).toHaveBeenCalledTimes(1)
+    const returning = createPrivateStudyCache()
+    await returning.activate(session)
+    expect(await returning.get(sha, true)).toBe(study)
+    expect(await returning.get(timerSha, true)).toBeUndefined()
+  })
+
+  it('does not promote memory-only history after authorization is lost', async () => {
+    const { session, sha, stop } = await setup()
+    const seal = vi.fn(session.seal)
+    const cache = createPrivateStudyCache()
+    await cache.set(sha, study, true)
+    stop()
+    await cache.activate({ ...session, seal })
+    expect(await cache.get(sha, true)).toBe(study)
+    expect(seal).not.toHaveBeenCalled()
+    expect(await stored()).toEqual([])
+  })
+
   it('never persists writes with the wrong content hash, and purges the previous generation across tabs', async () => {
     const { session, sha } = await setup()
     const writer = createPrivateStudyCache()

@@ -3,6 +3,7 @@
 ## Secure startup and history reuse — unreleased
 
 - After verifying a saved workspace and its Git tree, reuse eligible encrypted immutable study history from the same account, repository and branch. Keep current timers and writable data on their existing authenticated paths.
+- When saving an already verified tab, encrypt eligible history it already loaded so the next restart can reuse it without refetching unchanged files.
 - Bound local storage and fall back when cache data is missing, old, inaccessible or corrupt. Settings can invalidate the disk cache without stopping timers or removing saved sign-ins.
 
 ## Browser-tab timer and owner diagnostics — unreleased
