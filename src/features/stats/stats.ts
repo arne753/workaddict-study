@@ -18,8 +18,8 @@ export interface StatsFilters {
 export const NO_FILTERS: StatsFilters = { members: null, projects: null, tags: null }
 
 /** Project key for grouping; deleted projects count as "no project". */
-export function projectKey(e: TimeEntry, projectIds: Set<string>): string {
-  return e.projectId && projectIds.has(e.projectId) ? e.projectId : NO_PROJECT
+export function projectKey(e: TimeEntry, projectIds?: ReadonlySet<string>): string {
+  return e.projectId && (!projectIds || projectIds.has(e.projectId)) ? e.projectId : NO_PROJECT
 }
 
 /** Tag keys of an entry, ignoring deleted tags; untagged entries get NO_TAG. */
@@ -102,15 +102,19 @@ function breakdown(
 
 export const NO_PROJECT_COLOR = '#9ca3af'
 
-export function byProject(entries: TimeEntry[], ws: Workspace, noProjectLabel: string) {
+export function byProject(entries: TimeEntry[], ws: Workspace, noProjectLabel: string,
+  historicalProject?: (id: string) => string) {
   const projects = new Map(ws.projects.map((p) => [p.id, p]))
-  const ids = new Set(projects.keys())
+  const ids = historicalProject ? undefined : new Set(projects.keys())
   return breakdown(
     entries,
     (e) => [projectKey(e, ids)],
     (k) => {
       const p = projects.get(k)
-      return p ? { label: p.name, color: p.color } : { label: noProjectLabel, color: NO_PROJECT_COLOR }
+      return p ? { label: p.name, color: p.color } : {
+        label: k === NO_PROJECT ? noProjectLabel : historicalProject?.(k) ?? noProjectLabel,
+        color: NO_PROJECT_COLOR,
+      }
     },
   )
 }
@@ -198,19 +202,22 @@ export function timeBuckets(
   ws: Workspace,
   granularity: Granularity = granularityFor(range),
   base?: Bucket[],
+  retainHistorical = false,
 ): Bucket[] {
   const bucketStart = { day: startOfDay, week: startOfWeek, month: startOfMonth }[granularity]
   const step = (d: Date) =>
     granularity === 'day' ? addDays(d, 1) : granularity === 'week' ? addWeeks(d, 1) : addMonths(d, 1)
   const buckets = new Map<number, Bucket>()
   if (base) {
-    for (const bucket of base) buckets.set(bucket.start.getTime(), { ...bucket, byProject: { ...bucket.byProject } })
+    for (const bucket of base) buckets.set(bucket.start.getTime(), {
+      ...bucket, byProject: Object.assign(Object.create(null) as Record<string, number>, bucket.byProject),
+    })
   } else {
     for (let date = bucketStart(range.from); date <= range.to; date = step(date)) {
-      buckets.set(date.getTime(), { start: date, totalMs: 0, byProject: {} })
+      buckets.set(date.getTime(), { start: date, totalMs: 0, byProject: Object.create(null) as Record<string, number> })
     }
   }
-  const ids = new Set(ws.projects.map((p) => p.id))
+  const ids = retainHistorical ? undefined : new Set(ws.projects.map((p) => p.id))
   const from = range.from.getTime()
   const until = range.to.getTime() + 1
   for (const e of entries) {
@@ -229,14 +236,15 @@ export function timeBuckets(
   return [...buckets.values()]
 }
 
-export function finishedStats(entries: TimeEntry[], range: DateRange, workspace: Workspace, granularity: Granularity, noProject: string) {
+export function finishedStats(entries: TimeEntry[], range: DateRange, workspace: Workspace, granularity: Granularity, noProject: string,
+  historicalProject?: (id: string) => string) {
   const activity = activitySummary(entries)
-  return { activity, summary: displaySummary(activity), projectRows: byProject(entries, workspace, noProject),
-    memberRows: byMember(entries), buckets: timeBuckets(entries, range, workspace, granularity) }
+  return { activity, summary: displaySummary(activity), projectRows: byProject(entries, workspace, noProject, historicalProject),
+    memberRows: byMember(entries), buckets: timeBuckets(entries, range, workspace, granularity, undefined, Boolean(historicalProject)) }
 }
 
 export function withLiveStats(base: ReturnType<typeof finishedStats>, live: TimeEntry[], range: DateRange,
-  workspace: Workspace, granularity: Granularity, noProject: string) {
+  workspace: Workspace, granularity: Granularity, noProject: string, historicalProject?: (id: string) => string) {
   if (!live.length) return base
   const summary = displaySummary(base.activity, activitySummary(live))
   const combine = (finished: BreakdownRow[], additions: BreakdownRow[]) => {
@@ -245,6 +253,7 @@ export function withLiveStats(base: ReturnType<typeof finishedStats>, live: Time
     return [...rows.values()].map((row) => ({ ...row, share: summary.totalMs ? row.ms / summary.totalMs : 0 }))
       .sort((first, second) => second.ms - first.ms || first.label.localeCompare(second.label))
   }
-  return { summary, projectRows: combine(base.projectRows, byProject(live, workspace, noProject)),
-    memberRows: combine(base.memberRows, byMember(live)), buckets: timeBuckets(live, range, workspace, granularity, base.buckets) }
+  return { summary, projectRows: combine(base.projectRows, byProject(live, workspace, noProject, historicalProject)),
+    memberRows: combine(base.memberRows, byMember(live)),
+    buckets: timeBuckets(live, range, workspace, granularity, base.buckets, Boolean(historicalProject)) }
 }

@@ -1,4 +1,3 @@
-import { tzOffset } from '@date-fns/tz'
 import type { TimeEntry } from '../../domain/types'
 import { getZone } from '../../timeZone'
 import {
@@ -6,6 +5,7 @@ import {
   addMonths,
   addWeeks,
   endOfMonth,
+  offsetTransition,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -47,19 +47,6 @@ export interface TimedBlock extends CalendarBlock {
   minutes: number
   lane: number
   lanes: number
-}
-
-function offsetTransition(start: number, end: number, zone: string): number | null {
-  const offset = tzOffset(zone, new Date(start))
-  let low = start
-  let high = end - 1
-  if (tzOffset(zone, new Date(high)) === offset) return null
-  while (high - low > 1) {
-    const midpoint = Math.floor((high + low) / 2)
-    if (tzOffset(zone, new Date(midpoint)) === offset) low = midpoint
-    else high = midpoint
-  }
-  return high
 }
 
 export function dayTimeline(day: CalendarDay, zone = getZone()) {

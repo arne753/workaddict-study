@@ -156,7 +156,7 @@ const help = {
       },
       stats: {
         title: 'Statistics',
-        body: 'Choose a period and filters to see where the time went, by project, group and member.',
+        body: 'Choose a period and filters to see where the time went. Advanced Statistics adds elapsed-time comparisons, study patterns and a session histogram. Find individual sessions in Tracker, Calendar or the export.',
       },
       export: {
         title: 'Export',

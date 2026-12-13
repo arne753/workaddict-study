@@ -1,12 +1,13 @@
-import { format } from '../../domain/zoned'
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { EmptyState, MemberLabel, ProjectChip, Spinner } from '../../components/bits'
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import { lazyWithReload } from '../../app/lazyPage'
+import { EmptyState, Spinner } from '../../components/bits'
 import { FilterPicker } from '../../components/Pickers'
 import { StudyRangePicker } from '../../components/StudyRangePicker'
 import { useToast } from '../../components/Toasts'
-import { durationMs, formatHM } from '../../domain/time'
-import { EMPTY_WORKSPACE, type TimeEntry } from '../../domain/types'
+import { formatHM } from '../../domain/time'
+import { EMPTY_WORKSPACE, type RunningTimer, type TimeEntry } from '../../domain/types'
 import { clipEntries, runningEntries } from '../../domain/intervals'
+import { inStudyScope, type StudyScope } from '../../domain/studyAnalytics'
 import type { StudyPeriod } from '../../domain/studyRange'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
@@ -16,13 +17,14 @@ import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
 import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { loadWriter, type ExportFormat } from '../export/formats'
+import type { StatsAnalyticsInput } from './AdvancedStats'
 import { HoursBarChart, ProjectShareChart } from './Charts'
 import { ExportMenu } from './ExportMenu'
 import {
-  filterEntries,
   finishedStats,
   granularityFor,
   NO_PROJECT,
+  NO_PROJECT_COLOR,
   withLiveStats,
   type BreakdownRow,
   type Granularity,
@@ -30,6 +32,11 @@ import {
 } from './stats'
 import { pruneFilters, useStatsState } from './statsState'
 import { HelpButton } from '../help/Term'
+
+const AdvancedStats = lazyWithReload(() => import('./AdvancedStats'))
+const ProjectBreakdown = lazyWithReload<StatsAnalyticsInput>(async () => ({ default: (await import('./AdvancedStats')).ProjectBreakdown }))
+const NO_ENTRIES: TimeEntry[] = []
+const NO_TIMERS: RunningTimer[] = []
 
 function BreakdownTable({ title, rows, note }: { title: string; rows: BreakdownRow[]; note?: string }) {
   const { t } = useI18n()
@@ -75,119 +82,6 @@ function BreakdownTable({ title, rows, note }: { title: string; rows: BreakdownR
   )
 }
 
-type SortKey = 'date' | 'member' | 'project' | 'description' | 'duration'
-const PAGE = 200
-
-function DetailTable({ entries, live }: { entries: TimeEntry[]; live: TimeEntry[] }) {
-  const { t, locale } = useI18n()
-  const { project, member } = useLookups()
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true })
-  const [limit, setLimit] = useState(PAGE)
-
-  const compare = useCallback((first: TimeEntry, second: TimeEntry) => {
-    const value = (e: TimeEntry): string | number => {
-      switch (sort.key) {
-        case 'date':
-          return e.start
-        case 'member':
-          return e.login
-        case 'project':
-          return project(e.projectId)?.name ?? ''
-        case 'description':
-          return e.description.toLocaleLowerCase()
-        case 'duration':
-          return durationMs(e.start, e.end)
-      }
-    }
-    const firstValue = value(first)
-    const secondValue = value(second)
-    const order = firstValue < secondValue ? -1 : firstValue > secondValue ? 1 : 0
-    return sort.desc ? -order : order
-  }, [sort, project])
-  const sorted = useMemo(() => [...entries].sort(compare), [entries, compare])
-  const count = sorted.length + live.length
-  const visible = useMemo(() => {
-    if (!live.length) return sorted.slice(0, limit)
-    const recent = [...live].sort(compare)
-    const merged: TimeEntry[] = []
-    let historyIndex = 0, liveIndex = 0
-    while (merged.length < Math.min(limit, count)) {
-      const historical = sorted[historyIndex]
-      const running = recent[liveIndex]
-      if (historical && (!running || compare(historical, running) <= 0)) {
-        merged.push(historical)
-        historyIndex++
-      } else if (running) {
-        merged.push(running)
-        liveIndex++
-      }
-    }
-    return merged
-  }, [live, sorted, compare, count, limit])
-
-  const header = (key: SortKey, label: string, num = false) => (
-    <th className={num ? 'num' : undefined} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
-      <button
-        onClick={() =>
-          // First click sorts descending, the next ascending.
-          setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }))
-        }
-      >
-        {label}
-        {sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : ''}
-      </button>
-    </th>
-  )
-
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2>{t('stats.details')}</h2>
-        <span className="muted small">{count}</span>
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              {header('date', t('stats.date'))}
-              {header('member', t('stats.member'))}
-              {header('project', t('stats.project'))}
-              {header('description', t('stats.description'))}
-              {header('duration', t('stats.duration'), true)}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((e) => (
-              <tr key={e.id}>
-                <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                  {format(new Date(e.start), 'P p', { locale })}
-                </td>
-                <td>
-                  <MemberLabel member={member(e.login)} />
-                </td>
-                <td>
-                  <ProjectChip project={project(e.projectId)} />
-                </td>
-                <td className={e.description ? undefined : 'faint'}>
-                  {e.description || t('common.noDescription')}
-                </td>
-                <td className="num">{formatHM(durationMs(e.start, e.end))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {count > limit && (
-        <div className="center" style={{ padding: 12 }}>
-          <button className="btn btn-ghost" onClick={() => setLimit(Infinity)}>
-            {t('common.all')} ({count})
-          </button>
-        </div>
-      )}
-    </section>
-  )
-}
-
 export default function StatsPage() {
   const { t, locale } = useI18n()
   const zone = useZone()
@@ -206,51 +100,70 @@ export default function StatsPage() {
   const [group, setGroup] = useState('')
   const [resolution, setResolution] = useState<Granularity>()
   const query = useAllEntries()
-  const timers = useTimers().data
+  const entries = query.data ?? NO_ENTRIES
+  const timerQuery = useTimers()
+  const timers = timerQuery.data ?? NO_TIMERS
   const clock = useNow(true, 5_000)
   const { range, today, completed } = useStudyRange(period, clock, zone, query.data, timers)
-  const finished = useMemo(() => clipEntries(query.data ?? [], range), [query.data, range])
-  const activeClock = timers?.length ? Math.min(clock, range.to.getTime() + 1) : 0
-  const active = useMemo(() => timers?.length ? clipEntries(runningEntries(timers, completed, activeClock), range) : [],
+  const finished = useMemo(() => clipEntries(entries, range), [entries, range])
+  const activeClock = timers.length ? Math.min(clock, range.to.getTime() + 1) : 0
+  const active = useMemo(() => timers.length ? clipEntries(runningEntries(timers, completed, activeClock), range) : NO_ENTRIES,
     [timers, completed, activeClock, range])
   const groups = ws.study?.groups ?? []
   const selectedGroup = groups.find((item) => item.id === group)
   const groupMembers = selectedGroup?.members
   const memberLogins = useMemo(() => [...new Set([
     ...lookups.members.map(({ login }) => login),
-    ...(query.data ?? []).map(({ login }) => login),
-  ])].sort(), [lookups.members, query.data])
+    ...entries.map(({ login }) => login),
+    ...timers.map(({ login }) => login),
+  ])].sort(), [lookups.members, entries, timers])
   const memberOptions = memberLogins.map((login) => ({ id: login, label: login }))
-  const projectOptions = [
-    ...ws.projects.map((p) => ({ id: p.id, label: p.name, color: p.color })),
-    { id: NO_PROJECT, label: t('common.noProject'), color: '#9ca3af' },
-  ]
+  const noProject = t('common.noProject')
+  const historicalProject = useCallback((id: string) => t('advancedStats.historicalProject', { id }), [t])
+  const projectOptions = useMemo(() => {
+    const options = new Map(ws.projects.map((project) => [project.id,
+      { id: project.id, label: project.name, color: project.color }]))
+    for (const list of [entries, timers]) {
+      for (const { projectId } of list) {
+        if (projectId && !options.has(projectId)) options.set(projectId,
+          { id: projectId, label: historicalProject(projectId), color: NO_PROJECT_COLOR })
+      }
+    }
+    options.set(NO_PROJECT, { id: NO_PROJECT, label: noProject, color: NO_PROJECT_COLOR })
+    return [...options.values()]
+  }, [ws.projects, entries, timers, noProject, historicalProject])
   // Ignore any legacy tag filter and drop stale member/project selections after loading.
-  const loaded = lookups.workspace !== undefined && lookups.members.length > 0
+  const loaded = lookups.workspace !== undefined && lookups.membersLoaded && query.data !== undefined
   const filters = useMemo(
     () =>
       loaded
         ? pruneFilters({ ...state.filters, tags: null }, {
             members: memberLogins,
-            projects: [...ws.projects.map((p) => p.id), NO_PROJECT],
+            projects: projectOptions.map(({ id }) => id),
             tags: [],
           })
         : { ...state.filters, tags: null },
-    [loaded, state.filters, memberLogins, ws],
+    [loaded, state.filters, memberLogins, projectOptions],
   )
 
-  const selected = useCallback((entries: TimeEntry[]) => filterEntries(
-    groupMembers ? entries.filter((entry) => groupMembers.includes(entry.login)) : entries, filters, ws,
-  ), [filters, ws, groupMembers])
+  const selectedMembers = useMemo(() => memberLogins.filter((login) =>
+    (filters.members === null || filters.members.includes(login)) && (!groupMembers || groupMembers.includes(login))),
+  [memberLogins, filters.members, groupMembers])
+  const scope = useMemo<StudyScope>(() => ({
+    members: filters.members === null && !groupMembers ? undefined : new Set(selectedMembers),
+    projects: filters.projects === null ? undefined : new Set(filters.projects.map((id) => id === NO_PROJECT ? null : id)),
+  }), [filters.members, groupMembers, selectedMembers, filters.projects])
+  const selected = useCallback((items: TimeEntry[]) => scope.members || scope.projects
+    ? items.filter((entry) => inStudyScope(entry, scope)) : items, [scope])
   const historical = useMemo(() => selected(finished), [selected, finished])
   const live = useMemo(() => selected(active), [selected, active])
   const count = historical.length + live.length
   const granularity = resolution ?? granularityFor(range)
-  const noProject = t('common.noProject')
-  const baseline = useMemo(() => finishedStats(historical, range, ws, granularity, noProject),
-    [historical, range, ws, granularity, noProject])
-  const { summary, projectRows, memberRows, buckets } = useMemo(() => withLiveStats(baseline, live, range, ws, granularity, noProject),
-    [baseline, live, range, ws, granularity, noProject])
+  const baseline = useMemo(() => finishedStats(historical, range, ws, granularity, noProject, historicalProject),
+    [historical, range, ws, granularity, noProject, historicalProject])
+  const { summary, projectRows, memberRows, buckets } = useMemo(() => withLiveStats(baseline, live, range, ws, granularity,
+    noProject, historicalProject), [baseline, live, range, ws, granularity, noProject, historicalProject])
+  const analytics = { entries, timers, range, zone, scope, projects: ws.projects }
 
   const filtersText = () => {
     const part = (label: string, value: string[] | null, opts: { id: string; label: string }[]) =>
@@ -373,13 +286,20 @@ export default function StatsPage() {
             </section>
           </div>
 
-          <div className="breakdowns">
-            <BreakdownTable title={t('stats.byProject')} rows={projectRows} />
+          <div className="stats-breakdowns">
+            <Suspense fallback={<BreakdownTable title={t('stats.byProject')} rows={projectRows} />}>
+              <ProjectBreakdown {...analytics} clock={clock} />
+            </Suspense>
             <BreakdownTable title={t('stats.byMember')} rows={memberRows} />
           </div>
-
-          <DetailTable entries={historical} live={live} />
         </>
+      )}
+      {query.data && (
+        <Suspense fallback={<Spinner label={t('common.loading')} />}>
+          <AdvancedStats {...analytics} clock={Math.floor(clock / 60_000) * 60_000} period={preset}
+            resolution={granularity} members={selectedMembers} incomplete={query.isError || timerQuery.isError ||
+              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error)} />
+        </Suspense>
       )}
     </>
   )

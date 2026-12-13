@@ -2,6 +2,12 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Advanced Statistics candidate — December 13, 2026
+
+- Independently verified public Pages version `1.0.0-study.08edbe17` and [successful deployment](https://github.com/arne753/workaddict-study/actions/runs/48424106491) before starting. Release 1 is source-only until reviewed; no production workspace, records, credentials, timers, auth config, repository permissions, or Worker operations were accessed or changed.
+- The new engine splits actual elapsed time at local midnights and clock changes; it adds repeated clock hours and skips missing time. Cached completed history and small live contributions are measured separately. Removed projects remain distinct in Statistics; future-dated records remain available to standard reports and exports, but not to completed achievements.
+- The synthetic browser verification checks study groups, removed and archived subjects, chart hover/keyboard/touch, CSV session export, responsive layout, and that cached filtering and tooltip interactions make no requests. Playwright Chromium, WebKit and Firefox are not evidence of live OAuth, Edge, or native Safari acceptance. The [implementation plan](IMPLEMENTATION_PLAN.md) records timings, test and deployment gates separately.
+
 ## Dashboard loading and recovery — December 9, 2026
 
 - **Reproduced:** On deployed source `459bb39`, one stalled historical blob GET left the cold standings in “Loading study totals…” after advancing 65 seconds in both Playwright WebKit and Chromium. Returning HTTP 503 left the same dashboard without standings or an in-page retry. Healthy synthetic accounts rendered on WebKit, including a Worker with old entries and a denied collaborator-list request. The transport failure is browser-independent; there is no evidence that it is the cause on the reporting account.

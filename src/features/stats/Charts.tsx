@@ -22,6 +22,7 @@ const AXIS = '#8b93a0'
 const GRID = 'rgba(139, 147, 160, 0.25)'
 const MARGIN = { top: 8, right: 8, left: 0, bottom: 0 }
 const Y_AXIS_WIDTH = 48
+const projectSeries = (id: string) => `project:${id}`
 
 
 export const HoursBarChart = forwardRef<
@@ -48,11 +49,11 @@ export const HoursBarChart = forwardRef<
               : format(b.start, 'EEEE, PP', { locale }),
         day: format(b.start, 'd', { locale }),
         weekday: format(b.start, 'EEEEE', { locale }),
-        ...Object.fromEntries(Object.entries(b.byProject).map(([k, ms]) => [k, ms / HOUR])),
+        ...Object.fromEntries(Object.entries(b.byProject).map(([id, ms]) => [projectSeries(id), ms / HOUR])),
       })),
     [buckets, granularity, locale, t],
   )
-  const names = useMemo(() => new Map(projects.map((p) => [p.key, p.label])), [projects])
+  const names = useMemo(() => new Map(projects.map((p) => [projectSeries(p.key), p.label])), [projects])
 
   // Recharts would silently drop labels that don't fit, so we decide which bars get one.
   const [width, setWidth] = useState<number | null>(null)
@@ -124,7 +125,7 @@ export const HoursBarChart = forwardRef<
           {projects.map((p, i) => (
             <Bar
               key={p.key}
-              dataKey={p.key}
+              dataKey={projectSeries(p.key)}
               stackId="h"
               fill={p.color}
               isAnimationActive={false}

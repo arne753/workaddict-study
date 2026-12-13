@@ -158,7 +158,7 @@ const help: Resources['help'] = {
       },
       stats: {
         title: 'Statistik',
-        body: 'Wähle Zeitraum und Filter, um zu sehen, wohin die Zeit ging: nach Projekt, Gruppe und Mitglied.',
+        body: 'Wähle Zeitraum und Filter. Die erweiterten Statistiken zeigen Vergleiche der vergangenen Lernzeit, Lernmuster und die Einheitsdauer. Einzelne Einheiten findest du im Tracker, Kalender oder Export.',
       },
       export: {
         title: 'Export',

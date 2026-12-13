@@ -1,5 +1,11 @@
 # Workaddict Study handoff
 
+## Advanced Statistics candidate — December 13, 2026
+
+- Release 1 tracks its scope, test evidence, benchmark results, and remaining gates in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It starts from independently verified Pages source `08edbe17`. Statistics and exports still use the existing workspace queries; the new analytics modules have no storage write path.
+- Study days and elapsed comparisons use the workspace time zone. Project totals in standard reporting can include future-dated entries; achievements and advanced charts use elapsed time. The extended project table and chart interaction checks run against intercepted synthetic requests; review screenshots use the in-memory demo only.
+- Weekly Wrapped, the tab timer and owner diagnostics, and secure startup caching are separate releases. Do not treat the Release 1 branch or a green local build as production deployment evidence.
+
 ## Status
 
 **The owner reports that production is active and working.** The owner also reports completing the real two-account acceptance in the private sandbox with a friend. The earlier, separately authorized cutover independently verified production privacy, collaborator roles, data compatibility and recovery. The Dashboard and favorites release did not access the production data repository. The OAuth App, non-expiring authorization policy, Worker and deployment variables were left unchanged.

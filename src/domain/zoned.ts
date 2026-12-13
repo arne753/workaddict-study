@@ -4,7 +4,7 @@
  * reports UTC cannot shift times. Results are plain `Date`s: a `TZDate` would serialize with an
  * offset in `toISOString`, and stored timestamps must stay in `Z` form.
  */
-import { TZDate, tz } from '@date-fns/tz'
+import { TZDate, tz, tzOffset } from '@date-fns/tz'
 import {
   addDays as dfAddDays,
   addMonths as dfAddMonths,
@@ -127,6 +127,19 @@ export function wallClock(date: DateLike, zone = getZone()): WallClock {
     minutes: d.getMinutes(),
     seconds: d.getSeconds(),
   }
+}
+
+export function offsetTransition(start: number, end: number, zone: string): number | null {
+  const offset = tzOffset(zone, new Date(start))
+  let low = start
+  let high = end - 1
+  if (high <= low || tzOffset(zone, new Date(high)) === offset) return null
+  while (high - low > 1) {
+    const midpoint = Math.floor((high + low) / 2)
+    if (tzOffset(zone, new Date(midpoint)) === offset) low = midpoint
+    else high = midpoint
+  }
+  return high
 }
 
 /**

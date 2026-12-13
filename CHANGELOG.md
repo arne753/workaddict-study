@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Advanced Statistics — unreleased
+
+- Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.
+- Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.
+- Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
+
 ## Dashboard loading and recovery — 2026-12-09
 
 - A stalled GitHub read now times out instead of leaving Dashboard totals loading indefinitely. The Dashboard explains the failure and lets you retry failed reads without signing out, reloading or changing your date range.
