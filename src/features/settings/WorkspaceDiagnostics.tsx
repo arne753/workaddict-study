@@ -32,7 +32,7 @@ export function WorkspaceDiagnostics() {
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState(false)
   const [hidden, setHidden] = useState(false)
-  const manual = refresh?.workspace
+  const manual = refresh?.workspace ?? null
   const data = initial && (!manual || initial.observedAt > manual.observedAt) ? initial : manual
   const source = refresh?.source ?? null
   const transport = getGitHubTransportMetrics(adapter)
