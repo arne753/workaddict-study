@@ -1237,6 +1237,7 @@ const en = {
     refresh: 'Refresh statistics',
     refreshError: 'Could not refresh statistics. Try again.',
     range: 'Range',
+    reportingZone: 'Reporting time zone: {{zone}}',
     presets: {
       today: 'Today',
       yesterday: 'Yesterday',

@@ -5,6 +5,7 @@
 - Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.
 - Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.
 - Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
+- Use the workspace reporting time zone consistently for Statistics date ranges, KPIs, chart labels, and CSV, ODS, XLSX, and PDF exports. The device override still applies elsewhere and remains the report fallback for workspaces without a configured zone.
 
 ## Dashboard loading and recovery — 2026-12-09
 

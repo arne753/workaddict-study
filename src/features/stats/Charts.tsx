@@ -27,31 +27,31 @@ const projectSeries = (id: string) => `project:${id}`
 
 export const HoursBarChart = forwardRef<
   HTMLDivElement,
-  { buckets: Bucket[]; projects: BreakdownRow[]; granularity: Granularity }
->(function HoursBarChart({ buckets, projects, granularity }, ref) {
+  { buckets: Bucket[]; projects: BreakdownRow[]; granularity: Granularity; zone: string }
+>(function HoursBarChart({ buckets, projects, granularity, zone }, ref) {
   const { t, locale } = useI18n()
   const data = useMemo(
     () =>
       buckets.map((b) => ({
         label:
           granularity === 'month'
-            ? format(b.start, 'MMM yy', { locale })
+            ? format(b.start, 'MMM yy', { locale }, zone)
             : granularity === 'week'
-              ? format(b.start, 'd MMM', { locale })
+              ? format(b.start, 'd MMM', { locale }, zone)
               : buckets.length <= 15
-                ? format(b.start, 'EEE d', { locale })
-                : format(b.start, 'd.M.', { locale }),
+                ? format(b.start, 'EEE d', { locale }, zone)
+                : format(b.start, 'd.M.', { locale }, zone),
         title:
           granularity === 'month'
-            ? format(b.start, 'MMMM yyyy', { locale })
+            ? format(b.start, 'MMMM yyyy', { locale }, zone)
             : granularity === 'week'
-              ? t('stats.week', { date: format(b.start, 'PP', { locale }) })
-              : format(b.start, 'EEEE, PP', { locale }),
-        day: format(b.start, 'd', { locale }),
-        weekday: format(b.start, 'EEEEE', { locale }),
+              ? t('stats.week', { date: format(b.start, 'PP', { locale }, zone) })
+              : format(b.start, 'EEEE, PP', { locale }, zone),
+        day: format(b.start, 'd', { locale }, zone),
+        weekday: format(b.start, 'EEEEE', { locale }, zone),
         ...Object.fromEntries(Object.entries(b.byProject).map(([id, ms]) => [projectSeries(id), ms / HOUR])),
       })),
-    [buckets, granularity, locale, t],
+    [buckets, granularity, locale, t, zone],
   )
   const names = useMemo(() => new Map(projects.map((p) => [projectSeries(p.key), p.label])), [projects])
 

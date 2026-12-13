@@ -1275,6 +1275,7 @@ const de: Resources = {
     refresh: 'Statistik aktualisieren',
     refreshError: 'Statistik konnte nicht aktualisiert werden. Versuche es erneut.',
     range: 'Zeitraum',
+    reportingZone: 'Zeitzone der Statistik: {{zone}}',
     presets: {
       today: 'Heute',
       yesterday: 'Gestern',

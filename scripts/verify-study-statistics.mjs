@@ -16,6 +16,24 @@ function studyGroup(api) {
 }
 
 const chart = (page, id) => page.locator(`[data-study-chart="${id}"]`)
+const comparisonTotal = '[data-study-chart="comparison"] .study-period-bars li strong'
+
+function measureGroup(group, value, expected) {
+  return group.evaluate((input, { value, expected, selector }) => new Promise((resolve, reject) => {
+    const current = document.querySelector(selector)
+    const started = performance.now()
+    const deadline = window.setTimeout(() => { observer.disconnect(); reject(new Error('Filtered study total did not render')) }, 5000)
+    const observer = new MutationObserver(() => {
+      if (current?.textContent !== expected) return
+      observer.disconnect()
+      window.clearTimeout(deadline)
+      requestAnimationFrame(() => resolve(performance.now() - started))
+    })
+    observer.observe(current, { subtree: true, childList: true, characterData: true })
+    input.value = value
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }), { value, expected, selector: comparisonTotal })
+}
 
 function withoutTimerPolling(calls) {
   return calls.filter((path) => !path.endsWith('/git/ref/heads/main'))
@@ -45,11 +63,12 @@ async function onlySyntheticScreenshots({ visit, dashboardFixture, dashboardDate
   }
 }
 
-export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive, mobile, screenshotDir }) {
+export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive, mobile, samples = 1, screenshotDir }) {
   const api = dashboardFixture()
   studyGroup(api)
   const { context, page } = await visit(api)
   try {
+    await context.addInitScript(() => localStorage.setItem('workaddict.timeZone', 'America/Los_Angeles'))
     await page.clock.setFixedTime(dashboardDate)
     const started = performance.now()
     await arrive(page, 'Statistics', true, api, false)
@@ -59,23 +78,20 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     for (const id of CHARTS) assert.equal(await chart(page, id).count(), 1)
 
     const filters = page.locator('.filters')
+    assert.match(await filters.innerText(), /Reporting time zone: UTC/)
     const group = filters.getByRole('combobox', { name: 'Study group', exact: true })
+    const allMembers = await page.locator(comparisonTotal).first().textContent()
+    assert.notEqual(allMembers, '7:00')
     const before = api.calls.length
-    const filterMs = await group.evaluate((input) => new Promise((resolve, reject) => {
-      const current = document.querySelector('[data-study-chart="comparison"] .study-period-bars li strong')
-      const started = performance.now()
-      const deadline = window.setTimeout(() => { observer.disconnect(); reject(new Error('Filtered study total did not render')) }, 5000)
-      const observer = new MutationObserver(() => {
-        if (current?.textContent !== '7:00') return
-        observer.disconnect()
-        window.clearTimeout(deadline)
-        requestAnimationFrame(() => resolve(performance.now() - started))
-      })
-      observer.observe(current, { subtree: true, childList: true, characterData: true })
-      input.value = 'mechanics'
-      input.dispatchEvent(new Event('change', { bubbles: true }))
-    }))
-    assert.deepEqual(api.calls.slice(before), [], 'A cached group filter triggers no requests')
+    const filterSamples = []
+    for (let sample = 0; sample < samples; sample += 1) {
+      if (sample > 0) await measureGroup(group, '', allMembers)
+      filterSamples.push(await measureGroup(group, 'mechanics', '7:00'))
+    }
+    assert.deepEqual(api.calls.slice(before), [], 'Cached group changes trigger no requests')
+    const sortedSamples = [...filterSamples].sort((first, second) => first - second)
+    const midpoint = (sortedSamples.length - 1) / 2
+    const filterMs = (sortedSamples[Math.floor(midpoint)] + sortedSamples[Math.ceil(midpoint)]) / 2
     assert.deepEqual(await page.locator('.kpis .value').allTextContents(), ['7:00', '5', '2:20'])
     const projects = page.getByRole('region', { name: 'By project' })
     assert.equal(await projects.getByText('Historical project (removed-project)').count(), 1)
@@ -88,14 +104,15 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     const hour = heatmap.getByRole('button', { name: 'Monday 08:00–09:00' })
     const tooltipStart = api.calls.length
     await hour.hover()
-    assert.match(await heatmap.getByRole('status').innerText(), /1:00 total/)
+    await heatmap.getByRole('status').getByText(/1:00 total/).waitFor()
     await hour.focus()
     await page.keyboard.press('ArrowRight')
-    assert.match(await heatmap.getByRole('status').innerText(), /09:00–10:00/)
+    await heatmap.getByRole('status').getByText(/09:00–10:00/).waitFor()
     await heatmap.getByRole('button', { name: 'Average per weekday occurrence' }).click()
     assert.equal(await heatmap.getByRole('button', { name: 'Average per weekday occurrence' }).getAttribute('aria-pressed'), 'true')
     const annual = chart(page, 'year')
     await annual.getByRole('button', { name: /Monday, October 26/ }).focus()
+    await annual.getByRole('status').getByText(/3:00 tracked.*1 session/s).waitFor()
     assert.match(await annual.getByRole('status').innerText(), /3:00 tracked.*1 session/s)
     assert.match(await annual.getByRole('status').innerText(), /Synthetic subject.*3:00/)
     assert.deepEqual(api.calls.slice(tooltipStart), [], 'Chart hover, focus and presentation controls make no requests')
@@ -115,9 +132,21 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     const pending = page.waitForEvent('download')
     await page.getByRole('menuitem', { name: 'CSV (entries only)' }).click()
     const downloaded = await pending
-    assert.match(await readFile(await downloaded.path(), 'utf8'), /Synthetic sessions/)
+    assert.equal(downloaded.suggestedFilename(), 'time-report_2026-10-26_2026-11-01.csv')
+    assert.match(await readFile(await downloaded.path(), 'utf8'), /^2026-10-26,08:00,11:00,student-1.*Synthetic sessions/m)
+
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    const pendingPdf = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: 'PDF report' }).click()
+    const pdf = await pendingPdf
+    assert.equal(pdf.suggestedFilename(), 'time-report_2026-10-26_2026-11-01.pdf')
+    const pdfText = await readFile(await pdf.path(), 'latin1')
+    assert.ok(pdfText.startsWith('%PDF-'), 'PDF export writes a valid file header')
+    assert.ok(/\(10\/26\/2026\)\s+Tj[\s\S]{1,1500}?\(08:00[^\r\n()]{1,3}11:00\)\s+Tj/.test(pdfText),
+      'PDF entry displays the workspace date and start–end times')
     console.log(JSON.stringify({ label: 'Advanced Statistics first render and cached interaction',
-      coldAdvancedMs: Math.round(coldAdvanced), cachedGroupMs: Math.round(filterMs), cachedGroupRequests: 0, tooltipRequests: 0 }))
+      coldAdvancedMs: Math.round(coldAdvanced), cachedGroupMs: Math.round(filterMs),
+      cachedGroupSamplesMs: filterSamples.map(Math.round), cachedGroupRequests: 0, tooltipRequests: 0 }))
   } finally {
     await context.close()
   }
@@ -141,5 +170,5 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     }
   }
   if (screenshotDir) await onlySyntheticScreenshots({ visit, dashboardFixture, dashboardDate, origin, screenshotDir, mobile })
-  console.log('Advanced Statistics: scoped reports, retained project history, chart keyboard/touch, CSV and request checks passed.')
+  console.log('Advanced Statistics: scoped reports, retained project history, chart keyboard/touch, CSV/PDF and request checks passed.')
 }

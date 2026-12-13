@@ -1,3 +1,4 @@
+import { clipEntries, rangeFromDateKeys } from '../../domain/intervals'
 import type { TimeEntry, Workspace } from '../../domain/types'
 import { setDeviceZone } from '../../timeZone'
 import {
@@ -172,6 +173,32 @@ describe('summaries and breakdowns', () => {
 })
 
 describe('time buckets', () => {
+  it('uses the reporting day for range, summaries and buckets despite a different device zone', () => {
+    setDeviceZone('UTC')
+    try {
+      const workspace = { ...ws, timeZone: 'Europe/Brussels' }
+      const range = presetRange('today', new Date('2026-09-20T23:10:00Z'), workspace.timeZone)
+      const daytime = { ...e('alice', 21, 1, 'web'), start: '2026-09-21T09:00:00Z', end: '2026-09-21T10:00:00Z' }
+      const overnight = { ...e('alice', 20, 1, 'web'), start: '2026-09-20T21:30:00Z', end: '2026-09-20T22:30:00Z' }
+      expect(range.from.toISOString()).toBe('2026-09-20T22:00:00.000Z')
+      const result = finishedStats(clipEntries([daytime, overnight], range), range, workspace, 'day', 'No project')
+      expect(result.summary).toEqual({ totalMs: 1.5 * H, count: 2, trackedDays: 1, avgPerDayMs: 1.5 * H })
+      expect(result.buckets).toEqual([{ start: range.from, totalMs: 1.5 * H, byProject: { web: 1.5 * H } }])
+    } finally {
+      setDeviceZone(null)
+    }
+  })
+  it('splits a multi-day session across the full 25-hour reporting day and ignores invalid spans', () => {
+    const workspace = { ...ws, timeZone: 'Europe/Brussels' }
+    const range = rangeFromDateKeys('2026-10-24', '2026-10-26', workspace.timeZone)!
+    const session = { ...e('alice', 24, 26, 'web'), start: '2026-10-24T21:30:00Z', end: '2026-10-25T23:30:00Z' }
+    const history = [session, { ...session, start: 'invalid' }, { ...session, end: session.start }]
+    const result = finishedStats(history, range, workspace, 'day', 'No project')
+    expect(result.summary).toEqual({ totalMs: 26 * H, count: 1, trackedDays: 3, avgPerDayMs: 26 * H / 3 })
+    expect(result.buckets.map(({ totalMs }) => totalMs / H)).toEqual([0.5, 25, 0.5])
+    expect(result.projectRows).toEqual([expect.objectContaining({ key: 'web', ms: 26 * H, share: 1 })])
+    expect(result.memberRows).toEqual([{ key: 'alice', label: 'alice', ms: 26 * H, share: 1 }])
+  })
   it('uses days up to 62 days and weeks beyond', () => {
     expect(granularityFor({ from: new Date(2026, 0, 1), to: new Date(2026, 2, 3) })).toBe('day')
     expect(granularityFor({ from: new Date(2026, 0, 1), to: new Date(2026, 2, 4) })).toBe('week')
