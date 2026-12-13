@@ -296,11 +296,8 @@ export async function refreshRepositoryMeasurements(adapter: StorageAdapter) {
   const state = diagnosticsByAdapter.get(adapter)
   if (!state) throw new StorageError('forbidden')
   const workspace = await state.identity.refreshAdminMetadata()
-  let source = null
-  try {
-    const repo = await state.client.getConditional<GitHubRepoInfo>('/repos/arne753/workaddict-study')
-    source = repositoryMeasurement(repo, Date.now())
-  } catch { source = null }
+  const source = await state.client.getConditional<GitHubRepoInfo>('/repos/arne753/workaddict-study')
+    .then((repo) => repositoryMeasurement(repo, Date.now()), () => null)
   return { workspace: workspace ? repositoryMeasurement(workspace.repo, workspace.at) : null, source }
 }
 
