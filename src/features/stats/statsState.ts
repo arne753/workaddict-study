@@ -57,11 +57,14 @@ export function parseStatsState(raw: string | null, now = new Date()): StatsStat
   const f = isRecord(data.filters) ? data.filters : {}
   const ids = (x: unknown): string[] | null =>
     Array.isArray(x) && x.every((v) => typeof v === 'string') ? x : null
-  return { preset, custom, filters: { members: ids(f.members), projects: ids(f.projects), tags: ids(f.tags) } }
+  return { preset, custom, filters: { members: ids(f.members), projects: ids(data.studyProjects) ?? ids(f.projects), tags: ids(f.tags) } }
 }
 
-export function serializeStatsState(state: StatsState): string {
-  return JSON.stringify({ v: VERSION, ...state })
+export function serializeStatsState(state: StatsState, legacyProjectIds?: readonly string[]): string {
+  const selected = state.filters.projects
+  const projects = selected && legacyProjectIds ? selected.filter((id) => legacyProjectIds.includes(id)) : selected
+  return JSON.stringify({ v: VERSION, ...state, filters: { ...state.filters, projects },
+    studyProjects: projects?.length === selected?.length ? undefined : selected })
 }
 
 /**
@@ -101,9 +104,11 @@ function write(key: string, value: string) {
 }
 
 /** Stats page state, restored from and saved to this tab's sessionStorage. */
-export function useStatsState() {
+export function useStatsState(legacyProjectIds: readonly string[] | undefined) {
   const key = statsStateKey(useSessionData().session)
   const [state, setState] = useState(() => parseStatsState(read(key)))
-  useEffect(() => write(key, serializeStatsState(state)), [key, state])
+  useEffect(() => {
+    if (legacyProjectIds) write(key, serializeStatsState(state, legacyProjectIds))
+  }, [key, state, legacyProjectIds])
   return [state, setState] as const
 }

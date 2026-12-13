@@ -29,6 +29,17 @@ describe('stats state', () => {
     expect(parseStatsState(serializeStatsState(state), now)).toEqual(state)
   })
 
+  it('preserves removed projects without widening the selection in legacy reports', () => {
+    for (const selected of [['removed-physics'], ['web', 'removed-physics']]) {
+      const state = { ...defaults, filters: { ...defaults.filters, projects: selected } }
+      const raw = serializeStatsState(state, ['web', NO_PROJECT])
+      const legacy = JSON.parse(raw)
+      expect(parseStatsState(raw, now)).toEqual(state)
+      expect(pruneFilters(legacy.filters, { projects: ['web', NO_PROJECT], tags: [], members: [] }).projects)
+        .toEqual(selected.filter((id) => id === 'web'))
+    }
+  })
+
   it('falls back to defaults for missing, malformed or other-version values', () => {
     expect(parseStatsState(null, now)).toEqual(defaults)
     expect(parseStatsState('{oops', now)).toEqual(defaults)

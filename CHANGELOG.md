@@ -7,6 +7,7 @@
 - Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
 - Use the workspace reporting time zone consistently for Statistics date ranges, KPIs, chart labels, and CSV, ODS, XLSX, and PDF exports. The device override still applies elsewhere and remains the report fallback for workspaces without a configured zone.
 - Speed up cached Statistics filter changes by reusing axis labels and settings while refreshing chart values.
+- Keep comparisons monotonic through clock changes, flag partial history as provisional, and prevent older browsers from widening historical-project selections on rollback.
 
 ## Dashboard loading and recovery — 2026-12-09
 

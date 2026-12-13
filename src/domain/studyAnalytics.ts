@@ -35,14 +35,20 @@ export function studySnapshot(entries: readonly TimeEntry[]): StudySnapshot {
   if (cached) return cached
   const sessions: StudySession[] = []
   const completedKeys = new Set<string>()
+  const zeroLengthKeys = new Set<string>()
   for (const entry of entries) {
     const start = Date.parse(entry.start)
     const end = Date.parse(entry.end)
     const key = sessionKey(entry)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || completedKeys.has(key)) continue
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || completedKeys.has(key)) continue
+    if (end === start) {
+      zeroLengthKeys.add(key)
+      continue
+    }
     completedKeys.add(key)
     sessions.push({ login: entry.login, projectId: entry.projectId, start, end, running: false })
   }
+  for (const key of zeroLengthKeys) completedKeys.add(key)
   const snapshot = { completedKeys, sessions }
   snapshots.set(entries, snapshot)
   return snapshot

@@ -12,6 +12,7 @@ import type { StudyPeriod } from '../../domain/studyRange'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
 import { useZone } from '../../timeZone'
+import { useSessionData } from '../auth/AuthContext'
 import { useAllEntries, useLookups, useTimers } from '../data/hooks'
 import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
@@ -86,10 +87,13 @@ export default function StatsPage() {
   const { t, locale } = useI18n()
   const displayZone = useZone()
   const toast = useToast()
+  const { adapter } = useSessionData()
   const lookups = useLookups()
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
   const zone = ws.timeZone ?? displayZone
-  const [state, setState] = useStatsState()
+  const legacyProjectIds = useMemo(() => lookups.workspace
+    ? [...lookups.workspace.projects.map(({ id }) => id), NO_PROJECT] : undefined, [lookups.workspace])
+  const [state, setState] = useStatsState(legacyProjectIds)
   const { preset, custom } = state
   const period = useMemo<StudyPeriod>(() => preset === 'custom' ? { preset, custom } : { preset }, [preset, custom])
   const setPeriod = useCallback((choice: StudyPeriod) => setState((previous) => ({ ...previous, ...choice })), [setState])
@@ -301,7 +305,8 @@ export default function StatsPage() {
         <Suspense fallback={<Spinner label={t('common.loading')} />}>
           <AdvancedStats {...analytics} clock={Math.floor(clock / 60_000) * 60_000} period={preset}
             resolution={granularity} members={selectedMembers} incomplete={query.isError || timerQuery.isError ||
-              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error)} />
+              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error) || adapter.dataProblems().some(({ path }) =>
+                path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))} />
         </Suspense>
       )}
     </>

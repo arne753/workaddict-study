@@ -105,8 +105,9 @@ export const ProjectBreakdown = memo(function ProjectBreakdown(input: StatsAnaly
   </section>
 })
 
-function PeriodComparison({ current, previous, elapsed, zone }: {
+function PeriodComparison({ current, previous, elapsed, zone, incomplete }: {
   current: { window: StudyWindow; ms: number }; previous: { window: StudyWindow; ms: number }[]; elapsed: boolean; zone: string
+  incomplete: boolean
 }) {
   const { t, lang, locale } = useI18n()
   const percentage = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
@@ -117,10 +118,10 @@ function PeriodComparison({ current, previous, elapsed, zone }: {
     <h3>{t('advancedStats.comparison')}</h3>
     {!previous.length ? <p className="small muted">{t('advancedStats.noComparison')}</p> : <>
       <p className="small muted">{t(elapsed ? 'advancedStats.elapsedComparison' : 'advancedStats.fullComparison')}</p>
-      <p className="study-period-change"><strong>{delta > 0 ? '+' : delta < 0 ? '−' : ''}{formatHM(Math.abs(delta))}</strong>
+      {!incomplete && <p className="study-period-change"><strong>{delta > 0 ? '+' : delta < 0 ? '−' : ''}{formatHM(Math.abs(delta))}</strong>
         <span>{change !== null ? `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${change}`
           : t(current.ms ? 'advancedStats.newActivity' : 'advancedStats.noActivity')}</span>
-      </p>
+      </p>}
       <ul className="study-period-bars">
         {[current, ...previous].map(({ window, ms }, index) => <li key={window.start}>
           <span>{index === 0 ? t('advancedStats.currentPeriod') :
@@ -203,7 +204,7 @@ export default memo(function AdvancedStats(input: StatsAnalyticsInput & {
       </div>)}</dl>
       <p className="small muted">{t(members.length > 1 ? 'advancedStats.teamStreakNote' : 'advancedStats.streakNote')}</p>
       <PeriodComparison current={{ window: currentWindow, ms: activity.ms }} previous={comparison}
-        elapsed={currentWindow.end < window.end} zone={zone} />
+        elapsed={currentWindow.end < window.end} zone={zone} incomplete={incomplete} />
       <CumulativeChart current={{ window: currentWindow, days, activity }} members={members} unit={unit} zone={zone}
         resolution={resolution} previous={previousWindow && earlierActivity ? { window: previousWindow, days: earlierDays, activity: earlierActivity } : undefined} />
       <HourHeatmap hours={activity.hours} total={activity.ms} weekdays={consistency.weekdays} unit={unit} />

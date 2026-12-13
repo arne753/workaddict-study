@@ -144,6 +144,10 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     assert.ok(pdfText.startsWith('%PDF-'), 'PDF export writes a valid file header')
     assert.ok(/\(10\/26\/2026\)\s+Tj[\s\S]{1,1500}?\(08:00[^\r\n()]{1,3}11:00\)\s+Tj/.test(pdfText),
       'PDF entry displays the workspace date and start–end times')
+    api.putRaw('entries/student-2/2026-10.json', '{unreadable')
+    await page.getByRole('button', { name: 'Refresh statistics', exact: true }).click()
+    await page.locator('.advanced-stats').getByRole('status').filter({ hasText: 'Treat these results as provisional' }).waitFor()
+    assert.equal(await chart(page, 'comparison').locator('.study-period-change').count(), 0)
     console.log(JSON.stringify({ label: 'Advanced Statistics first render and cached interaction',
       coldAdvancedMs: Math.round(coldAdvanced), cachedGroupMs: Math.round(filterMs),
       cachedGroupSamplesMs: filterSamples.map(Math.round), cachedGroupRequests: 0, tooltipRequests: 0 }))
