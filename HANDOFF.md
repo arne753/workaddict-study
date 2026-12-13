@@ -3,12 +3,13 @@
 ## Timer and owner diagnostics candidate — December 13, 2026
 
 - Title reads the confirmed own timer from the existing query cache, uses local wall-clock elapsed time and performs no additional network reads. Settings diagnostics stay behind existing GitHub repository admin checks; optional size refresh rechecks permission and uses only metadata.
-- Private diagnostics are local and bounded. History completeness is not inferred from loaded counters, and GitHub's official quota is separate from application HTTP counts. No production data was used for testing.
+- Diagnostics are local and bounded. The recent sync list records up to eight final read failures, including recovered ones, in the existing session query cache. It never keeps error messages, blob paths, request details or other account identifiers and is cleared with the workspace session. History completeness is not inferred from loaded counters, and GitHub's official quota is separate from application HTTP counts. No production data was used for testing.
+- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is stacked behind [Advanced Statistics #15](https://github.com/arne753/workaddict-study/pull/15) and [Weekly Wrapped #16](https://github.com/arne753/workaddict-study/pull/16). Reconcile their accepted revisions and re-run main-targeted CI after each verified deployment. Review and production deployment are separate gates.
 
 ## Weekly Wrapped candidate — December 13, 2026
 
 - The Dashboard trigger is scoped to account, workspace branch and completed workspace week. The story is lazy and uses Dashboard's existing historical and timer snapshots; it adds no timer mutations, weekly repository writes or background polls. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records synthetic measurements and staged deployment gates.
-- The [Release 1 draft](https://github.com/arne753/workaddict-study/pull/15) passed CI and its [isolated preview](https://48011a02.workaddict-study-preview.pages.dev/) matches the synthetic CI artifact. Production has not changed. The separately stacked Wrapped candidate is not yet published.
+- [Release 1](https://github.com/arne753/workaddict-study/pull/15) is ready for independent review at `428e55b`, with [passing CI](https://github.com/arne753/workaddict-study/actions/runs/49119413115) and a [matching isolated preview](https://c70d54e5.workaddict-study-preview.pages.dev/). Production has not changed. The separately stacked Wrapped candidate is not yet published.
 
 ## Advanced Statistics candidate — December 13, 2026
 

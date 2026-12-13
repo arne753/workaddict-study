@@ -31,7 +31,8 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     const title = await page.title()
     const calls = api.calls.length
     await page.clock.runFor(2500)
-    assert.notEqual(await page.title(), title, 'The tab ticks locally')
+    const afterLocalTick = await page.title()
+    assert.notEqual(afterLocalTick, title, 'The tab ticks locally')
     assert.deepEqual(api.calls.slice(calls), [], 'Local title ticking makes no HTTP requests')
 
     api.putRaw(TIMER, JSON.stringify({ ...api.json(TIMER), projectId: 'archived-methods' }))
@@ -39,6 +40,7 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     await page.clock.runFor(8100)
     await page.waitForFunction(() => document.title.includes('Archived methods'))
     const reflected = await page.evaluate(() => Date.now())
+    const afterRemoteChange = await page.title()
     assert.ok(reflected - observed < 13_000, 'Confirmed remote title update follows existing synchronization')
     await arrive(page, 'Settings', false, api, false)
     assert.match(await page.title(), /Archived methods/)
@@ -56,17 +58,48 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     assert.deepEqual(api.calls.slice(before).filter((call) => call === DATA_METADATA), [DATA_METADATA])
     assert.ok(!api.calls.slice(before).some((call) => call.includes('/git/blobs/')))
     assert.doesNotMatch(await panel.innerText(), /token|Bearer|SYNTHETIC description|synthetic\/study-benchmark/i)
+
+    await page.locator('.header-timer .stop-btn').click()
+    await page.waitForFunction(() => !document.title.includes('| Workaddict'))
+    const afterStop = await page.title()
+    assert.ok(!afterStop.includes('Archived methods'))
+
+    await arrive(page, 'Statistics', false, api, false)
+    const historyPath = 'entries/student-1/2026-10.json'
+    api.putRaw(historyPath, JSON.stringify(api.json(historyPath)))
+    const failedBlob = `/git/blobs/${api.files.get(historyPath).sha}`
+    api.fail = (method, path) => method === 'GET' && path.endsWith(failedBlob) ? 503 : undefined
+    await page.clock.runFor(2500)
+    const refresh = page.getByRole('button', { name: 'Refresh statistics', exact: true })
+    await refresh.click()
+    const warning = page.getByText(/could not refresh statistics/i)
+    await warning.waitFor()
+    api.fail = undefined
+    await refresh.click()
+    await warning.waitFor({ state: 'hidden' })
+
+    await arrive(page, 'Settings', false, api, false)
+    await panel.waitFor()
+    await panel.getByText('Recent synchronization issues (1)', { exact: true }).click()
+    const issue = panel.getByRole('listitem').filter({ hasText: /Study history.*Read failed/ })
+    await issue.waitFor()
+    assert.ok(await issue.locator('time').getAttribute('datetime'))
+    assert.doesNotMatch(await panel.innerText(), /Simulated failure|git\/blobs|student-1|SYNTHETIC description/)
     if (screenshotDir) {
       await mkdir(screenshotDir, { recursive: true })
-      await panel.screenshot({ path: join(screenshotDir, 'owner-diagnostics-synthetic.png'), animations: 'disabled' })
-      await usage.screenshot({ path: join(screenshotDir, 'owner-quota-synthetic.png'), animations: 'disabled' })
+      for (const [region, file] of [[panel, 'owner-diagnostics-synthetic.png'], [usage, 'owner-quota-synthetic.png']]) {
+        await region.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 76))
+        await region.screenshot({ path: join(screenshotDir, file), animations: 'disabled' })
+      }
     }
 
-    const stop = page.locator('.header-timer .stop-btn')
-    await stop.click()
-    await page.waitForFunction(() => !document.title.includes('| Workaddict'))
-    assert.ok(!((await page.title()).includes('Archived methods')))
-    console.log(JSON.stringify({ label: 'Browser tab confirmed remote title update', simulatedMs: reflected - observed, titleTickRequests: 0 }))
+    api.admins.delete('student-1')
+    await panel.getByRole('button', { name: 'Check repository sizes' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    await usage.waitFor({ state: 'hidden' })
+    assert.equal(sourceChecks, 1, 'A denied size check makes no source request')
+    console.log(JSON.stringify({ label: 'Browser tab confirmed remote title update', simulatedMs: reflected - observed, titleTickRequests: 0,
+      initial: title, afterLocalTick, afterRemoteChange, afterStop }))
   } finally { await context.close() }
 
   const worker = await visit(api, 'student-2')
@@ -77,5 +110,5 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     assert.equal(await worker.page.getByRole('region', { name: 'Workspace diagnostics' }).count(), 0)
     assert.equal(await worker.page.getByRole('region', { name: 'GitHub API usage' }).count(), 0)
   } finally { await worker.context.close() }
-  console.log('Owner diagnostics and own-tab title: scoped data, quota metadata, confirmed project, local tick and restore checks passed.')
+  console.log('Owner diagnostics and own-tab title: scope, failure retention, demotion, quota, confirmed project, local tick and restore checks passed.')
 }

@@ -43,6 +43,7 @@ export const keys = {
   timerTransition: ['own-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
   dashboardDiagnostics: ['dashboard-diagnostics'] as const,
+  syncDiagnostics: ['sync-diagnostics'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
 }

@@ -17,6 +17,7 @@ import { useTimerTitle } from '../features/tracker/useTimerTitle'
 import { preloadWorkspacePage } from './workspacePages'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
 import { useAccess } from '../features/data/hooks'
+import { useSyncDiagnostics } from '../features/settings/syncDiagnostics'
 import { RoleBadge } from '../features/workgroups/RoleBadge'
 import { fixPathForProfile } from '../features/profiles/profileNav'
 import { ProfileName } from '../features/profiles/StartScreens'
@@ -283,10 +284,12 @@ export function Layout() {
   const { t } = useI18n()
   const { adapter, session } = useSessionData()
   const { pathname } = useLocation()
-  const manage = useAccess().can('manageWorkspace')
+  const access = useAccess()
+  const manage = access.can('manageWorkspace')
   const navigation = manage ? NAV : NAV.filter((item) => !item.management)
   const wide = ['/dashboard', '/calendar', '/projects', '/people'].includes(pathname)
   useStoppedByNotice()
+  useSyncDiagnostics(adapter, session.mode === 'github' && access.owner && !access.isError)
 
   return (
     <div className="app">

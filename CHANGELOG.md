@@ -4,6 +4,7 @@
 
 - The browser tab shows the confirmed timer's elapsed time and project. It catches up when the tab regains focus and restores the normal title after the timer stops or the workspace closes.
 - Repository administrators can inspect storage size, local size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+- Recent synchronization read failures remain visible to the repository administrator after recovery, with only a timestamp, source category and safe error label retained for the session.
 
 ## Weekly Wrapped — unreleased
 

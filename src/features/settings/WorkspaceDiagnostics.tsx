@@ -11,6 +11,7 @@ import { useSessionData } from '../auth/AuthContext'
 import { keys, useAllEntries, useLastTimerSync } from '../data/hooks'
 import { useNow } from '../tracker/useNow'
 import { diagnosticStorageKey, displaySize, queryFailure, readSizeSamples, recordSizeSample, STALE_METADATA_MS, STORAGE_ADVISORY_KB } from './diagnosticData'
+import type { SyncFailure } from './syncDiagnostics'
 import type { DashboardSample } from './useDashboardDiagnostics'
 
 export function WorkspaceDiagnostics() {
@@ -22,6 +23,7 @@ export function WorkspaceDiagnostics() {
   const members = useQuery<Member[]>({ queryKey: keys.members, enabled: false, queryFn: skipToken })
   const timers = useQuery<RunningTimer[]>({ queryKey: keys.timers, enabled: false, queryFn: skipToken })
   const lastSync = useLastTimerSync()
+  const failures = useQuery<readonly SyncFailure[]>({ queryKey: keys.syncDiagnostics, enabled: false, queryFn: skipToken }).data
   const initial = getCachedWorkspaceMeasurement(adapter)
   const key = diagnosticStorageKey(session, user.login)
   const [samples, setSamples] = useState(() => readSizeSamples(key))
@@ -36,7 +38,6 @@ export function WorkspaceDiagnostics() {
   const commit = /-study\.([\da-f]{8})$/i.exec(APP_VERSION)?.[1]
   const dashboard = cache.getQueryData<DashboardSample[]>(keys.dashboardDiagnostics)?.[0]
   const availability = t('technical.unavailable')
-  const queryErrors = [timers, history, workspace, members].flatMap((query) => query.error ? [query.error] : [])
   const oldest = samples[0]
   const growth = oldest && samples.length > 1 ? (samples.at(-1)?.sizeKb ?? oldest.sizeKb) - oldest.sizeKb : null
   const checkedAt = data?.observedAt
@@ -105,7 +106,7 @@ export function WorkspaceDiagnostics() {
       </dl>
       <p className="small muted">{t('technical.referenceNote')}</p>
       <p className="small muted">{t('technical.observations', { count: samples.length })}</p>
-      {samples.length > 0 && <details className="small technical-size-history">
+      {samples.length > 0 && <details className="small technical-history">
         <summary>{t('technical.sizeHistory')}</summary>
         <ol>{[...samples].reverse().map(({ day, sizeKb }) => <li key={day}><time dateTime={day}>{day}</time> · {displaySize(sizeKb, lang)}</li>)}</ol>
       </details>}
@@ -115,9 +116,12 @@ export function WorkspaceDiagnostics() {
         <dt>{t(`technical.${name}`)}</dt><dd>{value}{warning && <span className="muted small"> · {t('technical.unverified')}</span>}</dd>
       </div>)}</dl>
       <p className="small muted">{t('technical.loadedNote')}</p>
-      {queryErrors.length > 0 && <p className="small muted" role="status">{t('technical.recentFailures')} {[
-        ...new Set(queryErrors.map((error) => queryFailure(error))),
-      ].map((kind) => t(`technical.failure.${kind}`)).join(' · ')}</p>}
+      {!!failures?.length && <details className="small technical-history">
+        <summary>{t('technical.recentFailures', { count: failures.length })}</summary>
+        <ol>{failures.map(({ source, kind, at }) => <li key={`${source}/${kind}/${at}`}>
+          <time dateTime={new Date(at).toISOString()}>{dateTime(at)}</time> · {t(`technical.syncSource.${source}`)} · {t(`technical.failure.${kind}`)}
+        </li>)}</ol>
+      </details>}
     </div>
   </section>
 }
