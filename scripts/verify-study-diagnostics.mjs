@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const DATA_METADATA = 'GET /repos/synthetic/study-benchmark'
@@ -31,13 +31,15 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     const title = await page.title()
     const calls = api.calls.length
     await page.clock.runFor(2500)
-    assert.notEqual(await page.title(), title, 'The tab ticks locally')
+    const tickedTitle = await page.title()
+    assert.notEqual(tickedTitle, title, 'The tab ticks locally')
     assert.deepEqual(api.calls.slice(calls), [], 'Local title ticking makes no HTTP requests')
 
     api.putRaw(TIMER, JSON.stringify({ ...api.json(TIMER), projectId: 'archived-methods' }))
     const observed = await page.evaluate(() => Date.now())
     await page.clock.runFor(8100)
     await page.waitForFunction(() => document.title.includes('Archived methods'))
+    const changedTitle = await page.title()
     const reflected = await page.evaluate(() => Date.now())
     assert.ok(reflected - observed < 13_000, 'Confirmed remote title update follows existing synchronization')
     await arrive(page, 'Settings', false, api, false)
@@ -65,7 +67,10 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
     const stop = page.locator('.header-timer .stop-btn')
     await stop.click()
     await page.waitForFunction(() => !document.title.includes('| Workaddict'))
-    assert.ok(!((await page.title()).includes('Archived methods')))
+    const normalTitle = await page.title()
+    assert.ok(!normalTitle.includes('Archived methods'))
+    if (screenshotDir) await writeFile(join(screenshotDir, 'tab-timer-synthetic.txt'),
+      `Read from the synthetic browser tab title. No production records used.\n\nRunning: ${title}\nLocal tick: ${tickedTitle}\nConfirmed remote project: ${changedTitle}\nAfter stop: ${normalTitle}\n`)
     console.log(JSON.stringify({ label: 'Browser tab confirmed remote title update', simulatedMs: reflected - observed, titleTickRequests: 0 }))
   } finally { await context.close() }
 

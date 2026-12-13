@@ -12,7 +12,7 @@ import {
   type VaultKdf,
   type VaultProtection,
 } from './vault'
-import { deriveKey, makeCheck, newDeviceKey, newKdf } from './vaultCrypto'
+import { deriveKey, makeCheck, newDeviceKey, newKdf, openStudyBlob, sealStudyBlob, type StudyCiphertext } from './vaultCrypto'
 import { browserEnv, KEY_WAIT_MS, VAULT_KEY, type VaultEnv, type VaultMessage } from './vaultSync'
 
 /**
@@ -60,6 +60,8 @@ export interface VaultStore {
   getSnapshot(): VaultSnapshot
   subscribe(fn: () => void): () => void
   onEvent(fn: (e: VaultEvent) => void): () => void
+  sealStudyCache(context: string, value: string): Promise<StudyCiphertext | undefined>
+  openStudyCache(context: string, ciphertext: StudyCiphertext): Promise<string | undefined>
   /** Startup: migrate v1 vaults, unlock from IndexedDB or from another tab when possible. Idempotent. */
   init(): Promise<void>
   /**
@@ -316,6 +318,18 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     onEvent(fn) {
       eventListeners.add(fn)
       return () => eventListeners.delete(fn)
+    },
+    async sealStudyCache(context, value) {
+      const current = key
+      if (!current) return undefined
+      const result = await sealStudyBlob(current, context, value)
+      return current === key ? result : undefined
+    },
+    async openStudyCache(context, ciphertext) {
+      const current = key
+      if (!current) return undefined
+      const result = await openStudyBlob(current, context, ciphertext)
+      return current === key ? result : undefined
     },
 
     init() {

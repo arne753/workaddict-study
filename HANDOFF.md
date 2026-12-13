@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Secure history cache candidate — December 13, 2026
+
+- Cache activation follows the existing authenticated adapter initialization and requires an unlocked saved profile with the verified GitHub login, private repository permissions, branch and matching credential. Persist only encrypted archive blobs referenced by the latest authorized Git tree; no cache writes back to study data. Architecture, performance and release evidence are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+- The previous browser release continues using its memory cache and existing vault schema. Source rollback does not require a repository repair or a fresh sign-in. The new encrypted disk generation can be invalidated in Settings or by sign-out. See [SECURITY.md](SECURITY.md) for the same-origin limitations.
+
 ## Timer and owner diagnostics candidate — December 13, 2026
 
 - Title reads the confirmed own timer from the existing query cache, uses local wall-clock elapsed time and performs no additional network reads. Settings diagnostics stay behind existing GitHub repository admin checks; optional size refresh rechecks permission and uses only metadata.

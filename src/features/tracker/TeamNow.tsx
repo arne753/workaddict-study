@@ -115,6 +115,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const tracking = rows.filter((r) => r.timer).length
   const error = timers.error ?? history.error ?? lookups.error
   const paused = timers.isPaused || history.isPaused || lookups.isPaused
+  const recapDataProblem = showPageHeader && adapter.dataProblems().some(({ path }) =>
+    path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
   const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
   const live = ready && lastSync !== undefined && !syncIssue
   const retry = () => {
@@ -148,7 +150,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
       </div>
     )}
     {showPageHeader && lookups.workspace && <WrappedEntry today={recapToday.getTime()} zone={recapZone} workspace={lookups.workspace}
-      entries={history.data} timers={timers.data} verified={ready && !error && !paused} waiting={history.isPending && !paused} />}
+      entries={history.data} timers={timers.confirmed} verified={ready && !error && !paused && !recapDataProblem}
+      waiting={history.isPending && !paused} />}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>

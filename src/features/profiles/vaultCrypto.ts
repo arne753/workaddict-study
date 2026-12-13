@@ -27,6 +27,26 @@ export interface Sealed {
   data: string
 }
 
+export interface StudyCiphertext {
+  iv: Uint8Array<ArrayBuffer>
+  data: ArrayBuffer
+}
+
+function studyAlgorithm(context: string, iv: Uint8Array<ArrayBuffer>) {
+  return { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`workaddict-study-cache:v1:${context}`) }
+}
+
+export async function sealStudyBlob(key: CryptoKey, context: string, text: string): Promise<StudyCiphertext> {
+  const iv = random(IV_BYTES)
+  const data = await crypto.subtle.encrypt(studyAlgorithm(context, iv), key, new TextEncoder().encode(text))
+  return { iv, data }
+}
+
+export async function openStudyBlob(key: CryptoKey, context: string, value: StudyCiphertext) {
+  const data = await crypto.subtle.decrypt(studyAlgorithm(context, value.iv), key, value.data)
+  return new TextDecoder('utf-8', { fatal: true }).decode(data)
+}
+
 function random(bytes: number): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(bytes))
 }

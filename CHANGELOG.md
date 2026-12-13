@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Secure startup and history reuse — unreleased
+
+- After verifying a saved workspace and its Git tree, reuse eligible encrypted immutable study history from the same account, repository and branch. Keep current timers and writable data on their existing authenticated paths.
+- Bound local storage and fall back when cache data is missing, old, inaccessible or corrupt. Settings can invalidate the disk cache without stopping timers or removing saved sign-ins.
+
 ## Browser-tab timer and owner diagnostics — unreleased
 
 - The browser tab shows the confirmed timer's elapsed time and project. It catches up when the tab regains focus and restores the normal title after the timer stops or the workspace closes.

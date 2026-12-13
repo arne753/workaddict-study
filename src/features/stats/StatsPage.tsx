@@ -12,6 +12,7 @@ import type { StudyPeriod } from '../../domain/studyRange'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
 import { useZone } from '../../timeZone'
+import { useSessionData } from '../auth/AuthContext'
 import { useAllEntries, useLookups, useTimers } from '../data/hooks'
 import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
@@ -85,6 +86,7 @@ function BreakdownTable({ title, rows, note }: { title: string; rows: BreakdownR
 export default function StatsPage() {
   const { t, locale } = useI18n()
   const zone = useZone()
+  const { adapter } = useSessionData()
   const toast = useToast()
   const lookups = useLookups()
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
@@ -298,7 +300,8 @@ export default function StatsPage() {
         <Suspense fallback={<Spinner label={t('common.loading')} />}>
           <AdvancedStats {...analytics} clock={Math.floor(clock / 60_000) * 60_000} period={preset}
             resolution={granularity} members={selectedMembers} incomplete={query.isError || timerQuery.isError ||
-              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error)} />
+              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error) || adapter.dataProblems().some(({ path }) =>
+                path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))} />
         </Suspense>
       )}
     </>

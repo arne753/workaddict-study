@@ -12,12 +12,13 @@ import {
 import type { Member } from '../../domain/types'
 import {
   clearBlobCache,
-  createBlobCache,
   createGitHubAdapter,
   isStorageError,
   parseRepo,
   type StorageAdapter,
 } from '../../storage'
+import { hasValidatedPrivateHistoryAccess } from '../../storage/github/githubAdapter'
+import { createPrivateStudyCache, purgePrivateStudyCache } from '../profiles/privateStudyCache'
 import {
   emptyVault,
   mostRecentProfile,
@@ -31,7 +32,7 @@ import {
   type VaultData,
   type VaultProfile,
 } from '../profiles/vault'
-import { getVault, VaultLockedError } from '../profiles/vaultStore'
+import { getVault, VaultLockedError, type VaultStore } from '../profiles/vaultStore'
 import { VAULT_KEY } from '../profiles/vaultSync'
 import { onAuthExpired } from './authEvents'
 import { createDemoAdapter } from './demoData'
@@ -103,21 +104,47 @@ export interface AuthContextValue {
 /** Exported for tests, which provide a ready session directly. */
 export const AuthContext = createContext<AuthContextValue | null>(null)
 
+const studyCaches = new WeakMap<StorageAdapter, ReturnType<typeof createPrivateStudyCache>>()
+
 function createAdapter(session: Session): StorageAdapter {
   if (session.mode === 'demo') return createDemoAdapter()
   const repo = parseRepo(session.repo)!
-  return createGitHubAdapter({
+  const cache = createPrivateStudyCache()
+  const adapter = createGitHubAdapter({
     token: session.token,
     ...repo,
     branch: session.branch,
-    cache: createBlobCache({ persist: false }),
+    cache,
   })
+  studyCaches.set(adapter, cache)
+  return adapter
 }
 
 async function open(session: Session): Promise<ReadyState> {
   const adapter = createAdapter(session)
   const [, user] = await Promise.all([adapter.init(), adapter.getCurrentUser()])
   return { status: 'ready', session, adapter, user }
+}
+
+async function enableStudyCache(ready: ReadyState, profileId: string, vault: VaultStore) {
+  const { session, user, adapter } = ready
+  if (session.mode !== 'github' || adapter.readOnly) return
+  const cache = studyCaches.get(adapter)
+  if (!cache || !hasValidatedPrivateHistoryAccess(adapter)) return
+  const identity = [user.login.toLowerCase(), session.repo.toLowerCase(), session.branch] as const
+  const allowed = () => {
+    const snapshot = vault.getSnapshot()
+    const data = snapshot.data
+    if (snapshot.status !== 'unlocked' || !data) return false
+    const profile = data.profiles.find(({ id }) => id === profileId)
+    if (!profile || profile.repo.toLowerCase() !== identity[1] || profile.branch !== identity[2]) return false
+    const token = tokenOf(data, profile)
+    return Boolean(token && !token.rejected && token.token === session.token && token.login.toLowerCase() === identity[0])
+  }
+  await cache.activate({ identity, allowed,
+    seal: (context, text) => vault.sealStudyCache(context, text),
+    open: (context, ciphertext) => vault.openStudyCache(context, ciphertext),
+  })
 }
 
 function profileSession(data: VaultData, profile: VaultProfile): Session | null {
@@ -200,6 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Vault events arrive outside React; they need the current state.
   const stateRef = useRef(state)
   const setState = useCallback((s: AuthState) => {
+    const previous = stateRef.current
+    if (previous.status === 'ready' && (s.status !== 'ready' || s.adapter !== previous.adapter)) studyCaches.get(previous.adapter)?.disable()
     stateRef.current = s
     setStateRaw(s)
   }, [])
@@ -210,6 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInAttempt.clear()
       queryClient.clear()
       setState({ status: 'loggedOut', reason })
+      void purgePrivateStudyCache()
     },
     [queryClient, setState],
   )
@@ -220,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const openProfile = useCallback(
     async (profile: VaultProfile) => {
+      const previous = stateRef.current
       const data = vault.getSnapshot().data
       const session = data && profileSession(data, profile)
       if (!session || session.mode !== 'github') throw new Error('Profile not found')
@@ -231,6 +262,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await vault.update((d) => setRejected(d, session.token, true)).catch(() => {})
         }
         throw e
+      }
+      await enableStudyCache(next, profile.id, vault)
+      const current = vault.getSnapshot().data
+      const stillSaved = current?.profiles.find(({ id }) => id === profile.id)
+      if (stateRef.current !== previous || !current || !stillSaved || tokenOf(current, stillSaved)?.token !== session.token) {
+        studyCaches.get(next.adapter)?.disable()
+        return
       }
       queryClient.clear()
       clearTabSession()
@@ -311,6 +349,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await vault.create(apply(emptyVault()))
             clearLegacySession()
             setActiveProfile(result.profileId)
+            await enableStudyCache(next, result.profileId, vault)
             if (!cancelled) setState({ ...next, profileId: result.profileId })
             return
           } catch {
@@ -421,6 +460,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveProfile(result.profileId)
       signInAttempt.clear()
       queryClient.clear()
+      await enableStudyCache(next, result.profileId, vault)
       setState({ ...next, profileId: result.profileId })
     },
     [vault, queryClient, setState],
@@ -468,6 +508,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearLegacySession()
     await vault.forget()
     await clearBlobCache()
+    await purgePrivateStudyCache()
   }, [vault])
 
   const saveCurrentAsProfile = useCallback(async () => {
@@ -475,11 +516,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (s.status !== 'ready' || s.session.mode !== 'github' || s.profileId) return
     const { apply, result } = profileApply(s.session, s.user.login)
     await saveToVault(apply)
+    await enableStudyCache(s, result.profileId, vault)
+    if (stateRef.current !== s) return
     clearTabSession()
     if (s.legacy) clearLegacySession()
     setActiveProfile(result.profileId)
     setState({ ...s, profileId: result.profileId, legacy: false, notSaved: false })
-  }, [setState])
+  }, [setState, vault])
 
   const value = useMemo(
     () => ({

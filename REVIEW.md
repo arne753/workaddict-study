@@ -2,6 +2,12 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Private startup cache candidate — December 13, 2026
+
+- Baseline: a full Chromium process restart, restored from the existing synthetic encrypted credential vault, took a median 3,414 ms to the first correct saved-period Dashboard row with 301 intercepted HTTP requests over three runs. This includes account, repository and branch validation; no real OAuth or production workspace access.
+- Reuse is limited to authenticated, content-addressed, AES-GCM protected entry files. Per-profile access checks precede any disk read. Tokens, timer state, mutable metadata and derived data stay off disk in this store. The index is bounded at 512 blobs × 48 KB payload, expires after 21 days, and ignores incompatible, altered or expired data. Fresh remote references decide which blobs may be read. Cache clearing invalidates the disk generation without changing the saved vault or workspace.
+- The protected cache does not mitigate same-origin script compromise. Disk or vault failures use the original network and memory path. It does not change the credential format, routing, remote timer polling, data writes or authorization. Integration checks and remaining review/deployment gates are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
 ## Tab timer and owner diagnostics candidate — December 13, 2026
 
 - Extended the existing tab timer to use only confirmed own timer/project data. It computes duration from the original start time, handles focus and page resume, and restores the original title on stop or session scope change. The normal timer polling cadence is unchanged.

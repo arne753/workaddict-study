@@ -175,7 +175,7 @@ export function useTimers() {
       ...(confirmed ?? []).filter((item) => item.login !== login), ...(timer ? [timer] : []),
     ]
   }, [confirmed, pending, login])
-  return { data, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess,
+  return { data, confirmed, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess,
     isError: query.isError, error: query.error, isPaused: query.isPaused }
 }
 

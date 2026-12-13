@@ -9,6 +9,7 @@ import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
 import { verifyStudyWrapped } from './verify-study-wrapped.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
+import { verifyStudyRestart } from './verify-study-restart.mjs'
 
 const require = createRequire(import.meta.url)
 const browsers = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
@@ -31,8 +32,10 @@ try {
   const { FakeGitHub } = await loader.ssrLoadModule('/src/storage/github/fakeGitHub.ts')
   server = await preview({ preview: { host: '127.0.0.1', port: 4195, open: false } })
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await browsers[engine === 'edge' ? 'chromium' : engine].launch(engine === 'edge' ? { channel: 'msedge' }
-    : { executablePath: engine === 'chromium' ? process.env.STUDY_CHROME_PATH : undefined })
+  const browserType = browsers[engine === 'edge' ? 'chromium' : engine]
+  const browserOptions = engine === 'edge' ? { channel: 'msedge' }
+    : { executablePath: engine === 'chromium' ? process.env.STUDY_CHROME_PATH : undefined }
+  browser = await browserType.launch(browserOptions)
   console.log(verifyBrowser ? `${engine} ${browser.version()}; synthetic workspace` :
     `${engine} ${browser.version()}; ${samples} sample(s); simulated ${latency}ms per REST request; 12 users × 24 months × 40 entries`)
 
@@ -112,8 +115,8 @@ try {
     return api
   }
 
-  async function visit(api, login = 'student-1', { period, signedOut = false, seedOnce = false, ...contextOptions } = {}) {
-    const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
+  async function visit(api, login = 'student-1', { period, signedOut = false, seedOnce = false, browserContext, ...contextOptions } = {}) {
+    const context = browserContext ?? await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
     await context.addInitScript(({ login, period, signedOut, seedOnce }) => {
       const loginSeeded = 'study-browser-login-seeded'
       if (!signedOut && !(seedOnce && localStorage.getItem(loginSeeded))) {
@@ -189,7 +192,11 @@ try {
     assert.fail(label)
   }
 
-  if (verifyBrowser) {
+  if (process.env.STUDY_BENCH_RESTART === '1') {
+    await verifyStudyRestart({ dashboardFixture, dashboardDate, visit, origin, samples,
+      expectCache: process.env.STUDY_BENCH_EXPECT_CACHE === '1', launch: (profile) => browserType.launchPersistentContext(profile,
+        { ...browserOptions, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' }) })
+  } else if (verifyBrowser) {
     const { GITHUB_READ_TIMEOUT_MS } = await loader.ssrLoadModule('/src/storage/github/client.ts')
     await verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout: GITHUB_READ_TIMEOUT_MS,
       mobile: engine === 'webkit' ? browsers.devices['iPhone 13'] : undefined })
@@ -199,6 +206,9 @@ try {
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
     await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
+    await verifyStudyRestart({ dashboardFixture, dashboardDate, visit, origin, samples: 2, expectCache: true,
+      launch: (profile) => browserType.launchPersistentContext(profile,
+        { ...browserOptions, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' }) })
   } else if (process.env.STUDY_BENCH_DIAGNOSTICS === '1') {
     await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })

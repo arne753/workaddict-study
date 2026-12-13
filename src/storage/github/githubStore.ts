@@ -272,7 +272,7 @@ export class GitHubFileStore implements FileStore {
     }
     const loading = this.blobs.get(sha)
     if (loading) return loading
-    const pending = this.loadBlob(sha, !path.startsWith('entries/'))
+    const pending = this.loadBlob(sha, !path.startsWith('entries/'), /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(path))
     this.blobs.set(sha, pending)
     try {
       return await pending
@@ -281,12 +281,12 @@ export class GitHubFileStore implements FileStore {
     }
   }
 
-  private async loadBlob(sha: string, interactive: boolean): Promise<string> {
-    const cached = await this.opts.cache.get(sha)
+  private async loadBlob(sha: string, interactive: boolean, history: boolean): Promise<string> {
+    const cached = await this.opts.cache.get(sha, history)
     if (cached !== undefined) return cached
     const blob = await this.limit(() => this.opts.client.get<BlobResponse>(`${this.base}/git/blobs/${sha}`), interactive)
     const text = blob.encoding === 'base64' ? decodeBase64(blob.content) : blob.content
-    await this.opts.cache.set(sha, text)
+    await this.opts.cache.set(sha, text, history)
     return text
   }
 
@@ -313,7 +313,7 @@ export class GitHubFileStore implements FileStore {
         )
         if (res.commit) this.wrote(res.commit.sha, res.commit.parents?.[0]?.sha, { path, version: res.content.sha, text: nextText })
         else this.invalidate()
-        await this.opts.cache.set(res.content.sha, nextText)
+        await this.opts.cache.set(res.content.sha, nextText, /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(path))
         return next
       } catch (e) {
         if (!isStorageError(e, 'conflict')) throw e
@@ -374,7 +374,8 @@ export class GitHubFileStore implements FileStore {
       }
       this.wrote(commit.sha, ref.object.sha)
       // Seed the content-addressed cache so the next read does not download what we just wrote.
-      await Promise.all(texts.map(async (f) => this.opts.cache.set(await gitBlobSha(f.text), f.text)))
+      await Promise.all(texts.map(async (file) => this.opts.cache.set(await gitBlobSha(file.text), file.text,
+        /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(file.path))))
       return
     }
   }

@@ -292,6 +292,11 @@ export function getCachedWorkspaceMeasurement(adapter: StorageAdapter) {
   return metadata ? repositoryMeasurement(metadata.repo, metadata.at) : null
 }
 
+export function hasValidatedPrivateHistoryAccess(adapter: StorageAdapter) {
+  const repo = diagnosticsByAdapter.get(adapter)?.identity.peekMetadata()?.repo
+  return repo?.private === true && (repo.permissions?.pull === true || repo.permissions?.push === true || repo.permissions?.admin === true)
+}
+
 export async function refreshRepositoryMeasurements(adapter: StorageAdapter) {
   const state = diagnosticsByAdapter.get(adapter)
   if (!state) throw new StorageError('forbidden')

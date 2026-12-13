@@ -5,8 +5,8 @@ import { clear, createStore, get, set, type UseStore } from 'idb-keyval'
  * so entries never go stale. Falls back to memory if IndexedDB is unavailable.
  */
 export interface BlobCache {
-  get(sha: string): Promise<string | undefined>
-  set(sha: string, text: string): Promise<void>
+  get(sha: string, history?: boolean): Promise<string | undefined>
+  set(sha: string, text: string, history?: boolean): Promise<void>
   clear(): Promise<void>
   diagnostics?(): BlobCacheDiagnostics
 }
@@ -16,6 +16,8 @@ export interface BlobCacheDiagnostics {
   bytes: number
   hits: number
   misses: number
+  diskHits?: number
+  diskMisses?: number
 }
 
 let idbStore: UseStore | null = null
