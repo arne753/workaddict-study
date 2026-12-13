@@ -146,7 +146,7 @@ export function AnnualHeatmap({ window, zone, now, activity, describeProject, un
       </div>
       <p className="small muted">{unit} · {t('advancedStats.yearNote')}</p>
       <p className="small">{t('advancedStats.yearSummary', { total: formatHM(summary.ms), active: summary.active,
-        share: percent.format(summary.eligible ? summary.active / summary.eligible : 0), streak: summary.longest })}</p>
+        share: summary.eligible ? percent.format(summary.active / summary.eligible) : '—', streak: summary.longest })}</p>
       <div className="study-heat-scroll" ref={scroller} onKeyDown={onKeyDown}>
         <div className="study-year-grid">
           {labels.map((name, row) => <span key={name.long} className="study-heat-axis study-year-weekday" style={{ gridRow: row + 2 }}>{name.short}</span>)}

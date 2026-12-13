@@ -193,7 +193,7 @@ try {
     await verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout: GITHUB_READ_TIMEOUT_MS,
       mobile: engine === 'webkit' ? browsers.devices['iPhone 13'] : undefined })
     await verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
-      mobile: engine !== 'firefox', screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
+      mobile: engine !== 'firefox', samples, screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
     await verifyStudyWrapped({ fixture, visit, origin, arrive: arrived, mobile: engine !== 'firefox',
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
   } else if (process.env.STUDY_BENCH_WRAPPED === '1') {
@@ -201,7 +201,7 @@ try {
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
   } else if (process.env.STUDY_BENCH_STATISTICS === '1') {
     await verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
-      mobile: engine !== 'firefox', screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
+      mobile: engine !== 'firefox', samples, screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
   } else if (process.env.STUDY_BENCH_BULK === '1') {
     await verifyBulkProjects({ fixture, visit, origin, arrive: arrived })
   } else if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {

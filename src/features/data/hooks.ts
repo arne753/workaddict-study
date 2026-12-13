@@ -41,6 +41,7 @@ export const keys = {
   timers: ['timers'] as const,
   timerWrites: ['own-timer'] as const,
   timerTransition: ['own-timer', 'transition'] as const,
+  teamTimerTransition: ['team-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
@@ -333,6 +334,12 @@ export function useTimerTransitionPending() {
   return useIsMutating({ mutationKey: keys.timerTransition }) > 0
 }
 
+export function useTimerHistoryTransitionPending() {
+  const own = useTimerTransitionPending()
+  const team = useIsMutating({ mutationKey: keys.teamTimerTransition }) > 0
+  return own || team
+}
+
 export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
   const { adapter, user, session } = useSessionData()
   const qc = useQueryClient()
@@ -371,7 +378,10 @@ export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
       await qc.cancelQueries({ queryKey: keys.timers })
       qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.filter((timer) => timer.login !== user.login || timer.id !== timerId))
       if (entry) await confirmEntry(qc, entry)
-      else void qc.invalidateQueries({ queryKey: keys.timers })
+      else {
+        void qc.invalidateQueries({ queryKey: keys.timers })
+        void qc.invalidateQueries({ queryKey: keys.entries })
+      }
       feedback?.onSuccess?.(entry)
     },
     onError: (e) => {
@@ -418,10 +428,11 @@ export function useDiscardTimer(feedback?: MutationFeedback<void>) {
     mutationKey: keys.timerTransition,
     scope: timerScope(user.login),
     mutationFn: ({ timerId }: Extract<TimerWrite, { kind: 'discard' }>) => adapter.discardTimer({ login: user.login, timerId }),
-    onSuccess: async (_cleared, { timerId }) => {
+    onSuccess: async (cleared, { timerId }) => {
       await qc.cancelQueries({ queryKey: keys.timers })
       qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.filter((timer) => timer.login !== user.login || timer.id !== timerId))
       void qc.invalidateQueries({ queryKey: keys.timers })
+      if (!cleared) void qc.invalidateQueries({ queryKey: keys.entries })
       feedback?.onSuccess?.()
     },
     onError: (e) => {
@@ -439,6 +450,7 @@ export function useStopOthersTimer(feedback?: MutationFeedback<TimeEntry | null>
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: keys.teamTimerTransition,
     mutationFn: ({ target, end }: { target: TimerTarget; end: Date }) =>
       adapter.stopTimer(end, target),
     onMutate: async ({ target }) => {
@@ -466,6 +478,7 @@ export function useDiscardOthersTimer(feedback?: MutationFeedback<boolean>) {
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: keys.teamTimerTransition,
     mutationFn: (target: TimerTarget) => adapter.discardTimer(target),
     onMutate: async (target) => {
       const snap = await snapshot(qc, keys.timers)
@@ -477,7 +490,10 @@ export function useDiscardOthersTimer(feedback?: MutationFeedback<boolean>) {
       restore(qc, snap)
       feedback?.onError?.(e)
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.timers }),
+    onSettled: (cleared) => {
+      if (cleared === false) void qc.invalidateQueries({ queryKey: keys.entries })
+      return qc.invalidateQueries({ queryKey: keys.timers })
+    },
   })
 }
 

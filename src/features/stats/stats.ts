@@ -1,7 +1,9 @@
 import { addDays, addMonths, addWeeks, differenceInCalendarDays, startOfDay, startOfMonth, startOfWeek } from '../../domain/zoned'
 import { durationMs } from '../../domain/time'
 import { overlapMs } from '../../domain/intervals'
+import { firstOverlappingWindow, studyDays, type StudyWindow } from '../../domain/studyAnalytics'
 import type { DateRange, TimeEntry, Workspace } from '../../domain/types'
+import { getZone } from '../../timeZone'
 export { allTimeRange, presetRange, RANGE_PRESETS, type RangePreset } from '../../domain/studyRange'
 
 export const NO_PROJECT = '__none__'
@@ -48,21 +50,34 @@ export interface Summary {
   avgPerDayMs: number
 }
 
-export function summarize(entries: TimeEntry[]): Summary {
-  return displaySummary(activitySummary(entries))
+export function summarize(entries: TimeEntry[], zone = getZone()): Summary {
+  return displaySummary(activitySummary(entries, zone))
 }
 
-function activitySummary(entries: TimeEntry[]) {
+function activitySummary(entries: TimeEntry[], zone: string) {
+  const intervals: StudyWindow[] = []
+  let from = Infinity
+  let until = -Infinity
   let totalMs = 0
   const days = new Set<number>()
-  for (const e of entries) {
-    totalMs += durationMs(e.start, e.end)
-    const end = Date.parse(e.end)
-    for (let day = startOfDay(e.start); day.getTime() < end; day = addDays(day, 1)) {
-      days.add(day.getTime())
+  for (const entry of entries) {
+    const start = Date.parse(entry.start)
+    const end = Date.parse(entry.end)
+    if (!(start < end)) continue
+    intervals.push({ start, end })
+    from = Math.min(from, start)
+    until = Math.max(until, end)
+    totalMs += end - start
+  }
+  const calendar = studyDays({ start: from, end: until }, zone)
+  for (const interval of intervals) {
+    for (let index = firstOverlappingWindow(calendar, interval.start); index < calendar.length; index += 1) {
+      const day = calendar[index]!
+      if (day.start >= interval.end) break
+      days.add(day.start)
     }
   }
-  return { totalMs, count: entries.length, days }
+  return { totalMs, count: intervals.length, days }
 }
 
 function displaySummary(base: ReturnType<typeof activitySummary>, live?: ReturnType<typeof activitySummary>): Summary {
@@ -89,11 +104,13 @@ function breakdown(
   keysOf: (e: TimeEntry) => string[],
   describe: (key: string) => { label: string; color?: string },
 ): BreakdownRow[] {
-  const total = entries.reduce((s, e) => s + durationMs(e.start, e.end), 0)
+  let total = 0
   const sums = new Map<string, number>()
-  for (const e of entries) {
-    const ms = durationMs(e.start, e.end)
-    for (const k of keysOf(e)) sums.set(k, (sums.get(k) ?? 0) + ms)
+  for (const entry of entries) {
+    const ms = durationMs(entry.start, entry.end)
+    if (!(ms > 0)) continue
+    total += ms
+    for (const key of keysOf(entry)) sums.set(key, (sums.get(key) ?? 0) + ms)
   }
   return [...sums]
     .map(([key, ms]) => ({ key, ms, share: total ? ms / total : 0, ...describe(key) }))
@@ -143,8 +160,8 @@ export function byTag(entries: TimeEntry[], ws: Workspace, noTagLabel: string) {
 export type Granularity = 'day' | 'week' | 'month'
 
 /** Daily bars up to 62 days, weekly bars up to 366 days, monthly bars beyond. */
-export function granularityFor(range: DateRange): Granularity {
-  const days = differenceInCalendarDays(range.to, range.from) + 1
+export function granularityFor(range: DateRange, zone?: string): Granularity {
+  const days = differenceInCalendarDays(range.to, range.from, zone) + 1
   return days > 366 ? 'month' : days > 62 ? 'week' : 'day'
 }
 
@@ -200,45 +217,53 @@ export function timeBuckets(
   entries: TimeEntry[],
   range: DateRange,
   ws: Workspace,
-  granularity: Granularity = granularityFor(range),
+  granularity: Granularity = granularityFor(range, ws.timeZone),
   base?: Bucket[],
   retainHistorical = false,
 ): Bucket[] {
+  const zone = ws.timeZone ?? getZone()
   const bucketStart = { day: startOfDay, week: startOfWeek, month: startOfMonth }[granularity]
-  const step = (d: Date) =>
-    granularity === 'day' ? addDays(d, 1) : granularity === 'week' ? addWeeks(d, 1) : addMonths(d, 1)
-  const buckets = new Map<number, Bucket>()
+  const step = (date: Date) => bucketStart(granularity === 'day' ? addDays(date, 1, zone)
+    : granularity === 'week' ? addWeeks(date, 1, zone) : addMonths(date, 1, zone), zone)
+  const buckets: Bucket[] = []
   if (base) {
-    for (const bucket of base) buckets.set(bucket.start.getTime(), {
+    for (const bucket of base) buckets.push({
       ...bucket, byProject: Object.assign(Object.create(null) as Record<string, number>, bucket.byProject),
     })
   } else {
-    for (let date = bucketStart(range.from); date <= range.to; date = step(date)) {
-      buckets.set(date.getTime(), { start: date, totalMs: 0, byProject: Object.create(null) as Record<string, number> })
+    for (let date = bucketStart(range.from, zone); date <= range.to;) {
+      buckets.push({ start: date, totalMs: 0, byProject: Object.create(null) as Record<string, number> })
+      const next = step(date)
+      if (next <= date) break
+      date = next
     }
   }
   const ids = retainHistorical ? undefined : new Set(ws.projects.map((p) => p.id))
   const from = range.from.getTime()
   const until = range.to.getTime() + 1
-  for (const e of entries) {
-    const start = Math.max(Date.parse(e.start), from)
-    const end = Math.min(Date.parse(e.end), until)
+  const windows = buckets.map((bucket, index) => ({
+    start: bucket.start.getTime(), end: buckets[index + 1]?.start.getTime() ?? until,
+  }))
+  for (const entry of entries) {
+    const start = Math.max(Date.parse(entry.start), from)
+    const end = Math.min(Date.parse(entry.end), until)
     if (!(end > start)) continue
-    const project = projectKey(e, ids)
-    for (let date = bucketStart(start); date.getTime() < end; date = step(date)) {
-      const bucket = buckets.get(date.getTime())
-      if (!bucket) continue
-      const ms = overlapMs(start, end, date.getTime(), step(date).getTime())
+    const project = projectKey(entry, ids)
+    for (let index = firstOverlappingWindow(windows, start); index < windows.length; index += 1) {
+      const window = windows[index]!
+      if (window.start >= end) break
+      const bucket = buckets[index]!
+      const ms = overlapMs(start, end, window.start, window.end)
       bucket.totalMs += ms
       bucket.byProject[project] = (bucket.byProject[project] ?? 0) + ms
     }
   }
-  return [...buckets.values()]
+  return buckets
 }
 
 export function finishedStats(entries: TimeEntry[], range: DateRange, workspace: Workspace, granularity: Granularity, noProject: string,
   historicalProject?: (id: string) => string) {
-  const activity = activitySummary(entries)
+  const activity = activitySummary(entries, workspace.timeZone ?? getZone())
   return { activity, summary: displaySummary(activity), projectRows: byProject(entries, workspace, noProject, historicalProject),
     memberRows: byMember(entries), buckets: timeBuckets(entries, range, workspace, granularity, undefined, Boolean(historicalProject)) }
 }
@@ -246,7 +271,7 @@ export function finishedStats(entries: TimeEntry[], range: DateRange, workspace:
 export function withLiveStats(base: ReturnType<typeof finishedStats>, live: TimeEntry[], range: DateRange,
   workspace: Workspace, granularity: Granularity, noProject: string, historicalProject?: (id: string) => string) {
   if (!live.length) return base
-  const summary = displaySummary(base.activity, activitySummary(live))
+  const summary = displaySummary(base.activity, activitySummary(live, workspace.timeZone ?? getZone()))
   const combine = (finished: BreakdownRow[], additions: BreakdownRow[]) => {
     const rows = new Map(finished.map((row) => [row.key, row]))
     for (const row of additions) rows.set(row.key, { ...row, ms: row.ms + (rows.get(row.key)?.ms ?? 0) })

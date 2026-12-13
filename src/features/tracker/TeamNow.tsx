@@ -37,6 +37,7 @@ import {
   useLastTimerSync,
   useLookups,
   useStopOthersTimer,
+  useTimerHistoryTransitionPending,
   useTimers,
 } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
@@ -67,11 +68,12 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
   const timers = useTimers()
   const history = useAllEntries({ live: true })
+  const pendingRecapTimerChange = useTimerHistoryTransitionPending()
   const lastSync = useLastTimerSync()
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
   const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
-  const recapZone = lookups.workspace?.timeZone ?? zone
+  const recapZone = lookups.workspace?.timeZone ?? 'UTC'
   const recapToday = recapZone === zone ? today : startOfDay(now, recapZone)
   const totals = useMemo(
     () => history.data && teamHistory(history.data, range, today),
@@ -112,7 +114,11 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const canAct = access.can('stopOthersTimer') && !adapter.readOnly
   const tracking = rows.filter((r) => r.timer).length
   const error = timers.error ?? history.error ?? lookups.error
-  const paused = timers.isPaused || history.isPaused || lookups.isPaused
+  const paused = timers.isPaused || history.fetchStatus === 'paused' || lookups.isPaused
+  const recapDataProblem = showPageHeader && adapter.dataProblems().some(({ path }) =>
+    path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
+  const verifiedRecap = ready && !error && !paused && !pendingRecapTimerChange && !recapDataProblem &&
+    !queryClient.getQueryState(keys.entriesAll)?.isInvalidated
   const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
   const live = ready && lastSync !== undefined && !syncIssue
   const retry = () => {
@@ -146,7 +152,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
       </div>
     )}
     {showPageHeader && lookups.workspace && <WrappedEntry today={recapToday.getTime()} zone={recapZone} workspace={lookups.workspace}
-      entries={history.data} timers={timers.data} verified={ready && !error && !paused} waiting={history.isPending && !paused} />}
+      entries={history.data} timers={timers.data} verified={verifiedRecap} waiting={history.isPending && !paused} />}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>

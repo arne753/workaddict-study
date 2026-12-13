@@ -156,7 +156,7 @@ const de: Resources = {
     currentPeriod: 'Gewählter Zeitraum',
     previousPeriod: 'Vorheriger Zeitraum',
     noComparison: 'Wähle einen begrenzten Zeitraum mit vergangener Zeit für einen Vergleich.',
-    elapsedComparison: 'Vergleich bis zum gleichen Zeitpunkt in Ortszeit oder bis zum Ende eines kürzeren Zeitraums. Erfasste Zeit ist kein Maß für Produktivität.',
+    elapsedComparison: 'Verglichen wird die gleiche verstrichene Zeit seit Mitternacht am entsprechenden lokalen Tag, höchstens bis zum Tages- oder Periodenende. Erfasste Zeit ist kein Maß für Produktivität.',
     fullComparison: 'Vergleich mit vorherigen Kalenderzeiträumen. Erfasste Zeit ist kein Maß für Produktivität.',
     newActivity: 'Neue Lernzeit',
     noActivity: 'Keine Lernzeit erfasst',
@@ -1390,6 +1390,7 @@ const de: Resources = {
     refresh: 'Statistik aktualisieren',
     refreshError: 'Statistik konnte nicht aktualisiert werden. Versuche es erneut.',
     range: 'Zeitraum',
+    reportingZone: 'Zeitzone der Statistik: {{zone}}',
     presets: {
       today: 'Heute',
       yesterday: 'Gestern',

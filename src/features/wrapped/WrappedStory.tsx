@@ -145,7 +145,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const empty = recap?.availability === 'empty'
   return <dialog ref={dialog} className="wrapped-dialog" aria-labelledby={heading} onKeyDown={keyboard}
     onCancel={(event) => { event.preventDefault(); onClose() }} data-scene={slide} data-recap-ready={recap ? 'true' : 'false'}
-    data-calculation-ms={applied?.ms} data-week-start={week.start} data-week-end={week.end}>
+    data-recap-availability={recap?.availability} data-calculation-ms={applied?.ms} data-week-start={week.start} data-week-end={week.end}>
     <header className="wrapped-header">
       <div className="wrapped-brand" id={heading}><span aria-hidden="true">✷</span> {t('wrapped.name')}</div>
       <div className="wrapped-actions">

@@ -220,6 +220,40 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
       historyWaitAndPaintMs: Math.max(0, timings.meaningfulMs - timings.opensMs - timings.calculationMs) }))
   } finally { await cold.context.close() }
 
+  const reconciling = prepare(fixture)
+  const tracking = {
+    id: 'synthetic-cross-week', login: 'student-3', start: '2026-12-13T20:00:00Z',
+    projectId: 'synthetic-subject', description: 'Synthetic cross-week session', tagIds: [],
+  }
+  const timerPath = `timers/${tracking.login}.json`
+  const historyPath = `entries/${tracking.login}/2026-12.json`
+  reconciling.putRaw(timerPath, JSON.stringify(tracking))
+  const remote = await visit(reconciling)
+  try {
+    await remote.page.clock.install({ time: MONDAY })
+    await arrive(remote.page, 'Dashboard', true, reconciling, false)
+    const member = (running) => remote.page.locator(`.study-team-row${running ? '[data-running]' : ':not([data-running])'}`)
+      .filter({ has: remote.page.getByText(tracking.login, { exact: true }) })
+    const recap = (state) => remote.page.locator(`.wrapped-dialog[data-recap-availability="${state}"]`)
+    await member(true).waitFor()
+    await freshButton(remote.page).click()
+    await recap('provisional').waitFor()
+    const end = '2026-12-14T01:00:00Z'
+    reconciling.files.delete(timerPath)
+    reconciling.putRaw(historyPath, JSON.stringify([...reconciling.json(historyPath),
+      { ...tracking, end, createdAt: tracking.start, updatedAt: end }]))
+    const historyBlob = reconciling.files.get(historyPath).sha
+    reconciling.delay = (method, path) => method === 'GET' && path.endsWith(historyBlob) ? 3200 : 25
+    await remote.page.clock.fastForward(8300)
+    await member(false).waitFor()
+    await recap('provisional').waitFor()
+    await remote.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await storyFor(remote.page).getAttribute('data-recap-availability'), 'provisional',
+      'The recap must not publish ranks or awards while the history for a disappeared timer is stale')
+    assert.ok(reconciling.calls.some((path) => path.endsWith(historyBlob)), 'The reconciliation uses the existing history refresh')
+    await recap('ready').waitFor()
+  } finally { await remote.context.close() }
+
   if (screenshotDir) await onlySyntheticScreenshots({ fixture, visit, origin, mobile, screenshotDir })
   console.log('Weekly Wrapped: Monday release, shared history, archive, navigation and seen-state checks passed.')
 }
