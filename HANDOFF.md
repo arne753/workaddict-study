@@ -2,15 +2,19 @@
 
 ## Timer and owner diagnostics candidate — December 13, 2026
 
-- Title reads the confirmed own timer from the existing query cache, uses local wall-clock elapsed time and performs no additional network reads. Settings diagnostics stay behind existing GitHub repository admin checks; optional size refresh rechecks permission and uses only metadata.
-- Diagnostics are local and bounded. The recent sync list records up to eight final read failures, including recovered ones, in the existing session query cache. It never keeps error messages, blob paths, request details or other account identifiers and is cleared with the workspace session. History completeness is not inferred from loaded counters, and GitHub's official quota is separate from application HTTP counts. No production data was used for testing.
-- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is reconciled with independently verified Release 2. Require fresh exact-head CI, synthetic preview and independent review before merging; verify production separately.
+- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is reconciled with independently verified visibility release `b5b61ea`, and keeps Wrapped hidden in production. Review, exact-head CI, synthetic preview and Pages are separate gates.
+- The title reads confirmed own timer and project data from the session query cache without setting a query function or making requests. Settings validates actual repository administrator permission and stores only bounded numeric size samples and allowlisted terminal sync error categories. Optional source metadata is requested only after a successful manual authorization check.
 
-## Weekly Wrapped — live December 13, 2026
+## Weekly Wrapped visibility follow-up — December 13, 2026
+
+- [PR #19](https://github.com/arne753/workaddict-study/pull/19) is live at `1.0.0-study.b5b61ea5`; [Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062), the served version and public demo confirmed no Wrapped button, announcement, archive or direct URL access. The previous working source was initial Wrapped release `0c0429a5`.
+- Independent review and [exact-head CI](https://github.com/arne753/workaddict-study/actions/runs/49167069253) covered `d24287d`. Its [matching isolated preview](https://e8c8d57a.workaddict-study-preview.pages.dev/) keeps the complete recap, with Monday 07:00 workspace-local release. This clock never enables production. Further Wrapped design work is out of this rollout.
+
+## Weekly Wrapped rollout — December 13, 2026
 
 - The Dashboard trigger is scoped to account, workspace branch and completed workspace week. The story is lazy and uses Dashboard's existing historical and timer snapshots; it adds no timer mutations, weekly repository writes or background polls. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) records synthetic measurements and staged deployment gates.
 - Group rankings compare each selected group independently, with the current-roster limitation visible. Switching scopes reuses already derived history. Unranked weeks are not substituted with a position, and provisional data cannot produce verified rankings or awards.
-- [Weekly Wrapped #16](https://github.com/arne753/workaddict-study/pull/16) is live at `1.0.0-study.0c0429a5`. Independent review, [CI](https://github.com/arne753/workaddict-study/actions/runs/49162364374) and [isolated preview](https://d523ca0c.workaddict-study-preview.pages.dev/) matched `4f5e090`; [Pages deployment](https://github.com/arne753/workaddict-study/actions/runs/49162923123), served version and public smoke verified the merged revision. Previous source was `dea1ef88`.
+- [Exact-head CI](https://github.com/arne753/workaddict-study/actions/runs/49162364374) and the [R2 preview](https://d523ca0c.workaddict-study-preview.pages.dev/) matched `4f5e090` before the independently verified initial release. That preview predates the 07:00 timing change.
 
 ## Advanced Statistics candidate — December 13, 2026
 
@@ -18,7 +22,7 @@
 - The date picker, KPIs, charts, advanced views, and exports use the configured workspace time zone even when the device override differs. Standard reports retain future-dated entries; achievements and advanced charts use elapsed time. The chart and export regressions use intercepted synthetic requests; review screenshots use the in-memory demo only.
 - Statistics reuses date-axis labels when filters change only the data. A same-fixture WebKit run improved the cached group median from 261 ms to 138 ms, still above the 100 ms target. All three browser engines verified zero filter and tooltip requests.
 - [Advanced Statistics #15](https://github.com/arne753/workaddict-study/pull/15) is live at `1.0.0-study.dea1ef88`. Fresh-context review, [exact-head CI](https://github.com/arne753/workaddict-study/actions/runs/49154026463) and [isolated preview](https://12a0edfe.workaddict-study-preview.pages.dev/) matched `fc18b8e`; [Pages](https://github.com/arne753/workaddict-study/actions/runs/49154589607) and public smoke verified the merged revision. See [the staged release process](DEPLOYMENT.md#staged-release-review).
-- [Secure startup cache #18](https://github.com/arne753/workaddict-study/pull/18) remains stacked until [timer and diagnostics #17](https://github.com/arne753/workaddict-study/pull/17) is verified in production. The two measured performance exceptions are accepted. GitHub safeguards, exact-head verification, tests, synthetic preview and production data isolation are unchanged.
+- [Timer and diagnostics #17](https://github.com/arne753/workaddict-study/pull/17) and [secure startup cache #18](https://github.com/arne753/workaddict-study/pull/18) follow the visibility fix in order. The two measured performance exceptions are accepted. GitHub safeguards, exact-head verification, tests, synthetic preview and production data isolation are unchanged.
 
 ## Status
 

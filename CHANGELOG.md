@@ -2,18 +2,24 @@
 
 ## Browser-tab timer and owner diagnostics — unreleased
 
-- The browser tab shows the confirmed timer's elapsed time and project. It catches up when the tab regains focus and restores the normal title after the timer stops or the workspace closes.
-- Repository administrators can inspect storage size, local size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
-- Recent synchronization read failures remain visible to the repository administrator after recovery, with only a timestamp, source category and safe error label retained for the session.
+- The browser tab shows the confirmed timer's elapsed time and project. It catches up on focus and restores the normal title after the timer stops or the workspace changes.
+- Repository administrators can inspect storage size, sampled size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+- Recent read failures stay visible after recovery, with only a timestamp, source category and safe error label retained for the session.
+
+## Weekly Wrapped visibility follow-up — 2026-12-13
+
+- Temporarily hide Weekly Wrapped, its announcement and archive in production. Keep the complete implementation available for synthetic preview review.
+- The next preview recap publishes at Monday 07:00 in the workspace time zone, with the previous published week still available before then. Opening the recap replaces the prominent announcement with Replay. This schedule does not enable production access.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062) as `1.0.0-study.b5b61ea5`. The new build takes effect on load; already-open older tabs need a reload.
 
 ## Weekly Wrapped — 2026-12-13
 
-- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a cross-week stop or navigation that evicts the timer snapshot.
+- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a timer stops across a week boundary.
 
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
 - Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
 - Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
-- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49162923123) as `1.0.0-study.0c0429a5`.
+- Initial production rollout verified at `1.0.0-study.0c0429a5`; production visibility is managed by the follow-up above.
 
 ## Advanced Statistics — 2026-12-13
 

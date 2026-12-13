@@ -194,6 +194,46 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, workspaceRequests: 0 }))
   } finally { await context.close() }
 
+  const release = Date.parse('2026-12-14T06:00:00Z')
+  const scheduledApi = prepare(fixture)
+  const scheduled = await visit(scheduledApi, 'student-1', { reducedMotion: 'reduce' })
+  try {
+    await scheduled.page.addInitScript((instant) => {
+      let now = instant
+      Date.now = () => now
+      window.setWrappedTestTime = (time) => { now = time }
+    }, release - 1_000)
+    await arrive(scheduled.page, 'Dashboard', true, scheduledApi, false)
+    await openAndMeasure(freshButton(scheduled.page))
+    const story = storyFor(scheduled.page)
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    const archive = story.getByRole('region', { name: 'Recap archive' })
+    const releasedDates = /Dec 7, 2026.+Dec 13, 2026/
+    assert.ok((await archive.getByRole('option').allTextContents()).every((option) => !releasedDates.test(option)),
+      'Before 07:00 even the archive must not offer the new week')
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
+    await replay.waitFor()
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release - 1)
+    assert.equal(await replay.isVisible(), true, 'Keep the earlier recap until exactly 07:00')
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release)
+    await freshButton(scheduled.page).waitFor()
+    await openAndMeasure(freshButton(scheduled.page))
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    await replay.waitFor()
+    await scheduled.page.evaluate((instant) => {
+      window.setWrappedTestTime(instant)
+      window.dispatchEvent(new Event('pageshow'))
+    }, Date.parse('2026-12-21T06:05:00Z'))
+    await freshButton(scheduled.page).waitFor()
+  } finally { await scheduled.context.close() }
+
   const late = prepare(fixture)
   const delayedBlob = late.files.get('entries/student-12/2026-12.json').sha
   late.delay = (method, path) => method === 'GET' && path.endsWith(delayedBlob) ? 2500 : 25
