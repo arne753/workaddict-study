@@ -6,7 +6,7 @@ import type { Member, RunningTimer } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
-import { keys, patchEntries } from '../data/hooks'
+import { keys, patchEntries, useAllEntries, useTimers } from '../data/hooks'
 import { TeamNow } from './TeamNow'
 import { TrackerPage } from './TrackerPage'
 
@@ -90,6 +90,34 @@ describe('team now block', () => {
     patchEntries(client, (entries) => [...entries, entry])
     expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [entry], timerRevision: 'idle-timers', timerEpoch: 0 })
     client.clear()
+  })
+  it('does not reuse archive confirmation when an unobserved timer snapshot is evicted', async () => {
+    const { adapter } = setup(alice, [])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const idle = { timers: [], timerRevision: 'idle-timers' }
+    const timers = vi.spyOn(adapter, 'listStudyTimers').mockResolvedValue(idle)
+    const history = vi.spyOn(adapter, 'listStudyHistory').mockResolvedValue({ entries: [], timerRevision: idle.timerRevision })
+    function StatisticsQueries() {
+      useAllEntries()
+      useTimers()
+      return null
+    }
+    await renderWithSession(<StatisticsQueries />, adapter, client)
+    await waitFor(() => {
+      expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 0 })
+      expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerEpoch: 0 })
+    })
+    timers.mockResolvedValueOnce({ timers: [timer('carol', new Date(), 'Crossing a week')], timerRevision: 'active-timers' })
+    await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerEpoch: 1 })
+    client.removeQueries({ queryKey: keys.studyTimerSnapshot, exact: true, type: 'inactive' })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toBeUndefined()
+    await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 2 })
+    expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 0 })
+    await act(async () => { await client.refetchQueries({ queryKey: keys.entriesAll, exact: true }) })
+    expect(history).toHaveBeenLastCalledWith(true)
+    expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 2 })
   })
 
   it('explains a paused offline load and resumes when the connection returns', async () => {

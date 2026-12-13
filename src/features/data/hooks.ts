@@ -100,6 +100,7 @@ export function useTodayEntries() {
 
 type ConfirmedStudyHistory = StudyHistorySnapshot & { timerEpoch: number }
 type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number }
+const studyTimerEpochs = new WeakMap<QueryClient, number>()
 
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
@@ -155,7 +156,9 @@ export function useTimers() {
       const { timers } = observed
       if (signal.aborted) return timers
       const previous = qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
-      const timerEpoch = previous ? previous.timerEpoch + Number(previous.timerRevision !== observed.timerRevision) : 0
+      const lastEpoch = studyTimerEpochs.get(qc)
+      const timerEpoch = lastEpoch === undefined ? 0 : lastEpoch + Number(previous?.timerRevision !== observed.timerRevision)
+      studyTimerEpochs.set(qc, timerEpoch)
       qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch })
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
