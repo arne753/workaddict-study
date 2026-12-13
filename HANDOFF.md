@@ -1,5 +1,13 @@
 # Workaddict Study handoff
 
+## Advanced Statistics candidate — December 13, 2026
+
+- Release 1 tracks its scope, test evidence, benchmark results, and remaining gates in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It starts from independently verified Pages source `08edbe17`. Statistics and exports still use the existing workspace queries; the new analytics modules have no storage write path.
+- The date picker, KPIs, charts, advanced views, and exports use the configured workspace time zone even when the device override differs. Standard reports retain future-dated entries; achievements and advanced charts use elapsed time. The chart and export regressions use intercepted synthetic requests; review screenshots use the in-memory demo only.
+- Statistics reuses date-axis labels when filters change only the data. A same-fixture WebKit run improved the cached group median from 261 ms to 138 ms, still above the 100 ms target. All three browser engines verified zero filter and tooltip requests.
+- [Advanced Statistics #15](https://github.com/arne753/workaddict-study/pull/15) at `9c1503f` passed exact-head CI and had a matching isolated preview. The owner revised the project policy for #15–#18 to require independent source review and resolution of critical/high findings, without requiring a human GitHub approval. Reverify CI and preview for the review/documentation follow-up. See [the staged release process](DEPLOYMENT.md#staged-release-review).
+- [Weekly Wrapped #16](https://github.com/arne753/workaddict-study/pull/16), [timer and diagnostics #17](https://github.com/arne753/workaddict-study/pull/17), and [secure startup cache #18](https://github.com/arne753/workaddict-study/pull/18) must be reconciled with and retargeted to `main` in order after the preceding verified deployment. The two measured performance exceptions are accepted. GitHub safeguards, exact-head verification, tests, synthetic preview and production data isolation are unchanged.
+
 ## Status
 
 **The owner reports that production is active and working.** The owner also reports completing the real two-account acceptance in the private sandbox with a friend. The earlier, separately authorized cutover independently verified production privacy, collaborator roles, data compatibility and recovery. The Dashboard and favorites release did not access the production data repository. The OAuth App, non-expiring authorization policy, Worker and deployment variables were left unchanged.
