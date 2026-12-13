@@ -1,9 +1,14 @@
 # Workaddict Study handoff
 
+## Timer and owner diagnostics candidate — December 13, 2026
+
+- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is reconciled with independently verified visibility release `b5b61ea`, and keeps Wrapped hidden in production. Review, exact-head CI, synthetic preview and Pages are separate gates.
+- The title reads confirmed own timer and project data from the session query cache without setting a query function or making requests. Settings validates actual repository administrator permission and stores only bounded numeric size samples and allowlisted terminal sync error categories. Optional source metadata is requested only after a successful manual authorization check.
+
 ## Weekly Wrapped visibility follow-up — December 13, 2026
 
-- [PR #16](https://github.com/arne753/workaddict-study/pull/16) is live at `1.0.0-study.0c0429a5` with [passing Pages evidence](https://github.com/arne753/workaddict-study/actions/runs/49162923123). At the owner's direction, the visibility fix retains all Wrapped code but disables production access; the fix still requires independent review, exact-head CI, a matching synthetic preview, and production verification.
-- Only a `study-preview` build exposes the recap. The revised Monday 07:00 workspace-local schedule does not re-enable production. After this fix is verified, reconcile and release #17 and #18 against reviewed `main` with production visibility still disabled. Further Wrapped design work is out of this rollout.
+- [PR #19](https://github.com/arne753/workaddict-study/pull/19) is live at `1.0.0-study.b5b61ea5`; [Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062), the served version and public demo confirmed no Wrapped button, announcement, archive or direct URL access. The previous working source was initial Wrapped release `0c0429a5`.
+- Independent review and [exact-head CI](https://github.com/arne753/workaddict-study/actions/runs/49167069253) covered `d24287d`. Its [matching isolated preview](https://e8c8d57a.workaddict-study-preview.pages.dev/) keeps the complete recap, with Monday 07:00 workspace-local release. This clock never enables production. Further Wrapped design work is out of this rollout.
 
 ## Weekly Wrapped rollout — December 13, 2026
 

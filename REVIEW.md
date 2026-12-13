@@ -2,11 +2,17 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Tab timer and owner diagnostics candidate — December 13, 2026
+
+- Title and metadata observers now subscribe to confirmed cache data without replacing the live query functions. The title resets on session changes, and its update loop neither rerenders its parent nor creates a timer request.
+- The preliminary review findings on denied admin metadata, the personal repository owner fallback, cache-only query function overwrite and saved size samples are addressed in the reconciled candidate. Loading duration and HTTP starts are labeled as observations in the sample window, not complete startup counts or official GitHub quota units.
+- The synthetic diagnostic scenario covers a failed and recovered history refresh, retained safe failure display, denied admin access, route and Wrapped story title, confirmed remote project and stop, and sign-out cleanup. The scope test also covers switching same-login workspace adapters. Exact-head independent review, CI and preview are separate from preliminary stacked-head checks.
+
 ## Weekly Wrapped visibility follow-up — December 13, 2026
 
 - Owner decision: temporarily hide all Weekly Wrapped UI and archive access in production without reverting PR #16. Only the isolated synthetic `study-preview` build enables the feature. Both standard and preview builds receive browser checks. The archived and current recap limits use Monday 07:00 in the workspace zone, not local device midnight; no scheduled service or extra poll is introduced.
-- The independent review identified a stale-tree read after a remote timer stop in the disabled build. The follow-up invalidates the existing entry snapshot before its normal refetch, without starting recap reconciliation. A synthetic GitHub-backed query regression exercises both the stale tree and the confirmed completed entry.
-- PR #16 itself is independently verified at Pages version `1.0.0-study.0c0429a5`. The follow-up's review, CI, matching isolated preview and public deployment evidence are separate; do not report the production feature as hidden before that deployment is verified.
+- Independent review of `d24287d` closed a stale-tree read after a remote timer stop, including when a locally cached replacement would mask it. The follow-up refreshes the normal entry snapshot, without starting recap reconciliation. Both paths are covered by 28 focused tests, including the synthetic GitHub query regression.
+- [CI](https://github.com/arne753/workaddict-study/actions/runs/49167069253) verified both builds and the [matching isolated preview](https://e8c8d57a.workaddict-study-preview.pages.dev/) retained Wrapped and its archive. [Production Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062) and its served `1.0.0-study.b5b61ea5` build were verified. The public demo hid the announcement, archive and direct links. No production workspace access or real sign-in; the public helper rejected only an inert code.
 
 ## Weekly Wrapped initial release — December 13, 2026
 

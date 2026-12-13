@@ -8,6 +8,14 @@ export interface BlobCache {
   get(sha: string): Promise<string | undefined>
   set(sha: string, text: string): Promise<void>
   clear(): Promise<void>
+  diagnostics?(): BlobCacheDiagnostics
+}
+export interface BlobCacheDiagnostics {
+  mode: 'memory' | 'persistent' | 'encrypted'
+  entries: number
+  bytes: number
+  hits: number
+  misses: number
 }
 
 let idbStore: UseStore | null = null
@@ -23,20 +31,32 @@ function store(): UseStore {
 export function createBlobCache(opts: { persist?: boolean } = {}): BlobCache {
   const persist = opts.persist ?? true
   const memory = new Map<string, string>()
+  const encoder = new TextEncoder()
+  let bytes = 0
+  let hits = 0
+  let misses = 0
+  const remember = (sha: string, text: string) => {
+    const previous = memory.get(sha)
+    bytes += encoder.encode(text).byteLength - (previous === undefined ? 0 : encoder.encode(previous).byteLength)
+    memory.set(sha, text)
+  }
   return {
     async get(sha) {
       const hit = memory.get(sha)
-      if (hit !== undefined || !persist) return hit
+      if (hit !== undefined) { hits += 1; return hit }
+      if (!persist) { misses += 1; return undefined }
       try {
         const v = await get<string>(sha, store())
-        if (v !== undefined) memory.set(sha, v)
-        return v
+        if (v !== undefined) { hits += 1; remember(sha, v); return v }
       } catch {
+        misses += 1
         return undefined
       }
+      misses += 1
+      return undefined
     },
     async set(sha, text) {
-      memory.set(sha, text)
+      remember(sha, text)
       if (!persist) return
       try {
         await set(sha, text, store())
@@ -46,6 +66,9 @@ export function createBlobCache(opts: { persist?: boolean } = {}): BlobCache {
     },
     async clear() {
       memory.clear()
+      bytes = 0
+      hits = 0
+      misses = 0
       if (!persist) return
       try {
         await clear(store())
@@ -53,6 +76,7 @@ export function createBlobCache(opts: { persist?: boolean } = {}): BlobCache {
         // ignore
       }
     },
+    diagnostics: () => ({ mode: persist ? 'persistent' : 'memory', entries: memory.size, bytes, hits, misses }),
   }
 }
 

@@ -49,6 +49,7 @@ export class GitHubClient {
     const cached = conditional ? this.conditionalCache.get(path) : undefined
     let res: Response
     try {
+      this.usage.noteRequest()
       res = await this.fetchFn(`${GITHUB_API}${path}`, {
         method,
         signal,

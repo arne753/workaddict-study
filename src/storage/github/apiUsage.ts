@@ -42,10 +42,13 @@ export function rateLimitNotice(status: number, headers: Headers, message: strin
 }
 
 export class GitHubApiUsageTracker implements GitHubApiUsage {
+  private httpRequests = 0
   private snapshot: ReturnType<GitHubApiUsage['getSnapshot']> = {}
   private readonly listeners = new Set<() => void>()
 
   getSnapshot = () => this.snapshot
+  requestCount = () => this.httpRequests
+  noteRequest() { this.httpRequests += 1 }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)

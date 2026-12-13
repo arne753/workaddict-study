@@ -1,35 +1,39 @@
-import { useEffect, useRef } from 'react'
-import { formatClock } from '../../domain/time'
-import { useMyTimer } from '../data/hooks'
-import { useNow } from './useNow'
+import { useEffect } from 'react'
+import type { RunningTimer, Workspace } from '../../domain/types'
+import { useI18n } from '../../i18n'
+import { useSessionData } from '../auth/AuthContext'
+import { keys } from '../data/hooks'
+import { useCachedQueryData } from '../data/useCachedQueryData'
 
-/** Shows the own running timer's elapsed time in the tab title, restoring the title afterwards. */
 export function useTimerTitle() {
-  const timer = useMyTimer()
-  const now = useNow(!!timer)
-  const original = useRef<string | null>(null)
-
-  const title = timer
-    ? `▶ ${formatClock(now - new Date(timer.start).getTime())} · Workaddict`
-    : null
-
+  const { t } = useI18n()
+  const { user, adapter } = useSessionData()
+  const timers = useCachedQueryData<RunningTimer[]>(keys.timers)
+  const workspace = useCachedQueryData<Workspace>(keys.workspace)
+  const timer = timers?.find(({ login, id }) => login === user.login && id !== 'pending')
+  const start = timer ? Date.parse(timer.start) : NaN
+  const project = workspace?.projects.find(({ id }) => id === timer?.projectId)?.name ?? t('common.noProject')
   useEffect(() => {
-    if (title === null) return
-    original.current ??= document.title
-    if (document.title !== title) document.title = title
-  }, [title])
-
-  const running = title !== null
-  useEffect(() => {
-    if (running) return
-    if (original.current !== null) document.title = original.current
-    original.current = null
-  }, [running])
-
-  useEffect(
-    () => () => {
-      if (original.current !== null) document.title = original.current
-    },
-    [],
-  )
+    if (!Number.isFinite(start)) return
+    const original = document.title
+    const update = () => {
+      const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000))
+      const duration = [Math.floor(elapsed / 3600), Math.floor(elapsed / 60) % 60, elapsed % 60]
+        .map((value) => String(value).padStart(2, '0')).join(':')
+      const title = `${duration} — ${project} | Workaddict`
+      if (document.title !== title) document.title = title
+    }
+    update()
+    const interval = window.setInterval(update, 1000)
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('pageshow', update)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('pageshow', update)
+      window.removeEventListener('focus', update)
+      document.title = original
+    }
+  }, [start, project, adapter])
 }

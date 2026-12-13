@@ -46,6 +46,7 @@ import { useTimerDescription } from './useTimerDescription'
 import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
 import { ProjectBreakdownBar } from './ProjectBreakdownBar'
+import { useDashboardDiagnostics } from '../settings/useDashboardDiagnostics'
 import DashboardWrapped from '../wrapped/DashboardWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import './teamNow.css'
@@ -78,6 +79,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   )
   const ready = totals !== undefined && timers.hasSnapshot &&
     lookups.workspace !== undefined && lookups.membersLoaded
+  useDashboardDiagnostics(adapter, showPageHeader)
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
     roster.set(user.login, user)

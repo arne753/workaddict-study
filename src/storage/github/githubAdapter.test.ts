@@ -4,7 +4,7 @@ import type { BlobCache } from './blobCache'
 import { GitHubClient } from './client'
 import { FakeGitHub } from './fakeGitHub'
 import { gitBlobSha } from './githubStore'
-import { checkLogin, createGitHubAdapter } from './githubAdapter'
+import { checkLogin, createGitHubAdapter, refreshRepositoryMeasurements } from './githubAdapter'
 
 function memoryCache(): BlobCache {
   const m = new Map<string, string>()
@@ -422,6 +422,7 @@ describe('GitHub adapter specifics', () => {
   it("treats a personal repository's owner as admin even without a permissions object", async () => {
     const gh = new FakeGitHub('carol', 'data')
     gh.users = { 'tok-c': 'carol', 'tok-b': 'bob' }
+    gh.accounts.carol = 'User'
     const orig = gh.fetch
     gh.fetch = async (input, init) => {
       const res = await orig(input, init)
@@ -439,6 +440,27 @@ describe('GitHub adapter specifics', () => {
       role: 'worker',
       owner: false,
     })
+  })
+
+  it('does not use the personal owner name to override an explicit administrator denial', async () => {
+    const gh = new FakeGitHub('carol', 'data')
+    gh.users = { 'tok-c': 'carol' }
+    gh.accounts.carol = 'User'
+    expect(await adapterFor(gh, 'tok-c').getAccess()).toMatchObject({ login: 'carol', owner: false })
+  })
+
+  it('revokes cached diagnostics access when GitHub denies the metadata refresh', async () => {
+    const gh = fake()
+    let denied = false
+    const fetch = gh.fetch
+    gh.fetch = (input, init) => denied && new URL(String(input)).pathname === '/repos/team/data'
+      ? Promise.resolve(new Response('{}', { status: 404 })) : fetch(input, init)
+    const adapter = adapterFor(gh, 'tok-a')
+    expect(await adapter.getAccess()).toMatchObject({ owner: true })
+    denied = true
+    await expect(refreshRepositoryMeasurements(adapter)).rejects.toMatchObject({ kind: 'notFound' })
+    expect(await adapter.getAccess()).toMatchObject({ owner: false })
+    expect(gh.log).not.toContain('GET /repos/arne753/workaddict-study')
   })
 
   it('marks collaborators with admin permission as owners', async () => {

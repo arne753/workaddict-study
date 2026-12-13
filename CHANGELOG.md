@@ -1,9 +1,16 @@
 # Study edition changelog
 
-## Weekly Wrapped visibility follow-up — unreleased
+## Browser-tab timer and owner diagnostics — unreleased
+
+- The browser tab shows the confirmed timer's elapsed time and project. It catches up on focus and restores the normal title after the timer stops or the workspace changes.
+- Repository administrators can inspect storage size, sampled size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+- Recent read failures stay visible after recovery, with only a timestamp, source category and safe error label retained for the session.
+
+## Weekly Wrapped visibility follow-up — 2026-12-13
 
 - Temporarily hide Weekly Wrapped, its announcement and archive in production. Keep the complete implementation available for synthetic preview review.
 - The next preview recap publishes at Monday 07:00 in the workspace time zone, with the previous published week still available before then. Opening the recap replaces the prominent announcement with Replay. This schedule does not enable production access.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062) as `1.0.0-study.b5b61ea5`. The new build takes effect on load; already-open older tabs need a reload.
 
 ## Weekly Wrapped — 2026-12-13
 
