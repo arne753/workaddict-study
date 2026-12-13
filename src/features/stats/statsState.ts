@@ -4,7 +4,7 @@ import { useSessionData } from '../auth/AuthContext'
 import type { Session } from '../auth/session'
 import { isRangePreset, presetRange, type RangePreset } from '../../domain/studyRange'
 import { rangeFromDateKeys } from '../../domain/intervals'
-import { NO_FILTERS, type StatsFilters } from './stats'
+import { NO_FILTERS, NO_PROJECT, type StatsFilters } from './stats'
 
 /**
  * Range and filters of the stats page, remembered for this browser tab (sessionStorage) so that
@@ -62,7 +62,8 @@ export function parseStatsState(raw: string | null, now = new Date()): StatsStat
 
 export function serializeStatsState(state: StatsState, legacyProjectIds?: readonly string[]): string {
   const selected = state.filters.projects
-  const projects = selected && legacyProjectIds ? selected.filter((id) => legacyProjectIds.includes(id)) : selected
+  const projects = selected && legacyProjectIds
+    ? selected.filter((id) => id !== NO_PROJECT && legacyProjectIds.includes(id)) : selected
   return JSON.stringify({ v: VERSION, ...state, filters: { ...state.filters, projects },
     studyProjects: projects?.length === selected?.length ? undefined : selected })
 }

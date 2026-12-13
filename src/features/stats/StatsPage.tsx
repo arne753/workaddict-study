@@ -92,7 +92,7 @@ export default function StatsPage() {
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
   const zone = ws.timeZone ?? displayZone
   const legacyProjectIds = useMemo(() => lookups.workspace
-    ? [...lookups.workspace.projects.map(({ id }) => id), NO_PROJECT] : undefined, [lookups.workspace])
+    ? lookups.workspace.projects.map(({ id }) => id) : undefined, [lookups.workspace])
   const [state, setState] = useStatsState(legacyProjectIds)
   const { preset, custom } = state
   const period = useMemo<StudyPeriod>(() => preset === 'custom' ? { preset, custom } : { preset }, [preset, custom])

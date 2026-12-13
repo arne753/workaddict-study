@@ -40,7 +40,7 @@ const en = {
     currentPeriod: 'Selected period',
     previousPeriod: 'Previous period',
     noComparison: 'Select a bounded period with elapsed time to compare it to an earlier period.',
-    elapsedComparison: 'Compared through the equivalent local time in each earlier period, or its end if shorter. This is tracked time, not productivity.',
+    elapsedComparison: 'Earlier periods use the same elapsed time since local midnight on the corresponding day, capped by the day and period ends. This is tracked time, not productivity.',
     fullComparison: 'Compared with the preceding calendar periods. This is tracked time, not productivity.',
     newActivity: 'New activity',
     noActivity: 'No tracked activity',
