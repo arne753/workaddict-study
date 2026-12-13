@@ -198,7 +198,11 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
   const scheduledApi = prepare(fixture)
   const scheduled = await visit(scheduledApi, 'student-1', { reducedMotion: 'reduce' })
   try {
-    await scheduled.page.clock.install({ time: release - 120_000 })
+    await scheduled.page.addInitScript((instant) => {
+      let now = instant
+      Date.now = () => now
+      window.setWrappedTestTime = (time) => { now = time }
+    }, release - 1_000)
     await arrive(scheduled.page, 'Dashboard', true, scheduledApi, false)
     await openAndMeasure(freshButton(scheduled.page))
     const story = storyFor(scheduled.page)
@@ -210,18 +214,19 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await story.waitFor({ state: 'hidden' })
     const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
     await replay.waitFor()
-    await scheduled.page.clock.pauseAt(new Date(release - 1))
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release - 1)
     assert.equal(await replay.isVisible(), true, 'Keep the earlier recap until exactly 07:00')
-    await scheduled.page.clock.runFor(1)
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release)
     await freshButton(scheduled.page).waitFor()
-    await scheduled.page.clock.resume()
     await openAndMeasure(freshButton(scheduled.page))
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
     await scheduled.page.keyboard.press('Escape')
     await story.waitFor({ state: 'hidden' })
     await replay.waitFor()
-    await scheduled.page.clock.setSystemTime(new Date('2026-12-21T06:05:00Z'))
-    await scheduled.page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+    await scheduled.page.evaluate((instant) => {
+      window.setWrappedTestTime(instant)
+      window.dispatchEvent(new Event('pageshow'))
+    }, Date.parse('2026-12-21T06:05:00Z'))
     await freshButton(scheduled.page).waitFor()
   } finally { await scheduled.context.close() }
 

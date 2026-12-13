@@ -49,11 +49,11 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   const [failed, setFailed] = useState(false)
   const [seen, setSeen] = useState<string>()
   const unread = seen !== version && !hasSeenWrapped(preference, week.key)
-  const close = useCallback(() => setDialog(undefined), [])
+  const close = useCallback(() => setDialog(undefined), [setDialog])
   const opened = useCallback((key: string) => {
     noteSeenWrapped(preference, key)
     setSeen(`${preference}/${key}`)
-  }, [preference])
+  }, [preference, setSeen])
   const open = () => {
     if (pending.current) return
     pending.current = true
