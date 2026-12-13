@@ -2,6 +2,8 @@
 
 ## Weekly Wrapped — unreleased
 
+- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a timer stops across a week boundary.
+
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
 - Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
 - Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.

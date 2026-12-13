@@ -24,7 +24,7 @@ import type {
   TimeEntry,
   Workspace,
 } from '../../domain/types'
-import type { StorageAdapter, TimerFields, TimerPatch, TimerTarget } from '../../storage'
+import type { StorageAdapter, StudyHistorySnapshot, StudyTimerSnapshot, TimerFields, TimerPatch, TimerTarget } from '../../storage'
 import { StorageError } from '../../storage/errors'
 
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
@@ -37,12 +37,14 @@ export const keys = {
   entries: ['entries'] as const,
   entriesRange: (r: DateRange) => ['entries', r.from.toISOString(), r.to.toISOString()] as const,
   entriesAll: ['entries', 'all'] as const,
+  entryTransition: ['entry-transition'] as const,
   projectFavorites: ['project-favorites'] as const,
   timers: ['timers'] as const,
   timerWrites: ['own-timer'] as const,
   timerTransition: ['own-timer', 'transition'] as const,
   teamTimerTransition: ['team-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
+  studyTimerSnapshot: ['study-timer-snapshot'] as const,
   access: ['access'] as const,
   roles: ['roles'] as const,
 }
@@ -96,29 +98,35 @@ export function useTodayEntries() {
   return useEntries(range)
 }
 
-const allEntriesQuery = (adapter: StorageAdapter) => ({
+const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
-  queryFn: () => adapter.listAllEntries(),
+  queryFn: () => {
+    const observed = cache.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
+    const cached = cache.getQueryData<StudyHistorySnapshot>(keys.entriesAll)
+    return adapter.listStudyHistory(!!observed && cached?.timerRevision !== observed.timerRevision)
+  },
 })
 
 /** Every entry of every member. `enabled: false` only reads what is already cached. */
 export function useAllEntries({ enabled = true, live = false }: { enabled?: boolean; live?: boolean } = {}) {
   const { adapter } = useSessionData()
-  return useQuery({
-    ...allEntriesQuery(adapter), enabled,
+  const cache = useQueryClient()
+  const query = useQuery({
+    ...allEntriesQuery(adapter, cache), enabled,
     refetchInterval: live
       ? (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS)
       : false,
     refetchIntervalInBackground: false,
     retry: live ? false : undefined,
   })
+  return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision }
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */
 export function useFetchAllEntries() {
   const queryClient = useQueryClient()
   const { adapter } = useSessionData()
-  return useCallback(() => queryClient.fetchQuery(allEntriesQuery(adapter)), [queryClient, adapter])
+  return useCallback(async () => (await queryClient.fetchQuery(allEntriesQuery(adapter, queryClient))).entries, [queryClient, adapter])
 }
 
 /** Whether all entries are already in the query cache (e.g. after visiting Reassign entries). */
@@ -138,12 +146,14 @@ export function useTimers() {
   const query = useQuery({
     queryKey: keys.timers,
     queryFn: async ({ signal }) => {
-      const timers = await adapter.listTimers()
+      const observed = await adapter.listStudyTimers()
+      const { timers } = observed
       if (signal.aborted) return timers
+      const previous = qc.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
+      qc.setQueryData(keys.studyTimerSnapshot, observed)
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
-      const previous = qc.getQueryData<RunningTimer[]>(keys.timers)
-      const disappeared = previous?.filter((timer) => current.get(timer.login) !== timer.id) ?? []
+      const disappeared = previous?.timers.filter((timer) => current.get(timer.login) !== timer.id) ?? []
       if (disappeared.length) {
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
@@ -175,8 +185,12 @@ export function useTimers() {
       ...(confirmed ?? []).filter((item) => item.login !== login), ...(timer ? [timer] : []),
     ]
   }, [confirmed, pending, login])
-  return { data, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess,
+  return { data, confirmed, hasSnapshot: confirmed !== undefined, isPending: query.isPending, isSuccess: query.isSuccess,
     isError: query.isError, error: query.error, isPaused: query.isPaused }
+}
+
+export function useStudyTimerSnapshot() {
+  return useQuery<StudyTimerSnapshot>({ queryKey: keys.studyTimerSnapshot, queryFn: skipToken, enabled: false }).data
 }
 
 export function useLastTimerSync() {
@@ -225,10 +239,14 @@ function restore(qc: QueryClient, snap: Snapshot | undefined) {
   snap?.forEach(([k, v]) => qc.setQueryData(k, v))
 }
 
-function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[], filter: QueryFilters = { queryKey: keys.entries }) {
-  for (const [key, list] of qc.getQueriesData<TimeEntry[]>(filter)) {
-    if (!list) continue
-    const updated = fn(list)
+export function patchEntries(qc: QueryClient, fn: (list: TimeEntry[]) => TimeEntry[], filter: QueryFilters = { queryKey: keys.entries }) {
+  for (const [key, value] of qc.getQueriesData<TimeEntry[] | StudyHistorySnapshot>(filter)) {
+    if (!value) continue
+    if (!Array.isArray(value)) {
+      qc.setQueryData(key, { ...value, entries: fn(value.entries) })
+      continue
+    }
+    const updated = fn(value)
     const [, from, to] = key
     if (typeof from === 'string' && typeof to === 'string') {
       const lower = Date.parse(from)
@@ -258,7 +276,11 @@ async function confirmEntry(qc: QueryClient, entry: TimeEntry, previousStart?: s
   const filter = entryQueries(previousStart ? [entry.start, previousStart] : [entry.start])
   await qc.cancelQueries(filter)
   patchEntries(qc, upsert(entry), filter)
-  void qc.invalidateQueries({ ...filter, predicate: (query) => query.state.data === undefined && filter.predicate(query) })
+  const observed = qc.getQueryData<StudyTimerSnapshot>(keys.studyTimerSnapshot)
+  const cached = qc.getQueryData<StudyHistorySnapshot>(keys.entriesAll)
+  const reconcile = observed && cached?.timerRevision !== observed.timerRevision
+  void qc.invalidateQueries({ ...filter, predicate: (query) => filter.predicate(query) &&
+    (query.state.data === undefined || Boolean(reconcile && query.queryKey[1] === keys.entriesAll[1])) })
 }
 
 // ---- mutations -------------------------------------------------------------
@@ -305,6 +327,7 @@ export function useDeleteEntry(feedback?: MutationFeedback<void>) {
   const { adapter } = useSessionData()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: keys.entryTransition,
     mutationFn: (entry: TimeEntry) => adapter.deleteEntry(entry),
     onMutate: async (entry) => {
       const snap = await snapshot(qc, keys.entries)
@@ -335,9 +358,10 @@ export function useTimerTransitionPending() {
 }
 
 export function useTimerHistoryTransitionPending() {
-  const own = useTimerTransitionPending()
+  const own = useIsMutating({ mutationKey: keys.timerWrites }) > 0
   const team = useIsMutating({ mutationKey: keys.teamTimerTransition }) > 0
-  return own || team
+  const entries = useIsMutating({ mutationKey: keys.entryTransition }) > 0
+  return own || team || entries
 }
 
 export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {

@@ -1,5 +1,5 @@
 import { format, startOfDay } from '../../domain/zoned'
-import { memo, useMemo, useState, type FormEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
@@ -37,6 +37,7 @@ import {
   useLastTimerSync,
   useLookups,
   useStopOthersTimer,
+  useStudyTimerSnapshot,
   useTimerHistoryTransitionPending,
   useTimers,
 } from '../data/hooks'
@@ -68,7 +69,22 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
   const timers = useTimers()
   const history = useAllEntries({ live: true })
+  const recapTimers = useStudyTimerSnapshot()
   const pendingRecapTimerChange = useTimerHistoryTransitionPending()
+  const attemptedRecapRefresh = useRef<string | undefined>(undefined)
+  const mismatchedRevision = recapTimers && history.timerRevision !== undefined &&
+    recapTimers.timerRevision !== history.timerRevision ? recapTimers.timerRevision : undefined
+  const { refetch: refreshHistory, isFetching: fetchingHistory, isError: historyFailed, fetchStatus: historyFetchStatus } = history
+  useEffect(() => {
+    if (mismatchedRevision === undefined) {
+      attemptedRecapRefresh.current = undefined
+      return
+    }
+    if (!showPageHeader || fetchingHistory || historyFailed || historyFetchStatus === 'paused' || pendingRecapTimerChange ||
+        attemptedRecapRefresh.current === mismatchedRevision) return
+    attemptedRecapRefresh.current = mismatchedRevision
+    void refreshHistory({ cancelRefetch: false })
+  }, [mismatchedRevision, showPageHeader, fetchingHistory, historyFailed, historyFetchStatus, pendingRecapTimerChange, refreshHistory])
   const lastSync = useLastTimerSync()
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
@@ -117,8 +133,11 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const paused = timers.isPaused || history.fetchStatus === 'paused' || lookups.isPaused
   const recapDataProblem = showPageHeader && adapter.dataProblems().some(({ path }) =>
     path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
+  const confirmedRecapTimers = recapTimers && timers.confirmed?.length === recapTimers.timers.length &&
+    recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
+      timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
   const verifiedRecap = ready && !error && !paused && !pendingRecapTimerChange && !recapDataProblem &&
-    !queryClient.getQueryState(keys.entriesAll)?.isInvalidated
+    Boolean(confirmedRecapTimers && recapTimers?.timerRevision === history.timerRevision)
   const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
   const live = ready && lastSync !== undefined && !syncIssue
   const retry = () => {
@@ -152,7 +171,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
       </div>
     )}
     {showPageHeader && lookups.workspace && <WrappedEntry today={recapToday.getTime()} zone={recapZone} workspace={lookups.workspace}
-      entries={history.data} timers={timers.data} verified={verifiedRecap} waiting={history.isPending && !paused} />}
+      entries={history.data} timers={recapTimers?.timers} verified={verifiedRecap} waiting={history.isPending && !paused} />}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>

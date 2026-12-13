@@ -150,8 +150,8 @@ export class GitHubFileStore implements FileStore {
     }
   }
 
-  listFiles(): Promise<Map<string, string>> {
-    if (!this.tree || Date.now() >= this.treeExpiresAt) {
+  listFiles(fresh = false): Promise<Map<string, string>> {
+    if (fresh || !this.tree || Date.now() >= this.treeExpiresAt) {
       const pending = this.fetchTree()
       this.tree = pending
       this.treeExpiresAt = Infinity

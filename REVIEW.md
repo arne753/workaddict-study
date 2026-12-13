@@ -4,6 +4,8 @@
 
 ## Weekly Wrapped candidate — December 13, 2026
 
+- Independent review identified a high-severity stale recap after cross-week timer changes. A second review found that clearing the query invalidation flag did not prove that the archive had caught up. The follow-up verifies matching timer file versions on real history and timer reads, preserves the archive proof across unrelated local patches, and excludes pending timer edits from final results. Exact-head independent re-review and CI remain separate checks.
+
 - Each recap uses Monday-inclusive to Monday-exclusive workspace time, regardless of the Dashboard date range or a device display-zone override. A recap includes only actual overlap with its completed week. Available stored history is the baseline; partial coverage, failed refreshes and unresolved week-overlapping timers are labeled provisional. Current study-group membership is applied to archive rankings; historical group rosters are not stored.
 - Personality priority, after at least two sessions and 90 minutes: 45% early (05–09) or late (20–24), higher share first and early first on an exact tie; 75% on one subject; at least three subjects with 30 minutes each; at least five active days; balanced otherwise. These are descriptive patterns, not measures of ability or productivity.
 - Competition ranks and award ties retain equal positions. Specialist qualifies after three tracked hours; All-Rounder subjects need 30 minutes each; Record Breaker needs two reliable prior active weeks. No definitive awards from provisional data. Share files contain only the signed-in student's report, not teammate names or auth/diagnostic data, and are rendered locally with file sharing or a download fallback.
