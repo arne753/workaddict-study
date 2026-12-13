@@ -10,6 +10,7 @@ const de: Resources = {
     revisit: 'Dein Wochenrückblick',
     new: 'Neu',
     opening: 'Dein Rückblick wird geöffnet…',
+    openingFailed: 'Der Rückblick konnte nicht geöffnet werden. Wähle die Schaltfläche erneut.',
     close: 'Rückblick schließen',
     archive: 'Rückblick-Archiv',
     older: 'Ältere Woche',

@@ -9,6 +9,7 @@ const en = {
     revisit: 'Your Weekly Recap',
     new: 'New',
     opening: 'Opening your recap…',
+    openingFailed: 'The recap couldn’t open. Select the recap button to try again.',
     close: 'Close recap',
     archive: 'Recap archive',
     older: 'Older week',

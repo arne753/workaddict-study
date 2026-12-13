@@ -1,5 +1,4 @@
-import { memo, Suspense, useCallback, useMemo, useState } from 'react'
-import { lazyWithReload } from '../../app/lazyPage'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Spinner } from '../../components/bits'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { completedStudyWeek } from '../../domain/wrappedWeek'
@@ -8,7 +7,7 @@ import { useSessionData } from '../auth/AuthContext'
 import { hasSeenWrapped, noteSeenWrapped, wrappedSeenKey } from './seen'
 import './wrappedEntry.css'
 
-const WrappedStory = lazyWithReload(() => import('./WrappedStory'))
+type LoadedStory = (typeof import('./WrappedStory'))['default']
 
 export default memo(function WrappedEntry({ today, zone, workspace, entries, timers, verified, waiting }: {
   today: number; zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
@@ -19,7 +18,10 @@ export default memo(function WrappedEntry({ today, zone, workspace, entries, tim
   const week = useMemo(() => completedStudyWeek(today, zone), [today, zone])
   const preference = wrappedSeenKey(session, user.login)
   const version = `${preference}/${week.key}`
-  const [dialog, setDialog] = useState<{ preference: string; at: number }>()
+  const [dialog, setDialog] = useState<{ preference: string; at: number; Story: LoadedStory }>()
+  const pending = useRef(false)
+  const [opening, setOpening] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [seen, setSeen] = useState<string>()
   const unread = seen !== version && !hasSeenWrapped(preference, week.key)
   const close = useCallback(() => setDialog(undefined), [])
@@ -27,9 +29,18 @@ export default memo(function WrappedEntry({ today, zone, workspace, entries, tim
     noteSeenWrapped(preference, key)
     setSeen(`${preference}/${key}`)
   }, [preference])
+  const open = () => {
+    if (pending.current) return
+    pending.current = true
+    setOpening(true)
+    setFailed(false)
+    const at = Date.now()
+    void import('./WrappedStory').then((module) => setDialog({ preference, at, Story: module.default }))
+      .catch(() => setFailed(true)).finally(() => { pending.current = false; setOpening(false) })
+  }
   return <>
     <button className={`wrapped-entry${unread ? ' wrapped-entry-new' : ' wrapped-entry-replay'}`} type="button"
-      aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setDialog({ preference, at: Date.now() }) }}>
+      aria-haspopup="dialog" aria-busy={opening} onClick={(event) => { event.currentTarget.focus(); open() }}>
       <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
       <span className="wrapped-entry-copy">
         <strong>{t(unread ? 'wrapped.available' : 'wrapped.revisit')}</strong>
@@ -37,9 +48,9 @@ export default memo(function WrappedEntry({ today, zone, workspace, entries, tim
       </span>
       {unread && <span className="wrapped-entry-tag">{t('wrapped.new')}</span>}
     </button>
-    {dialog?.preference === preference && <Suspense fallback={<Spinner label={t('wrapped.opening')} />}>
-      <WrappedStory login={user.login} workspace={workspace} entries={entries} timers={timers} now={dialog.at} zone={zone}
-        verified={verified} waiting={waiting} onClose={close} onOpen={opened} />
-    </Suspense>}
+    {opening && <Spinner label={t('wrapped.opening')} />}
+    {failed && <p className="small muted" role="status">{t('wrapped.openingFailed')}</p>}
+    {dialog?.preference === preference && <dialog.Story login={user.login} workspace={workspace} entries={entries} timers={timers}
+      now={dialog.at} zone={zone} verified={verified} waiting={waiting} onClose={close} onOpen={opened} />}
   </>
 })

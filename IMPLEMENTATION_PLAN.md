@@ -5,7 +5,7 @@ This checklist tracks the 43 numbered sections of the owner specification. An un
 | Release | Scope | State | Source / preview / production |
 | --- | --- | --- | --- |
 | 1 | Shared analytics and Advanced Statistics | Verified locally and in CI; review pending | [Draft PR #15](https://github.com/arne753/workaddict-study/pull/15), `4b94eca`; [isolated preview](https://48011a02.workaddict-study-preview.pages.dev/), not deployed to production |
-| 2 | Weekly Wrapped | Implemented; final verification/review pending | `codex/weekly-wrapped`, stacked on Release 1; not published |
+| 2 | Weekly Wrapped | Implemented; local/browser verification, review and main-based CI pending | [Draft PR #16](https://github.com/arne753/workaddict-study/pull/16), stacked on Release 1; not published |
 | 3 | Tab timer and owner diagnostics | Not started | Not published |
 | 4 | Startup and secure caching | Not started | Not published |
 
@@ -39,6 +39,10 @@ R1 verification: `src/domain/studyAnalytics.test.ts` checks clipping, DST (inclu
 Implementation candidate: `src/domain/wrappedWeek.ts` defines canonical workspace weeks. `src/domain/weeklyWrapped.ts` reuses elapsed slices and caches derived summaries by immutable history reference, zone and week; archive changes replace the snapshot. `src/features/wrapped/` lazy-loads the story from Dashboard and stores only bounded viewed week keys locally. The share canvas accepts a personal-only model. Awards scoped to a study direction and explicit sharing of other members' details are omitted; default sharing contains no other identifiable member information. Earlier group ranks explicitly apply the current roster.
 
 R2 browser coverage and visual review: use `STUDY_BENCH_WRAPPED=1` in `scripts/benchmark-study.mjs`. The scenario checks a Monday in Brussels with a UTC device override, cached and pending shared history, archive, group rankings, arrow/Escape and swipe controls, viewed-state persistence, and one local PNG file with no URL in the mocked Web Share payload. Demo artifacts cover all twelve scenes plus Dashboard and archive in desktop and mobile layouts, plus the 1080 × 1920 poster. All review images use the in-memory demo. See `src/domain/weeklyWrapped.test.ts` and `src/features/wrapped/seen.test.ts` for domain and storage edge cases.
+
+Cached Wrapped performance: cold story chunk with history already cached, click to modal open / first meaningful slide / domain computation: Chromium 75 / 186 / 96 ms, WebKit 130 / 435 / 124 ms, zero workspace requests in both. The earlier Suspense open fell above 500 ms in both, so the final path imports the story on explicit click without a Suspense reveal delay. When the history fixture intentionally delays one blob, the first meaningful result took 4,204 ms Chromium and 4,139 ms WebKit, sharing the single pending history read with Dashboard. Initial JavaScript 827,201 B raw (+3.15% from production baseline), 264,469 B gzip (+3.52%). The history retrieval numbers are synthetic, not production latency.
+
+The R2 PR is intentionally stacked. Existing CI only runs for PRs targeting `main`; retarget R2 after Release 1 is reviewed and merged, then require the full CI results and use its synthetic artifact. Do not combine source releases or bypass this review/deployment gate to make a preview run.
 
 | ID | Traceable acceptance checklist | Planned evidence / source |
 | --- | --- | --- |
