@@ -1,12 +1,15 @@
 # Workaddict Study handoff
 
-## Secure history cache candidate — December 13, 2026
+## Secure history cache release — December 14, 2026
+
+- [PR #18](https://github.com/arne753/workaddict-study/pull/18) is live at `1.0.0-study.628bd51c`. Independent review found no remaining critical/high issues at `6d233de`, matching [CI](https://github.com/arne753/workaddict-study/actions/runs/49248453076) and the [isolated preview](https://5ca102f7.workaddict-study-preview.pages.dev/). [Pages](https://github.com/arne753/workaddict-study/actions/runs/49249537679) and public smoke verified the deployed SHA, with no production workspace access or real OAuth.
+- Advanced Statistics and the own-tab timer are live; diagnostics require current repository administrator access. Weekly Wrapped remains off in production, including direct routes, and retains the Monday 07:00 workspace-local release in preview. Reload an already-open older tab to load the new safeguards. Production cannot turn Wrapped on by reaching the release time.
 
 - Cache activation follows the existing authenticated adapter initialization and requires an unlocked saved profile with the verified GitHub login, private repository permissions, branch and matching credential. Persist only encrypted archive blobs referenced by the latest authorized Git tree; no cache writes back to study data. Architecture, performance and release evidence are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 - Saving a tab can promote its bounded eligible in-memory history to encrypted storage after profile authorization. The restart harness verifies actual ciphertext persistence before closing the preparatory browser and counts oversized-file fallback separately. The routine Chromium case reused all 288 eligible archive files; the 50,000-entry case reused all 255 eligible files and fetched the 45 larger files normally.
 - `STUDY_BENCH_CACHE_SCOPE=1` exercises same-browser account replacement, workspace switching, revoked access, sign-out and older-tab cache fencing against two synthetic repositories. It also runs in the full WebKit browser gate. A scoped browser pass does not replace the required main-targeted CI, security review, or deployment evidence.
 - The previous browser release continues using its memory cache and existing vault schema. Source rollback does not require a repository repair or a fresh sign-in. The new encrypted disk generation can be invalidated in Settings or by sign-out. See [SECURITY.md](SECURITY.md) for the same-origin limitations.
-- [PR #18](https://github.com/arne753/workaddict-study/pull/18) is reconciled with independently verified Release 3. Keep the saved-profile lock/forget, storage denial, existing diagnostics and both Wrapped build gates. Review and verify this exact candidate before deployment; `69fa1d0c` is the last verified Pages source for rollback.
+- For a full local reset, follow the browser guide: close every tab on the origin, then clear site data. Ordinary sign-out and cache-only cleanup are separate. A source-only cache rollback uses `69fa1d0c` as the pre-cache reference and keeps both the browser-managed reset and production Wrapped flag; see [recovery](DEPLOYMENT.md#routine-development-and-releases). Do not roll back data, revoke saved sign-ins, or change the App or Worker.
 
 ## Timer and owner diagnostics release — December 13, 2026
 
