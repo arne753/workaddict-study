@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -35,14 +36,31 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextId = useRef(0)
 
-  const dismiss = useCallback((id: number) => setToasts((l) => l.filter((t) => t.id !== id)), [])
+  const active = useRef(true)
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  useEffect(() => {
+    active.current = true
+    const pending = timers.current
+    return () => {
+      active.current = false
+      for (const timer of pending.values()) clearTimeout(timer)
+      pending.clear()
+    }
+  }, [])
+  const dismiss = useCallback((id: number) => {
+    const timer = timers.current.get(id)
+    if (timer !== undefined) clearTimeout(timer)
+    timers.current.delete(id)
+    if (active.current) setToasts((current) => current.filter((toast) => toast.id !== id))
+  }, [])
   const push = useCallback(
     (kind: Kind, message: string, action?: ToastAction) => {
+      if (!active.current) return
       const id = ++nextId.current
       setToasts((l) =>
         [...l.filter((t) => t.message !== message), { id, kind, message, action }].slice(-4),
       )
-      setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 4000)
+      timers.current.set(id, setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 4000))
     },
     [dismiss],
   )
