@@ -239,7 +239,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
     )}
     {weeklyWrappedEnabled && showPageHeader && lookups.workspace
       ? <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready}
-          blocked={Boolean(error) || paused} paused={paused} members={members}>{renderTable}</DashboardWrapped>
+          blocked={Boolean(error) || paused} paused={paused}>{renderTable}</DashboardWrapped>
       : renderTable()}
     </>
   )

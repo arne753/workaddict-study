@@ -1,22 +1,21 @@
 import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { Member, Workspace } from '../../domain/types'
+import type { Workspace } from '../../domain/types'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { publishedStudyWeek, wrappedWeekFromId, wrappedWeekId } from '../../domain/wrappedWeek'
 import { useSessionData } from '../auth/AuthContext'
-import { useStudyTimerSnapshot, useTimerHistoryTransitionPending, type useAllEntries, type useTimers } from '../data/hooks'
+import { useMembers, useStudyTimerSnapshot, useTimerHistoryTransitionPending, type useAllEntries, type useTimers } from '../data/hooks'
 import WrappedEntry from './WrappedEntry'
 import { useWrappedReleaseClock } from './useWrappedReleaseClock'
 import { useWrappedViewed } from './useWrappedViewed'
 
-export default memo(function DashboardWrapped({ workspace, history, timers, ready, blocked, paused, members, children }: {
+export default memo(function DashboardWrapped({ workspace, history, timers, ready, blocked, paused, children }: {
   workspace: Workspace
   history: ReturnType<typeof useAllEntries>
   timers: ReturnType<typeof useTimers>
   ready: boolean
   blocked: boolean
   paused: boolean
-  members: readonly Member[]
   children: (trophies?: ReadonlyMap<string, readonly WrappedAward[]>) => ReactNode
 }) {
   const { adapter, user } = useSessionData()
@@ -47,9 +46,10 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
       timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
   const verified = ready && !blocked && !pendingRecapTimerChange && !dataProblem && Boolean(confirmedRecapTimers && matchingRecapHistory)
-  const memberLogins = useMemo(() => members.map(({ login }) => login.toLowerCase()).sort(), [members])
+  const { dataUpdatedAt: membersUpdatedAt } = useMembers({ enabled: false })
+  const rosterRevision = adapter.getWrappedTrophyRosterRevision()
   const { data: remote, isError: remoteFailed, refetch } = useQuery({
-    queryKey: ['wrapped-trophies', weekId, history.historyRevision, recapTimers?.timerEpoch, memberLogins],
+    queryKey: ['wrapped-trophies', weekId, history.historyRevision, recapTimers?.timerEpoch, rosterRevision],
     queryFn: () => adapter.getWrappedTrophies(), enabled: false, retry: false, gcTime: 0,
   })
   useEffect(() => {
@@ -61,9 +61,10 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     }
     const timeout = window.setTimeout(calculate, 0)
     return () => window.clearTimeout(timeout)
-  }, [verified, memberLogins, weekId, history.historyRevision, history.dataUpdatedAt, recapTimers, refetch])
+  }, [verified, rosterRevision, membersUpdatedAt, weekId, history.historyRevision, history.dataUpdatedAt, recapTimers, refetch])
   const ownLogin = user.login.toLowerCase()
-  const snapshot = verified && !remoteFailed && remote?.weekId === weekId && remote.historyRevision === history.historyRevision
+  const snapshot = verified && !remoteFailed && remote?.weekId === weekId && remote.historyRevision === history.historyRevision &&
+      remote.rosterRevision === rosterRevision
     ? remote : null
   const trophies = useMemo(() => {
     const viewed = new Set(snapshot?.viewed)

@@ -161,6 +161,7 @@ export class RepoAdapter implements StorageAdapter {
   private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string>; historyRevision: number }
   private studyTimerSnapshot?: StudyTimerSnapshot
   private studyMemberLogins?: ReadonlySet<string>
+  private studyRosterRevision = 0
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
@@ -387,10 +388,14 @@ export class RepoAdapter implements StorageAdapter {
       }))
     return { zone, members }
   }
+  getWrappedTrophyRosterRevision(): number {
+    return this.studyRosterRevision
+  }
   async getWrappedTrophies() {
     const history = this.studyHistorySnapshot
     const timers = this.studyTimerSnapshot
     const roster = this.studyMemberLogins
+    const rosterRevision = this.studyRosterRevision
     if (!history || !timers || !roster || history.timerRevision !== timers.timerRevision ||
         [...this.problems.keys()].some((path) => path === PATHS.workspace || isEntryPath(path) || isTimerPath(path))) return null
     const { entries, files } = history
@@ -413,9 +418,10 @@ export class RepoAdapter implements StorageAdapter {
         return null
       }
     }))
+    if (rosterRevision !== this.studyRosterRevision || history.historyRevision !== this.studyHistorySnapshot?.historyRevision) return null
     const opened = new Set(viewed.filter((login) => login !== null))
     const ownLogin = this.me?.login.toLowerCase()
-    return { weekId, historyRevision: history.historyRevision, awards: awards.filter(({ winner }) => {
+    return { weekId, historyRevision: history.historyRevision, rosterRevision, awards: awards.filter(({ winner }) => {
       const login = winner.login.toLowerCase()
       return login === ownLogin || opened.has(login)
     }), viewed: [...opened] }
@@ -450,8 +456,12 @@ export class RepoAdapter implements StorageAdapter {
 
   async listMembers(): Promise<Member[]> {
     const { members, verifiedRoster } = await this.team()
-    this.studyMemberLogins = new Set(members.flatMap(({ login }) =>
+    const eligible = new Set(members.flatMap(({ login }) =>
       (verifiedRoster || login === this.me?.login) && isLogin(login) ? [login.toLowerCase()] : []))
+    if (eligible.size !== this.studyMemberLogins?.size || [...eligible].some((login) => !this.studyMemberLogins?.has(login))) {
+      this.studyRosterRevision++
+      this.studyMemberLogins = eligible
+    }
     return members
   }
 

@@ -194,7 +194,10 @@ it('projects only eligible Dashboard winners for the published week from shared 
   github.collaboratorsForbidden = true
   expect((await worker.listMembers()).map(({ login }) => login)).toContain('former')
   github.log = []
-  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ weekId: latest, awards: [], viewed: [] })
+  const fallback = await worker.getWrappedTrophies()
+  expect(fallback).toMatchObject({ weekId: latest, awards: [], viewed: [] })
+  expect(fallback?.rosterRevision).toBe(worker.getWrappedTrophyRosterRevision())
+  expect(fallback?.rosterRevision).not.toBe(trophies?.rosterRevision)
   expect(github.log).toEqual([])
   github.collaboratorsForbidden = false
   await worker.listMembers()
