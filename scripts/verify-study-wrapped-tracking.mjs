@@ -6,7 +6,7 @@ const WEEK = '2026-W50'
 const PREVIOUS = '2026-W49'
 const EARLIER = '2026-W48'
 const MESSAGE = 'preferences: record Weekly Wrapped openings'
-const launcher = (page) => page.getByRole('button', { name: /Je weekoverzicht staat klaar/ })
+const launcher = (page) => page.getByRole('button', { name: 'Bekijk mijn Wrapped', exact: true })
 const replay = (page) => page.getByRole('button', { name: 'Bekijk je weekoverzicht', exact: true })
 const story = (page) => page.getByRole('dialog', { name: 'Jouw studieweek' })
 const recording = (api, login) => api.json(`preferences/${login}.json`)?.wrappedViews

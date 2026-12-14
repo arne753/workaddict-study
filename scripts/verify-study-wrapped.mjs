@@ -45,7 +45,7 @@ function prepare(fixture) {
   return api
 }
 
-const freshButton = (page) => page.getByRole('button', { name: /Je weekoverzicht staat klaar/ })
+const freshButton = (page) => page.getByRole('button', { name: 'Bekijk mijn Wrapped', exact: true })
 const replayButton = (page) => page.getByRole('button', { name: 'Bekijk je weekoverzicht', exact: true })
 const storyFor = (page) => page.getByRole('dialog', { name: TITLE, exact: true })
 
@@ -137,10 +137,17 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await page.addInitScript((instant) => { Date.now = () => instant }, MONDAY.getTime())
     await arrive(page, 'Dashboard', true, api, false)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
-    assert.match(await freshButton(page).innerText(), /Nieuw/)
-    assert.equal(await freshButton(page).getAttribute('lang'), 'nl')
+    const banner = freshButton(page)
+    await banner.waitFor()
+    assert.equal(await banner.getByText('NIEUW', { exact: true }).isVisible(), true)
+    assert.equal(await banner.getByText('Jouw Weekly Wrapped is er!', { exact: true }).isVisible(), true)
+    assert.equal(await banner.getByText('Ontdek jouw studieweek, klassement en wekelijkse awards.', { exact: true }).isVisible(), true)
+    assert.equal(await banner.getAttribute('lang'), 'nl')
+    assert.equal(await banner.evaluate((entry) => getComputedStyle(entry).animationName), 'none')
     assert.equal(await replayButton(page).count(), 0)
     await page.getByText(/Je bekijkstatus wordt gesynchroniseerd/).waitFor()
+    assert.match(await banner.evaluate((entry) => entry.getAttribute('aria-describedby').split(' ')
+      .map((id) => document.getElementById(id)?.textContent).join(' ')), /Jouw Weekly Wrapped is er!.+Je bekijkstatus wordt gesynchroniseerd/)
     const first = api.calls.length
     const cached = await openAndMeasure(freshButton(page))
     const historyBlobs = new Set([...api.files].filter(([path]) => path.startsWith('entries/')).map(([, file]) => file.sha))
@@ -320,7 +327,10 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await installClock(anotherTab, release)
     await arrive(anotherTab, 'Dashboard', true, api, false)
     await freshButton(anotherTab).waitFor()
-    await openAndMeasure(freshButton(page))
+    await freshButton(page).focus()
+    assert.equal(await freshButton(page).evaluate((entry) => entry.matches(':focus-visible')), true)
+    await page.keyboard.press('Enter')
+    await story.and(page.locator('[data-recap-ready="true"]')).waitFor()
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
     await replayButton(anotherTab).waitFor()
     await anotherTab.close()

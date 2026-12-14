@@ -19,6 +19,8 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   const week = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const { seenKey, unread, sync, syncFailed, noteOpened, retry } = useWrappedViewed(week)
   const privacy = useId()
+  const banner = useId()
+  const description = [unread && `${banner}-title ${banner}-hint`, sync && privacy].filter(Boolean).join(' ')
   const [dialog, setDialog] = useState<{ preference: string; at: number; Story: LoadedStory }>()
   const pending = useRef(false)
   const [opening, setOpening] = useState(false)
@@ -35,14 +37,20 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   }
   return <div className="wrapped-launcher" lang="nl">
     <button className={`wrapped-entry${unread ? ' wrapped-entry-new' : ' wrapped-entry-replay'}`} type="button"
-      lang="nl" aria-describedby={sync ? privacy : undefined} aria-haspopup="dialog" aria-busy={opening}
+      lang="nl" aria-labelledby={unread ? `${banner}-action` : undefined} aria-describedby={description || undefined}
+      aria-haspopup="dialog" aria-busy={opening}
       onClick={(event) => { event.currentTarget.focus(); open() }}>
-      <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
-      <span className="wrapped-entry-copy">
-        <strong>{unread ? copy.available : copy.revisit}</strong>
-        {unread && <span>{copy.availableHint}</span>}
-      </span>
-      {unread && <span className="wrapped-entry-tag">{copy.new}</span>}
+      {unread ? <>
+        <span className="wrapped-entry-intro">
+          <span className="wrapped-entry-tag" aria-hidden="true">{copy.new}</span>
+          <strong id={`${banner}-title`}>{copy.available}</strong>
+          <span id={`${banner}-hint`} className="wrapped-entry-hint">{copy.availableHint}</span>
+        </span>
+        <span className="wrapped-entry-cta" id={`${banner}-action`}>{copy.availableAction}<span aria-hidden="true">→</span></span>
+      </> : <>
+        <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
+        <span className="wrapped-entry-copy"><strong>{copy.revisit}</strong></span>
+      </>}
     </button>
     {sync && <p id={privacy} className="small muted wrapped-privacy">{copy.viewPrivacy}</p>}
     {syncFailed && <p className="small muted wrapped-privacy" role="status">{copy.viewSyncFailed}{' '}
