@@ -142,14 +142,15 @@ async function completeSavedSession(ready: ReadyState, profileId: string, vault:
     return Boolean(token && !token.rejected && token.token === session.token && token.login.toLowerCase() === identity[0])
   }
   if (!current() || !saved()) return false
-  let committed: boolean | undefined
+  let operationAllowsCache = current
   if (cache && !adapter.readOnly && hasValidatedPrivateHistoryAccess(adapter)) {
-    await cache.activate({ identity, allowed: () => saved() && (committed ?? current()),
+    await cache.activate({ identity, allowed: () => saved() && operationAllowsCache(),
       seal: (context, text) => vault.sealStudyCache(context, text),
       open: (context, ciphertext) => vault.openStudyCache(context, ciphertext),
     })
   }
-  committed = current() && saved()
+  const committed = current() && saved()
+  operationAllowsCache = () => committed
   if (committed) complete()
   return committed
 }
