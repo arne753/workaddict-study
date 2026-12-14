@@ -112,6 +112,7 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
   let keyRevision = 0
   let acceptsPasswordBroadcasts = true
   let writeQueue: Promise<unknown> = Promise.resolve()
+  let pendingForget: Promise<void> | null = null
 
   const withVaultWrite = <Value,>(task: () => Promise<Value>): Promise<Value> => {
     const pending = writeQueue.then(() => env.withLock(task))
@@ -126,17 +127,21 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
   const emit = (e: VaultEvent) => eventListeners.forEach((l) => l(e))
   const post = (msg: VaultMessage) => env.channel?.post(msg)
 
-  const readBlob = (raw = env.storage.get(VAULT_KEY)): VaultBlob | null => {
+  const readBlob = (raw = pendingForget ? null : env.storage.get(VAULT_KEY)): VaultBlob | null => {
     if (!raw) return null
     const parsed = parseVault(raw)
     return parsed.ok ? parsed.blob : null
   }
   const observeVault = () => {
     const revision = keyRevision
-    const raw = env.storage.get(VAULT_KEY)
-    return { blob: readBlob(raw), revision, current: () => revision === keyRevision && raw === env.storage.get(VAULT_KEY) }
+    const raw = pendingForget ? null : env.storage.get(VAULT_KEY)
+    return { blob: readBlob(raw), revision, current: () => !pendingForget && revision === keyRevision && raw === env.storage.get(VAULT_KEY) }
   }
-  const writeBlob = (blob: VaultBlob) => env.storage.set(VAULT_KEY, JSON.stringify(blob))
+  const writeBlob = (blob: VaultBlob) => {
+    const raw = JSON.stringify(blob)
+    env.storage.set(VAULT_KEY, raw)
+    if (env.storage.get(VAULT_KEY) !== raw) throw new Error('The saved workspace vault could not be written to browser storage')
+  }
   const protectionNow = (): VaultProtection => {
     const blob = readBlob()
     return blob ? protectionOf(blob.kdf) : 'device'
@@ -525,13 +530,18 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
       clearQuestion()
     },
 
-    async forget() {
-      env.storage.remove(VAULT_KEY)
-      env.storage.remove(LEGACY_MODE_KEY)
-      env.storage.remove(PASSWORD_ASKED_KEY)
+    forget() {
+      if (pendingForget) return pendingForget
+      pendingForget = withVaultWrite(async () => {
+        if (!env.storage.remove(VAULT_KEY) || env.storage.get(VAULT_KEY) !== null)
+          throw new Error('The saved workspace vault could not be removed from browser storage')
+        env.storage.remove(LEGACY_MODE_KEY)
+        env.storage.remove(PASSWORD_ASKED_KEY)
+        await env.keys.remove()
+        post({ type: 'forget' })
+      }).finally(() => { pendingForget = null })
       applyForget()
-      post({ type: 'forget' })
-      await env.keys.remove()
+      return pendingForget
     },
 
     async exportFile(password) {

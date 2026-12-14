@@ -23,7 +23,7 @@ export interface VaultEnv {
   storage: {
     get(key: string): string | null
     set(key: string, value: string): void
-    remove(key: string): void
+    remove(key: string): boolean
   }
   /** The device key in IndexedDB (`workaddict-keys`). */
   keys: {
@@ -87,7 +87,10 @@ export function browserEnv(): VaultEnv {
     storage: {
       get: (key) => safe(() => localStorage.getItem(key), null),
       set: (key, value) => safe(() => localStorage.setItem(key, value), undefined),
-      remove: (key) => safe(() => localStorage.removeItem(key), undefined),
+      remove: (key) => safe(() => {
+        localStorage.removeItem(key)
+        return true
+      }, false),
     },
     keys: {
       get: async () => {

@@ -250,7 +250,12 @@ export function ProfilesSection() {
       message: t('profiles.forgetConfirm'),
       confirmLabel: t('profiles.forgetAll'),
     })
-    if (ok) await forgetAll()
+    if (!ok) return
+    try {
+      await forgetAll()
+    } catch {
+      toast.error(t('profiles.forgetFailed'))
+    }
   }
 
   const saveCurrent = async () => {

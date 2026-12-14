@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { useConfirm } from '../../components/Modal'
+import { useToast } from '../../components/Toasts'
 import { useI18n } from '../../i18n'
 import { useAuth, type LogoutReason } from '../auth/AuthContext'
 import { ImportDialog } from './ImportExport'
@@ -20,6 +21,7 @@ export function UnlockScreen({ onPlainSignIn }: { onPlainSignIn: () => void }) {
   const { forgetAll } = useAuth()
   const navigate = useNavigate()
   const confirm = useConfirm()
+  const toast = useToast()
   const [forgot, setForgot] = useState(false)
   const [importing, setImporting] = useState(false)
 
@@ -31,7 +33,11 @@ export function UnlockScreen({ onPlainSignIn }: { onPlainSignIn: () => void }) {
     if (!ok) return
     // Navigate first: this screen unmounts as soon as the vault is gone.
     navigate('/login', { replace: true })
-    await forgetAll()
+    try {
+      await forgetAll()
+    } catch {
+      toast.error(t('profiles.forgetFailed'))
+    }
   }
 
   return (

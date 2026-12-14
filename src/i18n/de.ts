@@ -435,6 +435,8 @@ const de: Resources = {
       'Entfernt alle gespeicherten Arbeitsbereiche und Anmeldungen, den gespeicherten Schlüssel und alle zwischengespeicherten Daten aus diesem Browser.',
     forgetConfirm:
       'Alle Arbeitsbereiche auf diesem Gerät vergessen? Alle offenen Tabs werden abgemeldet und du musst dich neu anmelden. Auf GitHub ändert sich nichts.',
+    forgetFailed:
+      'Dieser Tab wurde abgemeldet, aber die gespeicherten Arbeitsbereiche konnten nicht entfernt werden. Schließe die anderen Tabs und versuche es erneut oder lösche die Websitedaten im Browser.',
     setPassword: 'Mit Passwort sperren',
     setPasswordHint:
       'Für gemeinsam genutzte Computer: Die App fragt dann bei jedem Besuch nach dem Passwort.',

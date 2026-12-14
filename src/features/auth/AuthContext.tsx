@@ -550,8 +550,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearLegacySession()
     clearSizeSamples()
     signOutTab()
-    await vault.forget()
-    await clearBlobCache()
+    try {
+      await vault.forget()
+    } finally {
+      await clearBlobCache()
+    }
   }, [vault, signOutTab])
 
   const saveCurrentAsProfile = useCallback(async () => {

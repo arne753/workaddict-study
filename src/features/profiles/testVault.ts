@@ -14,6 +14,13 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
   const tabs: { deliver: (msg: VaultMessage) => void; storage: () => void }[] = []
   let queue: Promise<unknown> = Promise.resolve()
 
+  function withLock<Value>(callback: () => Promise<Value>): Promise<Value> {
+    if (opts.locks === false) return callback()
+    const run = queue.then(callback, callback)
+    queue = run.catch(() => {})
+    return run
+  }
+
   function tab(): VaultStore {
     const self: { deliver: (msg: VaultMessage) => void; storage: () => void } = {
       deliver: () => {},
@@ -31,6 +38,7 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
         remove: (k) => {
           storage.delete(k)
           others().forEach((t) => t.storage())
+          return true
         },
       },
       keys: {
@@ -57,12 +65,7 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
         self.storage = fn
         return () => (self.storage = () => {})
       },
-      withLock(fn) {
-        if (opts.locks === false) return fn()
-        const run = queue.then(fn, fn)
-        queue = run.catch(() => {})
-        return run
-      },
+      withLock,
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     }
     return createVaultStore(env, { iterations: TEST_ITERATIONS })
@@ -70,6 +73,7 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
 
   const device = {
     tab,
+    withLock,
     storage,
     storedKey: () => storedKey,
     /** Puts a key in IndexedDB directly (seeding vaults of earlier versions). */

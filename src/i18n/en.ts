@@ -428,6 +428,8 @@ const en = {
       'Removes every saved workspace and sign-in, the stored key and all cached data from this browser.',
     forgetConfirm:
       'Forget all workspaces on this device? Every open tab is signed out and you have to sign in again. Nothing changes on GitHub.',
+    forgetFailed:
+      'This tab signed out, but the saved workspaces could not be removed. Close the other tabs and retry, or clear this site’s data in your browser.',
     setPassword: 'Lock with a password',
     setPasswordHint: 'For shared computers: the app then asks for the password on every visit.',
     setPasswordIntro:

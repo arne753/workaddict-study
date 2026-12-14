@@ -983,7 +983,10 @@ function memoryStorage() {
   return {
     get: (k: string) => map.get(k) ?? null,
     set: (k: string, v: string) => void map.set(k, v),
-    remove: (k: string) => void map.delete(k),
+    remove: (key: string) => {
+      map.delete(key)
+      return true
+    },
   }
 }
 

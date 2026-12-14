@@ -136,6 +136,23 @@ describe('vault store: device key', () => {
     expect(b.getSnapshot().data?.profiles.map((p) => p.repo)).toEqual(['globex/hours'])
   })
 
+  it('does not publish an update when browser storage discards the vault write', async () => {
+    const device = fakeDevice()
+    const tab = device.tab()
+    await tab.create(withAcme())
+    const before = tab.getSnapshot().data
+    const persisted = device.storage.get(VAULT_KEY)
+    const listener = vi.fn()
+    tab.onEvent(listener)
+    const denied = vi.spyOn(device.storage, 'set').mockReturnValue(device.storage)
+    try {
+      await expect(tab.update(() => emptyVault())).rejects.toThrow('could not be written')
+      expect(tab.getSnapshot().data).toBe(before)
+      expect(device.storage.get(VAULT_KEY)).toBe(persisted)
+      expect(listener).not.toHaveBeenCalled()
+    } finally { denied.mockRestore() }
+  })
+
   it('keeps both changes of concurrent writes', async () => {
     const device = fakeDevice()
     const a = device.tab()
@@ -259,7 +276,7 @@ describe('vault store: password', () => {
   })
 
   it('does not republish a vault when another tab forgets it while an update is sealing', async () => {
-    const device = fakeDevice()
+    const device = fakeDevice({ locks: false })
     const writer = device.tab()
     const other = device.tab()
     await writer.create(withAcme())
@@ -280,6 +297,51 @@ describe('vault store: password', () => {
       expect(device.storage.has(VAULT_KEY)).toBe(false)
       expect(writer.getSnapshot()).toMatchObject({ status: 'none', data: null })
     } finally { release(); sealing.mockRestore() }
+  })
+
+  it('does not finish forgetting until a previous-version vault writer releases the lock', async () => {
+    const device = fakeDevice({ channel: false })
+    const resetting = device.tab()
+    await resetting.create(withAcme())
+    await resetting.setPassword(PASS)
+    let writing!: () => void
+    let release!: () => void
+    const started = new Promise<void>((resolve) => { writing = resolve })
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const writer = device.withLock(async () => {
+      const current = device.storage.get(VAULT_KEY)!
+      writing()
+      await held
+      device.storage.set(VAULT_KEY, current)
+    })
+    await started
+    const forgetting = resetting.forget()
+    try {
+      expect(resetting.getSnapshot()).toMatchObject({ status: 'none', data: null })
+      expect(await resetting.unlock(PASS)).toBe(false)
+      expect(device.storage.has(VAULT_KEY)).toBe(true)
+    } finally {
+      release()
+      await Promise.all([writer, forgetting])
+    }
+    expect(device.storage.has(VAULT_KEY)).toBe(false)
+    const reopened = device.tab()
+    await reopened.init()
+    expect(reopened.getSnapshot()).toMatchObject({ status: 'none', data: null })
+  })
+
+  it('reports a refused vault deletion without reopening the local session', async () => {
+    const device = fakeDevice()
+    const resetting = device.tab()
+    await resetting.create(withAcme())
+    const denied = vi.spyOn(device.storage, 'delete').mockReturnValue(false)
+    try {
+      await expect(resetting.forget()).rejects.toThrow('could not be removed')
+      expect(resetting.getSnapshot()).toMatchObject({ status: 'none', data: null })
+      expect(device.storage.has(VAULT_KEY)).toBe(true)
+    } finally { denied.mockRestore() }
+    await resetting.forget()
+    expect(device.storage.has(VAULT_KEY)).toBe(false)
   })
 
   it('shares the unlocked state with a new tab', async () => {
