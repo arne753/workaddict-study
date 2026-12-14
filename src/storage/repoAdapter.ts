@@ -5,6 +5,7 @@ import { monthKey, monthKeysInRange } from '../domain/month'
 import { durationMs, formatHM, MAX_ENTRY_MS } from '../domain/time'
 import { dateKey } from '../domain/zoned'
 import { browserZone, isValidZone, reportsUtc } from '../domain/zoneNames'
+import { publishedStudyWeek, wrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
 import {
   EMPTY_WORKSPACE,
   SCHEMA_VERSION,
@@ -25,6 +26,7 @@ import type {
   FileStore,
   Identity,
   ImportData,
+  PersonalPreferences,
   ProjectDeletionPreview,
   ReassignOptions,
   StorageAdapter,
@@ -32,8 +34,10 @@ import type {
   TimerFields,
   TimerPatch,
   TimerTarget,
+  WrappedAnalyticsSnapshot,
 } from './types'
 import {
+  decodeWrappedViews,
   entriesCodec,
   isIsoTimestamp,
   isLogin,
@@ -109,6 +113,7 @@ function viaClient(store: FileStore, client: string): FileStore {
   const via = (message: string) => `${message} (via ${client})`
   return {
     listFiles: (fresh) => store.listFiles(fresh),
+    listFilesAtCurrentHead: () => store.listFilesAtCurrentHead?.() ?? store.listFiles(true),
     listTimerFiles: () => store.listTimerFiles?.() ?? store.listFiles(),
     read: (path, snapshot) => store.read(path, snapshot),
     write: (path, fn, message) => store.write(path, fn, via(message)),
@@ -295,16 +300,86 @@ export class RepoAdapter implements StorageAdapter {
 
   private async readProjectFavorites(path: string, files?: Map<string, string>) {
     const snapshot = files ?? await this.store.listFiles()
-    if (!snapshot.has(path)) return { value: [], rest: {} } as const
+    if (!snapshot.has(path)) {
+      const raw: Record<string, unknown> = { favoriteProjectIds: [] }
+      return { value: [], rest: {}, raw }
+    }
     const raw = await this.store.read<unknown>(path, snapshot)
     const decoded = projectFavoritesCodec.decode(raw, path)
     if (decoded.unreadable) throw new StorageError('corruptData', 'Personal preferences cannot be read', { path })
-    return decoded
+    return { ...decoded, raw: raw as Record<string, unknown> }
   }
 
   async getProjectFavorites(): Promise<string[]> {
     const { value } = await this.readProjectFavorites(PATHS.preferences(await this.preferenceOwner()))
     return [...value]
+  }
+
+  async getPersonalPreferences(refresh = false): Promise<PersonalPreferences> {
+    const path = PATHS.preferences(await this.preferenceOwner())
+    const files = refresh ? await (this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true)) : undefined
+    const { value, raw } = await this.readProjectFavorites(path, files)
+    return { favoriteProjectIds: [...value], wrappedViews: decodeWrappedViews(raw.wrappedViews) }
+  }
+
+  private async wrappedWorkspaceZone(files: Map<string, string>) {
+    const decoded = workspaceCodec.decode(await this.store.read<unknown>(PATHS.workspace, files), PATHS.workspace)
+    if (decoded.unreadable) throw new StorageError('corruptData', 'Workspace time zone cannot be read', { path: PATHS.workspace })
+    return decoded.value.timeZone ?? 'UTC'
+  }
+
+  async recordWrappedViews(views: WrappedViews): Promise<WrappedViews> {
+    if (this.readOnly) throw new StorageError('readOnly')
+    const submitted = decodeWrappedViews(views)
+    const records = submitted && Object.entries(submitted)
+    const now = Date.now()
+    if (!records?.length || records.length > 32 || records.some(([, time]) => time !== null && Date.parse(time) > now)) {
+      throw new StorageError('invalid', 'Invalid Wrapped opening records')
+    }
+    const path = PATHS.preferences(await this.preferenceOwner())
+    await this.identity.verifyWorkspace?.(true)
+    const writes = new Map<string, unknown>()
+    let result: WrappedViews = {}
+    await this.store.writeMany(writes, 'preferences: record Weekly Wrapped openings', async (snapshot) => {
+      writes.clear()
+      const files = await snapshot()
+      const zone = await this.wrappedWorkspaceZone(files)
+      const latest = wrappedWeekId(publishedStudyWeek(now, zone))
+      if (records.some(([id]) => id > latest)) throw new StorageError('invalid', 'This Wrapped week has not been published')
+      const { raw } = await this.readProjectFavorites(path, files)
+      const stored = decodeWrappedViews(raw.wrappedViews)
+      if (!stored) throw new StorageError('corruptData', 'Wrapped openings cannot be read', { path })
+      const missing = records.filter(([id]) => !Object.hasOwn(stored, id))
+      result = missing.length ? { ...stored, ...Object.fromEntries(missing) } : stored
+      if (missing.length) writes.set(path, { ...raw, wrappedViews: result })
+    })
+    return result
+  }
+
+  async getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot> {
+    if (!await this.identity.isAdmin(true)) throw new StorageError('forbidden')
+    const [me, collaborators, files] = await Promise.all([
+      this.getCurrentUser(), this.identity.listCollaborators({ all: true, writable: true }),
+      this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true),
+    ])
+    if (!collaborators) throw new StorageError('unknown', 'Workspace collaborator list unavailable')
+    const zone = await this.wrappedWorkspaceZone(files)
+    const roster = new Map<string, Member>()
+    for (const { login, avatarUrl, name } of collaborators) {
+      if (isLogin(login)) roster.set(login.toLowerCase(), { login, avatarUrl, ...(name ? { name } : {}) })
+    }
+    if (!roster.has(me.login.toLowerCase()) && isLogin(me.login)) roster.set(me.login.toLowerCase(), me)
+    const members = await Promise.all([...roster.values()].sort((first, second) => first.login.localeCompare(second.login))
+      .map(async (member) => {
+        try {
+          const { raw } = await this.readProjectFavorites(PATHS.preferences(member.login), files)
+          return { member, views: decodeWrappedViews(raw.wrappedViews) }
+        } catch (error) {
+          if (!isStorageError(error, 'corruptData')) throw error
+          return { member, views: null }
+        }
+      }))
+    return { zone, members }
   }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {

@@ -194,10 +194,10 @@ describe('Projects', () => {
     await store.write('preferences/alice.json', () => ({ favoriteProjectIds: ['Dynamics', 'Calculus'] }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const range = keys.entriesRange({ from: new Date('2026-03-01'), to: new Date('2026-04-01') })
-    const favorites = [...keys.projectFavorites, 'demo', 'alice']
+    const preferences = [...keys.personalPreferences, 'demo', 'alice']
     client.setQueryData(keys.entriesAll, { entries: [entry, untouched], timerRevision: '[]', timerEpoch: 0 })
     client.setQueryData(range, [entry, untouched])
-    client.setQueryData(favorites, ['Dynamics', 'Calculus'])
+    client.setQueryData(preferences, { favoriteProjectIds: ['Dynamics', 'Calculus'], wrappedViews: {} })
     const remove = vi.spyOn(manager, 'deleteProjects')
     await renderWithSession(<ProjectsPage />, manager, client)
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Dynamics' }))
@@ -217,7 +217,7 @@ describe('Projects', () => {
     expect(screen.queryByRole('rowheader', { name: 'Dynamics' })).toBeNull()
     expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [untouched], timerRevision: '[]', timerEpoch: 0 })
     expect(client.getQueryData(range)).toEqual([untouched])
-    expect(client.getQueryData(favorites)).toEqual(['Calculus'])
+    expect(client.getQueryData(preferences)).toEqual({ favoriteProjectIds: ['Calculus'], wrappedViews: {} })
   })
 
   it('refreshes a stale deletion preview without automatically retrying the delete', async () => {

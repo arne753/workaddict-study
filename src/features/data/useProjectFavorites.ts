@@ -1,25 +1,18 @@
 import { useMemo } from 'react'
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import type { PersonalPreferences } from '../../storage/types'
 import { useSessionData } from '../auth/AuthContext'
-import { keys } from './hooks'
 import { useErrorToast } from './useErrorText'
+import { usePersonalPreferences } from './usePersonalPreferences'
 
 type Change = { id: string; favorite: boolean }
 
 export function useProjectFavorites() {
-  const { adapter, session, user } = useSessionData()
+  const { adapter } = useSessionData()
   const client = useQueryClient()
   const errorToast = useErrorToast()
-  const workspace = session.mode === 'github' ? [session.repo.toLowerCase(), session.branch] : ['demo']
-  const key = [...keys.projectFavorites, ...workspace, user.login.toLowerCase()]
-  const mutationKey = [...key, 'change']
-  const preferences = useQuery({
-    queryKey: key,
-    queryFn: () => adapter.getProjectFavorites(),
-    staleTime: 30_000,
-    refetchOnWindowFocus: 'always',
-    retry: false,
-  })
+  const { key, preferences } = usePersonalPreferences({ refetchOnWindowFocus: 'always' })
+  const mutationKey = [...key, 'favorite']
   const pending = useMutationState<Change>({
     filters: { mutationKey, exact: true, status: 'pending' },
     select: (mutation) => mutation.state.variables as Change,
@@ -31,7 +24,8 @@ export function useProjectFavorites() {
     onMutate: () => client.cancelQueries({ queryKey: key, exact: true }),
     onSuccess: async (ids) => {
       await client.cancelQueries({ queryKey: key, exact: true })
-      client.setQueryData(key, ids)
+      const updated = client.setQueryData<PersonalPreferences>(key, (previous) => previous && { ...previous, favoriteProjectIds: ids })
+      if (!updated) void client.invalidateQueries({ queryKey: key, exact: true })
     },
     onError: (error) => {
       errorToast(error)
@@ -39,7 +33,7 @@ export function useProjectFavorites() {
     },
   })
   const ids = useMemo(() => {
-    const result = new Set(preferences.data)
+    const result = new Set(preferences.data?.favoriteProjectIds)
     for (const change of pending) {
       if (change.favorite) result.add(change.id)
       else result.delete(change.id)

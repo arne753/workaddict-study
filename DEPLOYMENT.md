@@ -169,4 +169,6 @@ The Dutch Weekly Wrapped follow-up lifts the pause in the standard production bu
 
 If the Dutch recap regresses, restore the previous production-disabled gate and its hidden-state test in a reviewed source-only PR, or revert this follow-up through the same review and Pages workflow. Keep the existing browser-local viewed keys, saved sign-ins, encrypted cache, browser-managed reset safeguard, Worker and workspace records unchanged. Verify the resulting Dashboard state through the in-memory demo before handing off.
 
+For a view-tracking rollback, revert only that source PR. The previous app preserves the optional `wrappedViews` preference field when changing favorites. Do not remove recorded views from Git history, rewrite preferences, reset local storage, redeploy the Worker, or revoke credentials. The rollback stops new synchronization and removes the administrator overview; the existing browser-local replay and archive remain available.
+
 **Trust boundary:** GitHub Write collaborators can bypass in-app roles by editing repository files directly. Keep collaborators trusted. The production Pages path shares browser storage with other paths on the same origin; do not host untrusted code on `arne753.github.io`. Use the separate preview origin for candidates. Earlier public visibility cannot recall historical copies or caches.

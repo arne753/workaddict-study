@@ -165,6 +165,11 @@ export class GitHubFileStore implements FileStore {
     return this.tree
   }
 
+  async listFilesAtCurrentHead(): Promise<Map<string, string>> {
+    const commit = await this.fetchHead()
+    return commit ? this.treeAt(commit) : new Map()
+  }
+
   private latestHead(): Promise<string | null> {
     if (this.head && Date.now() < this.head.expiresAt) return this.head.pending
     const pending = this.fetchHead()

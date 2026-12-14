@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { APP_VERSION } from '../../app/about'
 import type { Access, Member, RunningTimer, Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
@@ -14,6 +14,8 @@ import { useNow } from '../tracker/useNow'
 import { diagnosticStorageKey, displaySize, queryFailure, readSizeSamples, recordSizeSample, STALE_METADATA_MS, STORAGE_ADVISORY_KB } from './diagnosticData'
 import type { SyncFailure } from './syncDiagnostics'
 import type { DashboardSample } from './useDashboardDiagnostics'
+import { weeklyWrappedEnabled } from '../wrapped/visibility'
+import { WrappedAnalytics } from './WrappedAnalytics'
 
 export function WorkspaceDiagnostics() {
   const { t, lang, dateTime } = useI18n()
@@ -32,6 +34,7 @@ export function WorkspaceDiagnostics() {
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState(false)
   const [hidden, setHidden] = useState(false)
+  const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const manual = refresh?.workspace ?? null
   const data = initial && (!manual || initial.observedAt > manual.observedAt) ? initial : manual
   const source = refresh?.source ?? null
@@ -52,6 +55,12 @@ export function WorkspaceDiagnostics() {
     return () => cancelAnimationFrame(frame)
   }, [key, checkedAt, sizeKb, visibility])
 
+  const loseAccess = useCallback(async () => {
+    setHidden(true)
+    await cache.cancelQueries({ queryKey: keys.access })
+    cache.setQueryData<Access>(keys.access, { login: user.login, role: 'worker', owner: false })
+    void cache.invalidateQueries({ queryKey: keys.access })
+  }, [cache, user.login])
   const check = async () => {
     setPending(true)
     setFailure(false)
@@ -60,12 +69,8 @@ export function WorkspaceDiagnostics() {
       setRefresh(current)
     }
     catch (error) {
-      if (queryFailure(error) === 'access') {
-        setHidden(true)
-        await cache.cancelQueries({ queryKey: keys.access })
-        cache.setQueryData<Access>(keys.access, { login: user.login, role: 'worker', owner: false })
-        void cache.invalidateQueries({ queryKey: keys.access })
-      } else setFailure(true)
+      if (queryFailure(error) === 'access') await loseAccess()
+      else setFailure(true)
     } finally { setPending(false) }
   }
   if (hidden) return null
@@ -130,6 +135,11 @@ export function WorkspaceDiagnostics() {
         <ol>{failures.map(({ source, kind, at }) => <li key={`${source}/${kind}/${at}`}>
           <time dateTime={new Date(at).toISOString()}>{dateTime(at)}</time> · {t(`technical.syncSource.${source}`)} · {t(`technical.failure.${kind}`)}
         </li>)}</ol>
+      </details>}
+      {weeklyWrappedEnabled && <details className="wrapped-analytics" lang="en"
+        onToggle={(event) => setAnalyticsOpen(event.currentTarget.open)}>
+        <summary>Weekly Wrapped Analytics</summary>
+        {analyticsOpen && <WrappedAnalytics onAccessLost={loseAccess} />}
       </details>}
     </div>
   </section>

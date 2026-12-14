@@ -140,9 +140,11 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     assert.match(await freshButton(page).innerText(), /Nieuw/)
     assert.equal(await freshButton(page).getAttribute('lang'), 'nl')
     assert.equal(await replayButton(page).count(), 0)
+    await page.getByText(/Je bekijkstatus wordt gesynchroniseerd/).waitFor()
     const first = api.calls.length
     const cached = await openAndMeasure(freshButton(page))
-    assert.deepEqual(api.calls.slice(first), [], 'Opening a cached recap does not fetch story data')
+    const historyBlobs = new Set([...api.files].filter(([path]) => path.startsWith('entries/')).map(([, file]) => file.sha))
+    assert.ok(!api.calls.slice(first).some((call) => historyBlobs.has(call.split('/').at(-1))), 'Opening a cached recap does not fetch story data')
     const story = storyFor(page)
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'), 'Use the workspace Monday, not the device Monday')
     assert.equal(Number(await story.getAttribute('data-week-end')), Date.parse('2026-12-13T23:00:00Z'))
@@ -205,10 +207,10 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await story.waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('wrapped-entry')), true)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
-    assert.ok(api.calls.slice(first).every((call) => call.startsWith('GET ')), 'Wrapped has no timer mutations')
+    assert.ok(api.messages.every((message) => message === 'preferences: record Weekly Wrapped openings'), 'Wrapped makes preference commits only')
     await page.reload()
     await replayButton(page).waitFor()
-    console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, workspaceRequests: 0 }))
+    console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, historyRequests: 0 }))
   } finally { await context.close() }
 
   await verifyStudyWrappedRelease({ fixture, visit, arrive })

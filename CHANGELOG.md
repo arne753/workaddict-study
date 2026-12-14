@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped view tracking — 2026-12-14
+
+- Synchronize opened recaps across devices using each user's preferences in the private workspace. Record a week only when its recap loads; keep the first recorded time and preserve older local views without inventing timestamps.
+- Add on-demand **Weekly Wrapped Analytics** in English under technical diagnostics for repository administrators only. The recap and viewer notice remain Dutch, and the Monday 07:00 release and archive are unchanged.
+
 ## Weekly Wrapped in Dutch — 2026-12-14
 
 - Re-enable Weekly Wrapped in production on the existing Monday 07:00 workspace-local schedule. The large Dashboard entry remains until that account opens the recap; the compact entry then offers replay and the archive.

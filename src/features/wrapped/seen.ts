@@ -1,3 +1,5 @@
+import { legacyWrappedWeekId, type WrappedViews } from '../../domain/wrappedWeek'
+import { decodeWrappedViews } from '../../storage/validate'
 import type { Session } from '../auth/session'
 
 const MAX_SEEN = 16
@@ -5,6 +7,14 @@ const MAX_SEEN = 16
 export function wrappedSeenKey(session: Session, login: string) {
   const workspace = session.mode === 'github' ? ['github', session.repo.toLowerCase(), session.branch] : ['demo']
   return `workaddict.wrapped-seen.v1:${JSON.stringify([...workspace, login.toLowerCase()])}`
+}
+
+export function wrappedPendingKey(seenKey: string) {
+  return seenKey.replace('wrapped-seen.v1:', 'wrapped-pending.v1:')
+}
+
+export function wrappedLocalValue(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
 }
 
 function parseSeen(raw: string | null) {
@@ -15,12 +25,43 @@ function parseSeen(raw: string | null) {
 }
 
 export function hasSeenWrapped(key: string, week: string) {
-  try { return parseSeen(localStorage.getItem(key)).includes(week) } catch { return false }
+  return parseSeen(wrappedLocalValue(key)).includes(week)
 }
 
 export function noteSeenWrapped(key: string, week: string) {
   try {
     const seen = parseSeen(localStorage.getItem(key)).filter((item) => item !== week)
     localStorage.setItem(key, JSON.stringify([week, ...seen].slice(0, MAX_SEEN)))
+  } catch { return }
+}
+
+export function localWrappedViews(seen: string | null, pending: string | null): WrappedViews {
+  const views: Record<string, string | null> = {}
+  for (const date of parseSeen(seen)) {
+    const id = legacyWrappedWeekId(date)
+    if (id) views[id] = null
+  }
+  return { ...views, ...pendingWrappedViews(pending) }
+}
+
+function pendingWrappedViews(raw: string | null): WrappedViews {
+  try { return decodeWrappedViews(JSON.parse(raw ?? '{}')) ?? {} } catch { return {} }
+}
+
+export function queueWrappedView(key: string, id: string, at: string) {
+  try {
+    const pending = pendingWrappedViews(localStorage.getItem(key))
+    if (Object.hasOwn(pending, id)) return
+    localStorage.setItem(key, JSON.stringify({ ...pending, [id]: at }))
+  } catch { return }
+}
+
+export function clearSyncedWrappedViews(key: string, recorded: WrappedViews) {
+  try {
+    const pending = Object.entries(pendingWrappedViews(localStorage.getItem(key)))
+    const remaining = pending.filter(([id]) => !Object.hasOwn(recorded, id))
+    if (remaining.length === pending.length) return
+    if (remaining.length) localStorage.setItem(key, JSON.stringify(Object.fromEntries(remaining)))
+    else localStorage.removeItem(key)
   } catch { return }
 }

@@ -32,8 +32,8 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
-      - run: npx playwright install --with-deps webkit
-      - name: Test WebKit and package the isolated synthetic preview
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Verify browsers and package the isolated synthetic preview
         env:
           VITE_GITHUB_APP_CLIENT_ID: ''
           VITE_GITHUB_APP_SLUG: ''
@@ -41,6 +41,8 @@ jobs:
         run: |
           npm run build
           STUDY_BROWSER=webkit STUDY_BENCH_WRAPPED_RELEASE=1 node scripts/benchmark-study.mjs
+          STUDY_BROWSER=chromium STUDY_BENCH_WRAPPED_TRACKING=1 node scripts/benchmark-study.mjs
+          STUDY_BROWSER=firefox STUDY_BENCH_WRAPPED_TRACKING=1 node scripts/benchmark-study.mjs
           npm run build -- --mode study-preview
           npm run test:browser
           cp -r dist dist-preview

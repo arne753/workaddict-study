@@ -9,6 +9,7 @@ import type {
   TimeEntry,
   Workspace,
 } from '../domain/types'
+import type { WrappedViews } from '../domain/wrappedWeek'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
@@ -47,6 +48,16 @@ export interface StudyHistorySnapshot {
 export interface StudyTimerSnapshot {
   timers: RunningTimer[]
   timerRevision: string
+}
+
+export interface PersonalPreferences {
+  favoriteProjectIds: string[]
+  wrappedViews: WrappedViews | null
+}
+
+export interface WrappedAnalyticsSnapshot {
+  zone: string
+  members: { member: Member; views: WrappedViews | null }[]
 }
 
 /**
@@ -107,6 +118,9 @@ export interface StorageAdapter {
   getWorkspace(): Promise<Workspace>
   getProjectFavorites(): Promise<string[]>
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
+  getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
+  recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
+  getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.
    * The team settings (time zone, AI entry marking) are kept as stored.
@@ -174,6 +188,7 @@ export interface ImportData {
 export interface FileStore {
   /** Snapshot of all file paths → content version (blob SHA). */
   listFiles(fresh?: boolean): Promise<Map<string, string>>
+  listFilesAtCurrentHead?(): Promise<Map<string, string>>
   listTimerFiles?(): Promise<Map<string, string>>
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>
@@ -203,10 +218,10 @@ export interface Collaborator extends Member {
 }
 
 export interface Identity {
-  verifyWorkspace?(): Promise<void>
+  verifyWorkspace?(fresh?: boolean): Promise<void>
   getCurrentUser(): Promise<Member>
   /** Team members, or null if they cannot be listed with the current credentials. */
-  listCollaborators(): Promise<Collaborator[] | null>
+  listCollaborators(options?: { all?: boolean; writable?: boolean }): Promise<Collaborator[] | null>
   /** Whether the current user has admin permission on the data repository. */
-  isAdmin(): Promise<boolean>
+  isAdmin(fresh?: boolean): Promise<boolean>
 }
