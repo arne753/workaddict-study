@@ -8,7 +8,7 @@
 .wrapped-entry-copy { display: grid; gap: 1px; min-width: 0; }
 
 .wrapped-entry-new {
-  --wrapped-orbit: color-mix(in srgb, var(--accent) 15%, transparent);
+  --wrapped-orbit: color-mix(in srgb, var(--accent) 10%, transparent);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -49,7 +49,7 @@
   letter-spacing: -.025em;
 }
 .wrapped-entry-hint {
-  color: color-mix(in srgb, var(--text-muted) 82%, var(--text));
+  color: color-mix(in srgb, var(--text-muted) 72%, var(--text));
   font-size: .9rem;
   line-height: 1.4;
   text-wrap: pretty;
@@ -106,6 +106,5 @@
   }
 }
 @keyframes wrapped-entry-appear {
-  from { opacity: .85; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(4px); }
 }
