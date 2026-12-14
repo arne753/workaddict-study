@@ -1,10 +1,19 @@
 # Study edition changelog
 
-## Browser-tab timer and owner diagnostics — unreleased
+## Secure startup and history reuse — unreleased
+
+- After verifying a saved workspace and its Git tree, reuse eligible encrypted immutable study history from the same account, repository and branch. Keep current timers and writable data on their existing authenticated paths.
+- When saving an already verified tab, encrypt eligible history it already loaded so the next restart can reuse it without refetching unchanged files.
+- Bound local storage and fall back when cache data is missing, old, inaccessible or corrupt. Settings can invalidate the disk cache without stopping timers or removing saved sign-ins.
+- Keep an in-progress saved sign-in from reopening after a lock or forget action; fall back to memory when the storage API is blocked.
+- For a full local device reset, Workaddict now guides users to close all tabs for the site and clear its data in browser settings. This avoids an older open tab restoring saved credentials; normal sign-out, saved profiles, and cache-only clearing remain available.
+
+## Browser-tab timer and owner diagnostics — 2026-12-13
 
 - The browser tab shows the confirmed timer's elapsed time and project. It catches up on focus and restores the normal title after the timer stops or the workspace changes.
 - Repository administrators can inspect storage size, sampled size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
 - Recent read failures stay visible after recovery, with only a timestamp, source category and safe error label retained for the session.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49169512848) as `1.0.0-study.69fa1d0c`. Weekly Wrapped remains hidden in production.
 
 ## Weekly Wrapped visibility follow-up — 2026-12-13
 

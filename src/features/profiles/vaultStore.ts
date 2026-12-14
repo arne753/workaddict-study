@@ -12,12 +12,12 @@ import {
   type VaultKdf,
   type VaultProtection,
 } from './vault'
-import { deriveKey, makeCheck, newDeviceKey, newKdf } from './vaultCrypto'
+import { deriveKey, makeCheck, newDeviceKey, newKdf, openStudyBlob, sealStudyBlob, type StudyCiphertext } from './vaultCrypto'
 import { browserEnv, KEY_WAIT_MS, VAULT_KEY, type VaultEnv, type VaultMessage } from './vaultSync'
 
 /**
  * The workspace vault of this browser: create, unlock, lock, read-modify-write under a cross-tab
- * lock, set/change/remove the password, export, reset. One instance per tab.
+ * lock, set/change/remove the password and export. One instance per tab.
  *
  * Two protections: a random device key kept in IndexedDB (the default, no prompt) or an optional
  * password. Tabs of a password vault share the unlocked key over the channel; tabs of a device
@@ -60,6 +60,8 @@ export interface VaultStore {
   getSnapshot(): VaultSnapshot
   subscribe(fn: () => void): () => void
   onEvent(fn: (e: VaultEvent) => void): () => void
+  sealStudyCache(context: string, value: string): Promise<StudyCiphertext | undefined>
+  openStudyCache(context: string, ciphertext: StudyCiphertext): Promise<string | undefined>
   /** Startup: migrate v1 vaults, unlock from IndexedDB or from another tab when possible. Idempotent. */
   init(): Promise<void>
   /**
@@ -82,8 +84,6 @@ export interface VaultStore {
   removePassword(current: string): Promise<boolean>
   /** Answers the one-time question after a migrated "Ask on every visit" vault was unlocked. */
   answerPasswordQuestion(choice: 'keep' | 'remove'): Promise<void>
-  /** Removes the vault and the stored key; other tabs sign out ("Forget all", "Reset"). */
-  forget(): Promise<void>
   /** The workspaces sealed under a file password, in the v1 export shape. */
   exportFile(password: string): Promise<VaultBlob>
   /** Makes imported workspaces this device's vault under a new device key, replacing any existing one. */
@@ -107,6 +107,15 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
   const eventListeners = new Set<(e: VaultEvent) => void>()
   let initPromise: Promise<void> | null = null
   let keyArrived: (() => void) | null = null
+  let keyRevision = 0
+  let acceptsPasswordBroadcasts = true
+  let writeQueue: Promise<unknown> = Promise.resolve()
+
+  const withVaultWrite = <Value,>(task: () => Promise<Value>): Promise<Value> => {
+    const pending = writeQueue.then(() => env.withLock(task))
+    writeQueue = pending.catch(() => {})
+    return pending
+  }
 
   const setSnapshot = (patch: Partial<VaultSnapshot>) => {
     snapshot = { ...snapshot, ...patch }
@@ -115,13 +124,22 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
   const emit = (e: VaultEvent) => eventListeners.forEach((l) => l(e))
   const post = (msg: VaultMessage) => env.channel?.post(msg)
 
-  const readBlob = (): VaultBlob | null => {
-    const raw = env.storage.get(VAULT_KEY)
+  const readBlob = (raw = env.storage.get(VAULT_KEY)): VaultBlob | null => {
     if (!raw) return null
     const parsed = parseVault(raw)
     return parsed.ok ? parsed.blob : null
   }
-  const writeBlob = (blob: VaultBlob) => env.storage.set(VAULT_KEY, JSON.stringify(blob))
+  const observeVault = () => {
+    const revision = keyRevision
+    const raw = env.storage.get(VAULT_KEY)
+    return { blob: readBlob(raw), revision, current: () => revision === keyRevision && raw === env.storage.get(VAULT_KEY) }
+  }
+  const writeBlob = (blob: VaultBlob) => {
+    const raw = JSON.stringify(blob)
+    env.storage.set(VAULT_KEY, raw)
+    if (env.storage.get(VAULT_KEY) !== raw) throw new Error('The saved workspace vault could not be written to browser storage')
+    return raw
+  }
   const protectionNow = (): VaultProtection => {
     const blob = readBlob()
     return blob ? protectionOf(blob.kdf) : 'device'
@@ -150,34 +168,62 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     })
   }
 
-  /** Takes a key (from IndexedDB, another tab or a password) if it opens the current vault. */
-  const adoptKey = async (candidate: CryptoKey): Promise<boolean> => {
-    const blob = readBlob()
-    if (!blob) return false
-    const data = await openVault(candidate, blob)
-    if (!data) return false
-    const wasUnlocked = snapshot.status === 'unlocked'
-    key = candidate
-    setSnapshot({ status: 'unlocked', data, protection: protectionOf(blob.kdf) })
-    emit(wasUnlocked ? 'changed' : 'unlocked')
+  const invalidateKeyOperations = () => {
+    keyRevision += 1
+    acceptsPasswordBroadcasts = false
     keyArrived?.()
-    return true
+  }
+
+  const applyLock = () => {
+    invalidateKeyOperations()
+    dropKey()
+    emit('locked')
+  }
+
+  const applyForget = () => {
+    invalidateKeyOperations()
+    key = null
+    questionPassword = null
+    setSnapshot({ status: 'none', data: null, protection: 'device', askKeepPassword: false })
+    emit('forgotten')
+  }
+
+  /** Takes a key (from IndexedDB, another tab or a password) if it opens the current vault. */
+  const adoptKey = async (candidate: CryptoKey, revision = keyRevision): Promise<boolean> => {
+    for (let attempt = 0; attempt < 2 && revision === keyRevision; attempt += 1) {
+      const observed = observeVault()
+      const blob = observed.blob
+      if (!blob || (protectionOf(blob.kdf) === 'password' && !acceptsPasswordBroadcasts)) return false
+      const data = await openVault(candidate, blob)
+      if (!observed.current()) continue
+      if (!data) return false
+      const wasUnlocked = snapshot.status === 'unlocked'
+      key = candidate
+      setSnapshot({ status: 'unlocked', data, protection: protectionOf(blob.kdf) })
+      emit(wasUnlocked ? 'changed' : 'unlocked')
+      keyArrived?.()
+      return true
+    }
+    return false
   }
 
   /** Asks an unlocked tab for the key of a password vault. */
   const requestKey = async () => {
-    if (!env.channel || key) return
-    const arrived = new Promise<void>((resolve) => (keyArrived = resolve))
+    if (!env.channel || key || !acceptsPasswordBroadcasts) return
+    let finish!: () => void
+    const arrived = new Promise<void>((resolve) => { finish = resolve })
+    keyArrived = finish
     post({ type: 'key-request' })
     await Promise.race([arrived, env.wait(KEY_WAIT_MS)])
-    keyArrived = null
+    if (keyArrived === finish) keyArrived = null
   }
 
   /** Finds a key for the vault as it is now: the stored device key or one from another tab. */
   const recoverKey = async (blob: VaultBlob): Promise<boolean> => {
+    const revision = keyRevision
     if (protectionOf(blob.kdf) === 'device') {
       const stored = await env.keys.get()
-      return !!stored && (await adoptKey(stored))
+      return !!stored && (await adoptKey(stored, revision))
     }
     await requestKey()
     return !!key
@@ -185,17 +231,15 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
 
   /** Re-reads the vault after another tab wrote it. */
   const refresh = async () => {
-    const blob = readBlob()
+    const observed = observeVault()
+    const blob = observed.blob
     if (!blob) {
-      if (key || snapshot.status !== 'none') {
-        key = null
-        questionPassword = null
-        setSnapshot({ status: 'none', data: null, protection: 'device', askKeepPassword: false })
-        emit('forgotten')
-      }
+      if (key || keyArrived || snapshot.status !== 'none') applyForget()
       return
     }
-    const data = key ? await openVault(key, blob) : null
+    const startingKey = key
+    const data = startingKey ? await openVault(startingKey, blob) : null
+    if (!observed.current() || startingKey !== key) return
     if (data) {
       setSnapshot({ data, protection: protectionOf(blob.kdf) })
       emit('changed')
@@ -206,6 +250,7 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     const hadKey = !!key
     key = null
     if ((hadKey || protectionOf(blob.kdf) === 'device') && (await recoverKey(blob))) return
+    if (!observed.current() || key) return
     dropKey()
     if (hadKey) emit('locked')
   }
@@ -215,19 +260,40 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     newKey: CryptoKey,
     kdf: VaultKdf,
     data: VaultData,
-    blob: VaultBlob | null,
-  ) => writeBlob(await sealVault(newKey, kdf, data, (blob?.rev ?? 0) + 1, await makeCheck(newKey)))
+    observed: ReturnType<typeof observeVault>,
+  ) => {
+    const blob = await sealVault(newKey, kdf, data, (observed.blob?.rev ?? 0) + 1, await makeCheck(newKey))
+    if (!observed.current()) throw new VaultLockedError()
+    const written = writeBlob(blob)
+    return () => observed.revision === keyRevision && written === env.storage.get(VAULT_KEY)
+  }
 
   /** Puts a new device key in place of whatever the vault had. */
-  const sealUnderDeviceKey = async (data: VaultData): Promise<CryptoKey> => {
+  const writeDeviceVault = async (data: VaultData, observed: ReturnType<typeof observeVault>) => {
     const newKey = await newDeviceKey()
-    // Store the key first: if the browser refuses, the vault stays as it was.
+    const oldKey = await env.keys.get()
+    if (!observed.current()) throw new VaultLockedError()
     await env.keys.set(newKey)
-    await env.withLock(async () => reseal(newKey, { name: 'device' }, data, readBlob()))
-    return newKey
+    try {
+      const current = await reseal(newKey, { name: 'device' }, data, observed)
+      return { newKey, current }
+    } catch (error) {
+      if (observed.current()) {
+        if (oldKey) await env.keys.set(oldKey)
+        else await env.keys.remove()
+      }
+      throw error
+    }
+  }
+
+  const sealUnderDeviceKey = async (data: VaultData, observed = observeVault()): Promise<CryptoKey> => {
+    const result = await withVaultWrite(() => writeDeviceVault(data, observed))
+    if (!result.current()) throw new VaultLockedError()
+    return result.newKey
   }
 
   const becomeUnlocked = (newKey: CryptoKey, data: VaultData, event: VaultEvent) => {
+    acceptsPasswordBroadcasts = true
     key = newKey
     setSnapshot({
       ready: true,
@@ -251,14 +317,15 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
    * v1 vaults (design D5): "stay" with a working stored key moves to a device key; "ask", or
    * "stay" without a usable key, keeps the passphrase as the password and asks once later.
    */
-  const migrateV1 = async (blob: VaultBlob): Promise<void> => {
+  const migrateV1 = async (observed: ReturnType<typeof observeVault>, blob: VaultBlob): Promise<void> => {
     const stay = env.storage.get(LEGACY_MODE_KEY) === 'stay'
     if (stay) {
       const stored = await env.keys.get()
       const data = stored ? await openVault(stored, blob) : null
+      if (!observed.current()) return
       if (stored && data) {
         try {
-          const newKey = await sealUnderDeviceKey(data)
+          const newKey = await sealUnderDeviceKey(data, observed)
           env.storage.remove(LEGACY_MODE_KEY)
           key = newKey
           setSnapshot({ status: 'unlocked', data, protection: 'device' })
@@ -266,7 +333,7 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
           return
         } catch {
           // IndexedDB refuses the new key: keep the old vault and its key, try again next start.
-          await adoptKey(stored)
+          await adoptKey(stored, observed.revision)
           return
         }
       }
@@ -286,19 +353,13 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
         if (msg.key !== key) void adoptKey(msg.key)
         break
       case 'locked':
-        if (key && snapshot.protection === 'password') {
-          dropKey()
-          emit('locked')
-        }
+        if (protectionNow() === 'password') applyLock()
         break
       case 'changed':
         void refresh()
         break
       case 'forget':
-        key = null
-        questionPassword = null
-        setSnapshot({ status: 'none', data: null, protection: 'device', askKeepPassword: false })
-        emit('forgotten')
+        applyForget()
         break
     }
   }
@@ -317,19 +378,34 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
       eventListeners.add(fn)
       return () => eventListeners.delete(fn)
     },
+    async sealStudyCache(context, value) {
+      const current = key
+      if (!current) return undefined
+      const revision = keyRevision
+      const result = await sealStudyBlob(current, context, value)
+      return current === key && revision === keyRevision ? result : undefined
+    },
+    async openStudyCache(context, ciphertext) {
+      const current = key
+      if (!current) return undefined
+      const revision = keyRevision
+      const result = await openStudyBlob(current, context, ciphertext)
+      return current === key && revision === keyRevision ? result : undefined
+    },
 
     init() {
       initPromise ??= (async () => {
         // Created or unlocked before startup finished.
         if (key) return setSnapshot({ ready: true })
-        const blob = readBlob()
+        const observed = observeVault()
+        const blob = observed.blob
         if (!blob) {
           setSnapshot({ ready: true, status: 'none', protection: 'device' })
           return
         }
         setSnapshot({ status: 'locked', protection: protectionOf(blob.kdf) })
-        if (blob.v < 2) await migrateV1(blob)
-        if (!key) {
+        if (blob.v < 2) await migrateV1(observed, blob)
+        if (!key && observed.revision === keyRevision) {
           const current = readBlob()
           if (current) await recoverKey(current)
         }
@@ -348,9 +424,9 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     },
 
     async unlock(password) {
-      const blob = readBlob()
-      const opened = await openWithPassword(password, blob)
-      if (!opened) return false
+      const observed = observeVault()
+      const opened = await openWithPassword(password, observed.blob)
+      if (!opened || !observed.current()) return false
       if (env.storage.get(PASSWORD_ASKED_KEY) === 'pending') questionPassword = password
       becomeUnlocked(opened.key, opened.data, 'unlocked')
       post({ type: 'key', key: opened.key })
@@ -358,19 +434,21 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     },
 
     async lock() {
-      if (snapshot.protection !== 'password') return
-      key = null
-      questionPassword = null
-      setSnapshot({ status: keylessStatus(), data: null, askKeepPassword: false })
-      emit('locked')
+      if (protectionNow() !== 'password') return
+      applyLock()
       post({ type: 'locked' })
     },
 
     async update(fn) {
-      return env.withLock(async () => {
-        const blob = readBlob()
-        if (!blob || !key) throw new VaultLockedError()
-        const current = await openVault(key, blob)
+      const requestedRevision = keyRevision
+      return withVaultWrite(async () => {
+        if (requestedRevision !== keyRevision) throw new VaultLockedError()
+        const observed = observeVault()
+        const blob = observed.blob
+        const activeKey = key
+        if (!blob || !activeKey) throw new VaultLockedError()
+        const current = await openVault(activeKey, blob)
+        if (!observed.current() || activeKey !== key) throw new VaultLockedError()
         if (!current) {
           dropKey()
           emit('locked')
@@ -378,7 +456,9 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
         }
         const next = fn(current)
         const rev = (blob.rev ?? 0) + 1
-        writeBlob(await sealVault(key, blob.kdf, next, rev, blob.check))
+        const updated = await sealVault(activeKey, blob.kdf, next, rev, blob.check)
+        if (!observed.current() || activeKey !== key) throw new VaultLockedError()
+        writeBlob(updated)
         setSnapshot({ data: next })
         emit('changed')
         post({ type: 'changed', rev })
@@ -391,50 +471,60 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
     },
 
     async setPassword(password) {
-      const done = await env.withLock(async () => {
-        const blob = readBlob()
+      const requestedRevision = keyRevision
+      await withVaultWrite(async () => {
+        if (requestedRevision !== keyRevision) throw new VaultLockedError()
+        const observed = observeVault()
+        const blob = observed.blob
         if (!blob || !key) throw new VaultLockedError()
         const data = await openVault(key, blob)
         if (!data) throw new VaultLockedError()
         const kdf = newKdf(opts.iterations)
         const newKey = await deriveKey(password, kdf)
-        await reseal(newKey, kdf, data, blob)
-        return { newKey, data }
+        const current = await reseal(newKey, kdf, data, observed)
+        await env.keys.remove()
+        if (!current()) throw new VaultLockedError()
+        env.storage.set(PASSWORD_ASKED_KEY, 'done')
+        clearQuestion()
+        becomeUnlocked(newKey, data, 'changed')
+        // Other tabs stay unlocked with the new key.
+        post({ type: 'key', key: newKey })
       })
-      await env.keys.remove()
-      env.storage.set(PASSWORD_ASKED_KEY, 'done')
-      clearQuestion()
-      becomeUnlocked(done.newKey, done.data, 'changed')
-      // Other tabs stay unlocked with the new key.
-      post({ type: 'key', key: done.newKey })
     },
 
     async changePassword(current, next) {
-      const done = await env.withLock(async () => {
-        const blob = readBlob()
-        const opened = await openWithPassword(current, blob)
-        if (!opened) return null
+      const requestedRevision = keyRevision
+      return withVaultWrite(async () => {
+        if (requestedRevision !== keyRevision) return false
+        const observed = observeVault()
+        const opened = await openWithPassword(current, observed.blob)
+        if (!opened) return false
         const kdf = newKdf(opts.iterations)
         const newKey = await deriveKey(next, kdf)
-        await reseal(newKey, kdf, opened.data, blob)
-        return { newKey, data: opened.data }
+        const stillCurrent = await reseal(newKey, kdf, opened.data, observed)
+        if (!stillCurrent()) return false
+        becomeUnlocked(newKey, opened.data, 'changed')
+        post({ type: 'key', key: newKey })
+        return true
       })
-      if (!done) return false
-      becomeUnlocked(done.newKey, done.data, 'changed')
-      post({ type: 'key', key: done.newKey })
-      return true
     },
 
     async removePassword(current) {
-      const opened = await openWithPassword(current, readBlob())
-      if (!opened) return false
-      const newKey = await sealUnderDeviceKey(opened.data)
-      env.storage.set(PASSWORD_ASKED_KEY, 'done')
-      clearQuestion()
-      becomeUnlocked(newKey, opened.data, 'changed')
-      // Other tabs pick up the new device key from IndexedDB when they see the change.
-      post({ type: 'changed', rev: readBlob()?.rev ?? 0 })
-      return true
+      const requestedRevision = keyRevision
+      return withVaultWrite(async () => {
+        if (requestedRevision !== keyRevision) return false
+        const observed = observeVault()
+        const opened = await openWithPassword(current, observed.blob)
+        if (!opened || !observed.current()) return false
+        const result = await writeDeviceVault(opened.data, observed)
+        if (!result.current()) return false
+        env.storage.set(PASSWORD_ASKED_KEY, 'done')
+        clearQuestion()
+        becomeUnlocked(result.newKey, opened.data, 'changed')
+        // Other tabs pick up the new device key from IndexedDB when they see the change.
+        post({ type: 'changed', rev: readBlob()?.rev ?? 0 })
+        return true
+      })
     },
 
     async answerPasswordQuestion(choice) {
@@ -444,18 +534,6 @@ export function createVaultStore(env: VaultEnv, opts: { iterations?: number } = 
       }
       env.storage.set(PASSWORD_ASKED_KEY, 'done')
       clearQuestion()
-    },
-
-    async forget() {
-      key = null
-      questionPassword = null
-      env.storage.remove(VAULT_KEY)
-      env.storage.remove(LEGACY_MODE_KEY)
-      env.storage.remove(PASSWORD_ASKED_KEY)
-      await env.keys.remove()
-      setSnapshot({ status: 'none', data: null, protection: 'device', askKeepPassword: false })
-      emit('forgotten')
-      post({ type: 'forget' })
     },
 
     async exportFile(password) {

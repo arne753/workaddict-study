@@ -9,6 +9,9 @@ import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
 import { verifyStudyWrapped } from './verify-study-wrapped.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
+import { verifyStudyRestart } from './verify-study-restart.mjs'
+import { verifyStudyCacheIsolation } from './verify-study-cache-isolation.mjs'
+import { verifyStudyStress } from './verify-study-stress.mjs'
 
 const require = createRequire(import.meta.url)
 const browsers = require(process.env.STUDY_PLAYWRIGHT_MODULE || 'playwright')
@@ -17,6 +20,12 @@ const engine = process.env.STUDY_BROWSER || (verifyBrowser ? 'webkit' : 'chromiu
 assert(['webkit', 'chromium', 'firefox', 'edge'].includes(engine))
 const samples = Number(process.env.STUDY_BENCH_SAMPLES || 3)
 const latency = Number(process.env.STUDY_BENCH_LATENCY || 25)
+const stress = process.env.STUDY_BENCH_STRESS === '1'
+const verifyCacheScope = process.env.STUDY_BENCH_CACHE_SCOPE === '1'
+const members = 12
+const months = stress ? 25 : 24
+const archiveEntries = stress ? 175 : 40
+const currentEntries = 40
 const now = new Date()
 const dashboardDate = new Date('2026-10-28T15:00:00Z')
 const projectId = 'synthetic-subject'
@@ -31,10 +40,14 @@ try {
   const { FakeGitHub } = await loader.ssrLoadModule('/src/storage/github/fakeGitHub.ts')
   server = await preview({ preview: { host: '127.0.0.1', port: 4195, open: false } })
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-  browser = await browsers[engine === 'edge' ? 'chromium' : engine].launch(engine === 'edge' ? { channel: 'msedge' }
-    : { executablePath: engine === 'chromium' ? process.env.STUDY_CHROME_PATH : undefined })
+  const browserType = browsers[engine === 'edge' ? 'chromium' : engine]
+  const browserOptions = engine === 'edge' ? { channel: 'msedge' }
+    : { executablePath: engine === 'chromium' ? process.env.STUDY_CHROME_PATH : undefined }
+  browser = await browserType.launch(browserOptions)
+  const fixtureLabel = verifyCacheScope ? 'two synthetic private repositories, two accounts and four history files per repository' :
+    `${members} members × ${months} months, ${archiveEntries} entries per archived month and ${currentEntries} in the current month per member`
   console.log(verifyBrowser ? `${engine} ${browser.version()}; synthetic workspace` :
-    `${engine} ${browser.version()}; ${samples} sample(s); simulated ${latency}ms per REST request; 12 users × 24 months × 40 entries`)
+    `${engine} ${browser.version()}; simulated ${latency}ms per REST request; ${verifyCacheScope ? '' : `${samples} sample(s); `}${fixtureLabel}`)
 
   const routes = {
     Tracker: ['', '.entry'],
@@ -61,13 +74,13 @@ try {
     const project = { id: projectId, name: 'Synthetic subject', color: '#4f46e5', archived: false }
     api.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: at.toISOString() }))
     api.putRaw('workspace.json', JSON.stringify({ projects: [project], tags: [], timeZone: 'UTC' }))
-    for (let user = 1; user <= 12; user++) {
+    for (let user = 1; user <= members; user++) {
       const login = `student-${user}`
       api.users[`local-benchmark-${login}`] = login
-      for (let age = 0; age < 24; age++) {
+      for (let age = 0; age < months; age++) {
         const month = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - age, 1))
         const monthKey = month.toISOString().slice(0, 7)
-        const entries = Array.from({ length: 40 }, (_, index) => {
+        const entries = Array.from({ length: age === 0 ? currentEntries : archiveEntries }, (_, index) => {
           const date = age === 0 && index < 6 ? at.getTime() - (index + 2) * 3_600_000 :
             Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1 + index % 20, 7 + index % 12)
           const start = new Date(Math.max(date, month.getTime())).toISOString()
@@ -112,8 +125,8 @@ try {
     return api
   }
 
-  async function visit(api, login = 'student-1', { period, signedOut = false, seedOnce = false, ...contextOptions } = {}) {
-    const context = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
+  async function visit(api, login = 'student-1', { period, signedOut = false, seedOnce = false, browserContext, ...contextOptions } = {}) {
+    const context = browserContext ?? await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block', ...contextOptions })
     await context.addInitScript(({ login, period, signedOut, seedOnce }) => {
       const loginSeeded = 'study-browser-login-seeded'
       if (!signedOut && !(seedOnce && localStorage.getItem(loginSeeded))) {
@@ -151,19 +164,20 @@ try {
         'access-control-allow-methods': 'GET,PUT,POST,PATCH,OPTIONS', 'access-control-allow-headers': '*' }
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
       const path = `${method} ${url.pathname}`
+      const repository = api.selectRepository?.(url.pathname) ?? api
       api.calls.push(path)
       api.callTimes.push(performance.now())
-      if (api.stall?.(method, url.pathname)) return
-      await pause(api.delay?.(method, url.pathname) ?? latency)
-      const failure = api.fail?.(method, url.pathname, headers)
-      const meta = { ...cors, ...api.rateLimit?.(method, url.pathname) }
+      if (repository.stall?.(method, url.pathname)) return
+      await pause(repository.delay?.(method, url.pathname) ?? latency)
+      const failure = repository.fail?.(method, url.pathname, headers)
+      const meta = { ...cors, ...repository.rateLimit?.(method, url.pathname) }
       if (failure) return route.fulfill({ status: failure, headers: meta,
         json: { message: failure === 429 ? 'Simulated secondary rate limit' : 'Simulated failure' } })
-      const etag = method === 'GET' && /\/git\/ref\/heads\//.test(url.pathname) ? `"${api.head}"` : undefined
+      const etag = method === 'GET' && /\/git\/ref\/heads\//.test(url.pathname) ? `"${repository.head}"` : undefined
       if ((engine === 'chromium' || engine === 'edge') && etag && headers['if-none-match'] === etag) {
         return route.fulfill({ status: 304, headers: { ...meta, etag } })
       }
-      const response = await api.fetch(url.href, { method, headers, body: request.postData() ?? undefined })
+      const response = await repository.fetch(url.href, { method, headers, body: request.postData() ?? undefined })
       return route.fulfill({ status: response.status, headers: { ...meta,
         ...(etag ? { etag } : {}), 'content-type': 'application/json' }, body: await response.text() })
     })
@@ -189,7 +203,18 @@ try {
     assert.fail(label)
   }
 
-  if (process.env.STUDY_BENCH_WRAPPED_HIDDEN === '1') {
+  const runRestart = async (repetitions, expectCache) => {
+    const diskLimits = expectCache ? await loader.ssrLoadModule('/src/features/profiles/privateStudyCacheDb.ts') : undefined
+    await verifyStudyRestart({ dashboardFixture, dashboardDate, visit, origin, samples: repetitions, diskLimits,
+      launch: (profile) => browserType.launchPersistentContext(profile,
+        { ...browserOptions, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' }) })
+  }
+
+  if (verifyCacheScope) {
+    await verifyStudyCacheIsolation({ FakeGitHub, visit, origin, dashboardDate })
+  } else if (process.env.STUDY_BENCH_RESTART === '1') {
+    await runRestart(samples, process.env.STUDY_BENCH_EXPECT_CACHE === '1')
+  } else if (process.env.STUDY_BENCH_WRAPPED_HIDDEN === '1') {
     const api = dashboardFixture()
     const { context, page } = await visit(api)
     try {
@@ -218,6 +243,8 @@ try {
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
     await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
+    await runRestart(2, true)
+    await verifyStudyCacheIsolation({ FakeGitHub, visit, origin, dashboardDate })
   } else if (process.env.STUDY_BENCH_DIAGNOSTICS === '1') {
     await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
@@ -227,6 +254,8 @@ try {
   } else if (process.env.STUDY_BENCH_STATISTICS === '1') {
     await verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       mobile: engine !== 'firefox', samples, screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
+  } else if (stress) {
+    await verifyStudyStress({ fixture, at: dashboardDate, visit, origin, samples })
   } else if (process.env.STUDY_BENCH_BULK === '1') {
     await verifyBulkProjects({ fixture, visit, origin, arrive: arrived })
   } else if (process.env.STUDY_BENCH_DASHBOARD === 'stats-warm') {

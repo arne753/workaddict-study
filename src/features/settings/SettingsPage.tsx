@@ -33,6 +33,7 @@ import { ShiftEntriesModal } from './ShiftEntries'
 import { RoleBadge } from '../workgroups/RoleBadge'
 import { GitHubApiUsageSection } from './GitHubApiUsageSection'
 import { WorkspaceDiagnostics } from './WorkspaceDiagnostics'
+import { PrivateCacheSection } from './PrivateCacheSection'
 import { TimeZoneSection } from './TimeZoneSection'
 import './settings.css'
 
@@ -124,6 +125,7 @@ export default function SettingsPage() {
         <ProfilesSection />
       </section>
       {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
+      {session.mode === 'github' && <PrivateCacheSection />}
 
       <section className="section">
         <h2>{t('settings.appearance')}</h2>

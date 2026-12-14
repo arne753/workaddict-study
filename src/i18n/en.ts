@@ -40,6 +40,12 @@ const en = {
     cacheSize: 'Approximate memory blob payload',
     cacheHits: 'Blob cache lookups',
     cacheCounts: '{{hits}} hits · {{misses}} misses',
+    diskCacheHits: 'Encrypted disk cache lookups',
+    privateCacheTitle: 'Private history cache',
+    privateCacheNote: 'Saved workspaces may reuse encrypted history after GitHub validates access. Clearing cached history affects this browser, not your workspace or saved sign-in.',
+    clearPrivateCache: 'Clear cached history',
+    privateCacheCleared: 'The previous disk cache won’t be reused. Reopen this workspace to start a new cache.',
+    privateCacheClearFailed: 'The browser didn’t allow clearing cached data. Use its site-data settings to remove it.',
     unavailable: 'Unavailable',
     unverified: 'Not current',
     recentFailures: 'Recent synchronization issues ({{count}})',
@@ -413,15 +419,15 @@ const en = {
     wrongPassword: 'Wrong password',
     forgot: 'Forgot password?',
     forgotText:
-      'The password cannot be recovered. You can reset the workspaces on this device and sign in again. Nothing changes on GitHub.',
-    reset: 'Reset workspaces',
-    resetConfirm:
-      'Delete all saved workspaces, sign-ins and cached data on this device? You have to sign in again. Nothing changes on GitHub.',
-    forgetAll: 'Forget all workspaces on this device',
+      'The password cannot be recovered. You can reset this browser and sign in again. Nothing changes on GitHub.',
+    reset: 'Browser reset instructions',
     forgetHint:
-      'Removes every saved workspace and sign-in, the stored key and all cached data from this browser.',
-    forgetConfirm:
-      'Forget all workspaces on this device? Every open tab is signed out and you have to sign in again. Nothing changes on GitHub.',
+      'To erase all saved sign-ins and local data, close the app everywhere in this browser before clearing its site data.',
+    browserResetTitle: 'Reset Workaddict in this browser',
+    browserResetIntro: 'This dialog does not erase anything. Follow the steps in order so an older open tab cannot write a saved sign-in back.',
+    browserResetCloseTabs: 'Close every tab, window, and installed app for {{origin}} in this browser profile.',
+    browserResetClear: 'In browser settings, clear site data for that address, including local storage and IndexedDB. This also clears local preferences and data for other apps on that address.',
+    browserResetReopen: 'Reopen Workaddict only after clearing is finished. Sign in again if needed. Your GitHub authorization and study records are unchanged.',
     setPassword: 'Lock with a password',
     setPasswordHint: 'For shared computers: the app then asks for the password on every visit.',
     setPasswordIntro:

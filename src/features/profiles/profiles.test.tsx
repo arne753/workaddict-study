@@ -1,19 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../app/App'
 import { ConfirmProvider } from '../../components/Modal'
 import { ToastProvider } from '../../components/Toasts'
 import '../../i18n'
 import { FakeGitHub } from '../../storage/github/fakeGitHub'
-import { AuthProvider } from '../auth/AuthContext'
+import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { signInAttempt } from '../auth/signInAttempt'
 import { encodeBase64 } from '../../storage/github/base64'
-import { TEST_ITERATIONS } from './testVault'
+import { fakeDevice, TEST_ITERATIONS } from './testVault'
 import { clearTimerProbeCache, probeTimers } from './timerProbe'
 import {
   emptyVault,
   openVault,
+  replaceToken,
   saveProfile,
   sealVault,
   setRejected,
@@ -114,6 +116,28 @@ function renderApp(path = '/') {
   return { queryClient, clear }
 }
 
+function renderAuth() {
+  const client = new QueryClient()
+  return renderHook(useAuth, { wrapper: ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider></QueryClientProvider>
+  ) })
+}
+
+function pauseStudyCacheActivation() {
+  const digest = crypto.subtle.digest.bind(crypto.subtle)
+  let release!: () => void
+  const blocked = new Promise<void>((resolve) => { release = resolve })
+  const activation = vi.fn()
+  const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, bytes) => {
+    if (new TextDecoder().decode(bytes).includes('"acme/time-data"')) {
+      activation()
+      await blocked
+    }
+    return digest(algorithm, bytes)
+  })
+  return { activation, release, restore: () => { release(); spy.mockRestore() } }
+}
+
 const avatar = () => screen.findByRole('button', { name: 'anna' }, { timeout: 3000 })
 
 async function openMenu() {
@@ -139,7 +163,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  await getVault().forget()
+  await browserEnv().keys.remove()
   vi.unstubAllGlobals()
   localStorage.clear()
   sessionStorage.clear()
@@ -293,11 +317,127 @@ describe('sign-in', () => {
   it('explains that saved workspaces could not be opened when the device key is gone', async () => {
     const store = newStore()
     await store.create(sample())
+    const savedVault = localStorage.getItem(VAULT_KEY)
     resetVaultForTests(null)
     newStore({ keys: { get: async () => undefined, set: async () => {}, remove: async () => {} } })
     renderApp()
     expect(await screen.findByText(/could not be opened. Please sign in again/)).toBeInTheDocument()
     expect(window.location.hash).toBe('#/login')
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    expect(dialog).toHaveTextContent('This dialog does not erase anything')
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
+  })
+})
+
+describe('saved-session cache activation', () => {
+  const session = { mode: 'github', token: ACME, repo: 'acme/time-data', branch: 'main' } as const
+  const generation = 'workaddict.private-study-cache-epoch.v1'
+
+  it('restores a validated saved profile when the browser denies the IndexedDB getter', async () => {
+    const store = newStore()
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch: session.branch }, acmeToken)
+    await store.create(data)
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB')!
+    const getter = vi.fn(() => { throw new DOMException('Storage blocked', 'SecurityError') })
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, get: getter })
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId }))
+      expect(getter).toHaveBeenCalled()
+      expect(localStorage.getItem(generation)).toBeNull()
+    } finally { Object.defineProperty(globalThis, 'indexedDB', original) }
+  })
+
+  it('does not publish an in-flight saved sign-in after the signed-out vault is locked', async () => {
+    const store = await passwordStore(emptyVault())
+    const pause = pauseStudyCacheActivation()
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(result.current.state.status).toBe('loggedOut'))
+      let signingIn!: Promise<void>
+      await act(async () => { signingIn = result.current.login(session, { login: 'anna' }) })
+      await waitFor(() => expect(pause.activation).toHaveBeenCalledTimes(1))
+      expect(localStorage.getItem(generation)).not.toBeNull()
+      await act(async () => { await result.current.lock() })
+      expect(store.getSnapshot().status).toBe('locked')
+      expect(localStorage.getItem(generation)).toBeNull()
+      await act(async () => { pause.release(); await signingIn })
+      expect(result.current.state.status).toBe('loggedOut')
+      expect(sessionStorage.getItem('workaddict.session')).toBeNull()
+    } finally { pause.restore() }
+  })
+
+  it('does not restore a legacy session if the vault is forgotten during cache activation', async () => {
+    const store = newStore()
+    localStorage.setItem('workaddict.session', JSON.stringify(session))
+    const pause = pauseStudyCacheActivation()
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(pause.activation).toHaveBeenCalledTimes(1))
+      expect(result.current.state.status).toBe('loading')
+      await act(async () => {
+        localStorage.removeItem(VAULT_KEY)
+        await browserEnv().keys.remove()
+        window.dispatchEvent(new StorageEvent('storage', { key: VAULT_KEY }))
+      })
+      await act(async () => { pause.release() })
+      expect(result.current.state.status).toBe('loggedOut')
+      expect(store.getSnapshot()).toMatchObject({ status: 'none', data: null })
+      expect(localStorage.getItem('workaddict.session')).toBeNull()
+      expect(localStorage.getItem(generation)).toBeNull()
+    } finally { pause.restore() }
+  })
+
+  it.each([false, true])('validates the saved branch before replacing credentials (missing: %s)', async (missing) => {
+    const store = newStore()
+    const branch = 'study-term'
+    const newToken = 'github_pat_replacement'
+    setUsers({ [ACME]: 'anna', [newToken]: 'anna' })
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch }, acmeToken)
+    await store.create(data)
+    const repo = repos[0]!
+    const fetch = repo.fetch
+    const replacementRefs: string[] = []
+    repo.fetch = (input, init) => {
+      const url = new URL(String(input))
+      const fromReplacement = new Headers(init?.headers).get('Authorization') === `Bearer ${newToken}`
+      if (fromReplacement && url.pathname.includes('/git/ref/heads/')) replacementRefs.push(url.pathname)
+      if (url.pathname.endsWith(`/git/ref/heads/${branch}`)) {
+        if (fromReplacement && missing) return Promise.resolve(new Response('{}', { status: 404 }))
+        url.pathname = url.pathname.replace(/study-term$/, 'main')
+      }
+      return fetch(url.href, init)
+    }
+    const { result } = renderAuth()
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId, session: { branch } }))
+    const commits = repo.commits
+    await act(async () => {
+      const replacement = result.current.login({ ...session, token: newToken }, { login: 'anna', replaceProfileId: profileId })
+      if (missing) await expect(replacement).rejects.toMatchObject({ kind: 'notFound' })
+      else await replacement
+    })
+    expect(replacementRefs).toContain(`/repos/${session.repo}/git/ref/heads/${branch}`)
+    expect(replacementRefs).not.toContain(`/repos/${session.repo}/git/ref/heads/main`)
+    expect(repo.commits).toBe(commits)
+    const expectedToken = missing ? ACME : newToken
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId, session: { branch, token: expectedToken } }))
+    const saved = store.getSnapshot().data!
+    expect(tokenOf(saved, saved.profiles[0]!)?.token).toBe(expectedToken)
+  })
+
+  it('retires the old adapter when another tab replaces its token but validation fails', async () => {
+    const device = fakeDevice()
+    const remote = device.tab()
+    const local = device.tab()
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch: session.branch }, acmeToken)
+    await remote.create(data)
+    resetVaultForTests(local)
+    const { result } = renderAuth()
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId }))
+    await act(async () => { await remote.update((previous) => replaceToken(previous, profileId, { ...acmeToken, token: 'github_pat_denied' })) })
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'loggedOut', reason: 'tokenRejected' }))
+    remote.dispose()
   })
 })
 
@@ -343,18 +483,24 @@ describe('start page', () => {
     expect(store.getSnapshot().status).toBe('locked')
   })
 
-  it('resets after a forgotten password', async () => {
+  it('provides browser-only reset instructions after a forgotten password', async () => {
     const store = await passwordStore(sample())
     await store.lock()
+    const savedVault = localStorage.getItem(VAULT_KEY)
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Forgot password?' }))
     expect(screen.getByText(/Nothing changes on GitHub/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Reset workspaces' }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset workspaces' }))
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
-    expect(window.location.hash).toBe('#/login')
-    expect(localStorage.getItem(VAULT_KEY)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    const steps = within(dialog).getAllByRole('listitem')
+    expect(steps[0]).toHaveTextContent(`Close every tab, window, and installed app for ${window.location.origin}`)
+    expect(steps[1]).toHaveTextContent('clear site data')
+    expect(steps[2]).toHaveTextContent('Reopen Workaddict only after clearing is finished')
+    expect(within(dialog).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('heading', { name: 'Unlock your workspaces' })).toBeInTheDocument()
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
+    expect(store.getSnapshot().status).toBe('locked')
   })
 
   it('signs in without saving from the unlock screen', async () => {
@@ -368,6 +514,21 @@ describe('start page', () => {
 })
 
 describe('password in settings', () => {
+  it('offers browser reset guidance without clearing an active saved sign-in', async () => {
+    const store = newStore()
+    await store.create(sample())
+    renderApp('/settings')
+    fireEvent.click(await screen.findByText('Saved sign-ins and recovery', { selector: 'summary' }))
+    const savedVault = localStorage.getItem(VAULT_KEY)
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    expect(dialog).toHaveTextContent('This dialog does not erase anything')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(window.location.hash).toBe('#/settings')
+    expect(store.getSnapshot().status).toBe('unlocked')
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
+  })
+
   it('sets, changes and removes the password', async () => {
     const store = newStore()
     await store.create(sample())
@@ -612,6 +773,7 @@ describe('replacing a rejected token', () => {
     ;[data] = saveProfile(data, { repo: 'acme/other-data', branch: 'main' }, acmeToken, 1)
     await store.create(setRejected(data, ACME, true))
     setUsers({ github_pat_new: 'anna' })
+    repos[0]!.putRaw('README.md', 'Synthetic initialized repository')
     renderApp()
 
     fireEvent.click(await screen.findByRole('link', { name: /acme\/time-data.*Token rejected/ }))

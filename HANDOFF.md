@@ -1,8 +1,16 @@
 # Workaddict Study handoff
 
-## Timer and owner diagnostics candidate — December 13, 2026
+## Secure history cache candidate — December 13, 2026
 
-- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is reconciled with independently verified visibility release `b5b61ea`, and keeps Wrapped hidden in production. Review, exact-head CI, synthetic preview and Pages are separate gates.
+- Cache activation follows the existing authenticated adapter initialization and requires an unlocked saved profile with the verified GitHub login, private repository permissions, branch and matching credential. Persist only encrypted archive blobs referenced by the latest authorized Git tree; no cache writes back to study data. Architecture, performance and release evidence are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+- Saving a tab can promote its bounded eligible in-memory history to encrypted storage after profile authorization. The restart harness verifies actual ciphertext persistence before closing the preparatory browser and counts oversized-file fallback separately. The routine Chromium case reused all 288 eligible archive files; the 50,000-entry case reused all 255 eligible files and fetched the 45 larger files normally.
+- `STUDY_BENCH_CACHE_SCOPE=1` exercises same-browser account replacement, workspace switching, revoked access, sign-out and older-tab cache fencing against two synthetic repositories. It also runs in the full WebKit browser gate. A scoped browser pass does not replace the required main-targeted CI, security review, or deployment evidence.
+- The previous browser release continues using its memory cache and existing vault schema. Source rollback does not require a repository repair or a fresh sign-in. The new encrypted disk generation can be invalidated in Settings or by sign-out. See [SECURITY.md](SECURITY.md) for the same-origin limitations.
+- [PR #18](https://github.com/arne753/workaddict-study/pull/18) is reconciled with independently verified Release 3. Keep the saved-profile lock/forget, storage denial, existing diagnostics and both Wrapped build gates. Review and verify this exact candidate before deployment; `69fa1d0c` is the last verified Pages source for rollback.
+
+## Timer and owner diagnostics release — December 13, 2026
+
+- [PR #17](https://github.com/arne753/workaddict-study/pull/17) is live at `1.0.0-study.69fa1d0c`. Independent review and [exact-head CI](https://github.com/arne753/workaddict-study/actions/runs/49168464766) matched `b96fb88` and its [isolated preview](https://73cb61ee.workaddict-study-preview.pages.dev/). [Pages](https://github.com/arne753/workaddict-study/actions/runs/49169512848) and the public demo independently verified the served build and confirmed Wrapped remains hidden.
 - The title reads confirmed own timer and project data from the session query cache without setting a query function or making requests. Settings validates actual repository administrator permission and stores only bounded numeric size samples and allowlisted terminal sync error categories. Optional source metadata is requested only after a successful manual authorization check.
 
 ## Weekly Wrapped visibility follow-up — December 13, 2026

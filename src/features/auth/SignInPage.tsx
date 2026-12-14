@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { SiteFooter } from '../../components/SiteFooter'
 import { githubAppEnabled } from '../../config/github'
 import { useI18n } from '../../i18n'
+import { BrowserResetDialog } from '../profiles/BrowserResetDialog'
 import { ImportDialog } from '../profiles/ImportExport'
 import { useOpenRecentProfile } from '../profiles/profileNav'
 import { useVault } from '../profiles/vaultStore'
@@ -41,6 +42,7 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
   const [plain, setPlain] = useState(() => nav.plain === true)
   const gated = useVaultGate(plain)
   const [importing, setImporting] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const openRecent = useOpenRecentProfile()
   const inviteNotice = notice === 'invalidInvite' && <InvalidInviteNotice />
   const app = githubAppEnabled()
@@ -63,8 +65,13 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
         </div>
       )}
       {vaultStatus === 'unreadable' && (
-        <div className="banner banner-warning" role="note">
+        <div className="banner banner-warning stack" role="note">
           {t('profiles.deviceKeyLost')}
+          <div>
+            <button type="button" className="btn btn-sm" onClick={() => setResetting(true)}>
+              {t('profiles.reset')}
+            </button>
+          </div>
         </div>
       )}
       {reason === 'sessionExpired' && (
@@ -150,6 +157,7 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
       {importing && (
         <ImportDialog onClose={() => setImporting(false)} onImported={() => void openRecent()} />
       )}
+      {resetting && <BrowserResetDialog onClose={() => setResetting(false)} />}
       <SiteFooter />
     </div>
   )

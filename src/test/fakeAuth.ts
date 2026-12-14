@@ -13,7 +13,6 @@ export function fakeAuth(
     switchProfile: noop,
     lock: noop,
     removeProfile: noop,
-    forgetAll: noop,
     saveCurrentAsProfile: noop,
     ...overrides,
   }

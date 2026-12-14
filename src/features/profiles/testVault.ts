@@ -14,6 +14,7 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
   const tabs: { deliver: (msg: VaultMessage) => void; storage: () => void }[] = []
   let queue: Promise<unknown> = Promise.resolve()
 
+
   function tab(): VaultStore {
     const self: { deliver: (msg: VaultMessage) => void; storage: () => void } = {
       deliver: () => {},
@@ -70,6 +71,13 @@ export function fakeDevice(opts: { channel?: boolean; locks?: boolean; keysFail?
 
   const device = {
     tab,
+    forgetFromLegacyTab() {
+      storage.clear()
+      storedKey = undefined
+      tabs.forEach((tab) => tab.storage())
+      if (opts.channel !== false)
+        tabs.forEach((tab) => queueMicrotask(() => tab.deliver({ type: 'forget' })))
+    },
     storage,
     storedKey: () => storedKey,
     /** Puts a key in IndexedDB directly (seeding vaults of earlier versions). */

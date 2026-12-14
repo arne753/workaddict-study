@@ -75,15 +75,15 @@ The sign-in form SHALL offer "Stay signed in on this device" (checked by default
 - **THEN** the "Stay signed in on this device" option shows one short note that it is not meant for shared computers, and no mention of a password or encryption
 
 ### Requirement: Logout
-The system SHALL replace the single logout action with: "Lock" (defined in `profile-vault`, only for a vault with a password), "Sign out" for tab-only sessions, which removes the tab's token and clears cached data belonging to the session, "Remove this workspace", and "Forget all workspaces on this device" in Settings. "Forget all workspaces on this device" SHALL, after confirmation, remove the vault, the stored key, any plaintext session, the tab session and all cached repository data, and SHALL show the start page in every open tab.
+The system SHALL offer "Lock" (defined in `profile-vault`, only for a vault with a password), "Sign out" for tab-only sessions, which removes the tab's token and clears cached data belonging to the session, "Remove this workspace", and "Browser reset instructions" in Settings. Signing out or removing a workspace is not guaranteed device-wide credential erasure. The reset instructions SHALL require closing every tab, window, and installed app on the site origin before clearing that origin's site data using browser settings.
 
 #### Scenario: Tab-only sign out
 - **WHEN** a user in a tab-only session clicks "Sign out"
 - **THEN** the system removes the tab's credentials and cached data and shows the start page
 
-#### Scenario: Forget all
-- **WHEN** the user confirms "Forget all workspaces on this device"
-- **THEN** no token remains in `localStorage`, `sessionStorage` or IndexedDB, the blob cache is empty, and every open tab shows the start page
+#### Scenario: Browser reset instructions
+- **WHEN** the user opens "Browser reset instructions"
+- **THEN** the app explains that clearing site data affects the whole origin, does not affect GitHub, and must occur after all tabs are closed; the app makes no changes to saved workspaces or the active session
 
 ### Requirement: Data repository initialization
 The system SHALL initialize an empty data repository by creating `tracker.json` (with `schemaVersion`) and an empty `workspace.json` when they are absent. The new `workspace.json` SHALL contain `timeZone` set to the zone the browser reports, unless the browser reports UTC, in which case `timeZone` SHALL be omitted.

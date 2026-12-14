@@ -41,6 +41,12 @@ const de: Resources = {
     cacheSize: 'Geschätzte Blob-Größe im Arbeitsspeicher',
     cacheHits: 'Blob-Cache-Abfragen',
     cacheCounts: '{{hits}} Treffer · {{misses}} ohne Treffer',
+    diskCacheHits: 'Verschlüsselte Festplatten-Cache-Abfragen',
+    privateCacheTitle: 'Privater Verlaufs-Cache',
+    privateCacheNote: 'Gespeicherte Arbeitsbereiche können den verschlüsselten Verlauf nach der Zugriffsprüfung durch GitHub wiederverwenden. Das Leeren betrifft nur diesen Browser, nicht den Arbeitsbereich oder die gespeicherte Anmeldung.',
+    clearPrivateCache: 'Gespeicherten Verlauf leeren',
+    privateCacheCleared: 'Der alte Festplatten-Cache wird nicht mehr verwendet. Öffne den Arbeitsbereich erneut, um einen neuen Cache zu beginnen.',
+    privateCacheClearFailed: 'Der Browser hat das Leeren nicht zugelassen. Entferne den Cache in den Einstellungen für Website-Daten.',
     unavailable: 'Nicht verfügbar',
     unverified: 'Nicht aktuell',
     recentFailures: 'Letzte Synchronisierungsprobleme ({{count}})',
@@ -420,15 +426,15 @@ const de: Resources = {
     wrongPassword: 'Falsches Passwort',
     forgot: 'Passwort vergessen?',
     forgotText:
-      'Das Passwort lässt sich nicht wiederherstellen. Du kannst die Arbeitsbereiche auf diesem Gerät zurücksetzen und dich neu anmelden. Auf GitHub ändert sich nichts.',
-    reset: 'Arbeitsbereiche zurücksetzen',
-    resetConfirm:
-      'Alle gespeicherten Arbeitsbereiche, Anmeldungen und zwischengespeicherten Daten auf diesem Gerät löschen? Du musst dich neu anmelden. Auf GitHub ändert sich nichts.',
-    forgetAll: 'Alle Arbeitsbereiche auf diesem Gerät vergessen',
+      'Das Passwort lässt sich nicht wiederherstellen. Du kannst diesen Browser zurücksetzen und dich neu anmelden. Auf GitHub ändert sich nichts.',
+    reset: 'Anleitung zum Zurücksetzen im Browser',
     forgetHint:
-      'Entfernt alle gespeicherten Arbeitsbereiche und Anmeldungen, den gespeicherten Schlüssel und alle zwischengespeicherten Daten aus diesem Browser.',
-    forgetConfirm:
-      'Alle Arbeitsbereiche auf diesem Gerät vergessen? Alle offenen Tabs werden abgemeldet und du musst dich neu anmelden. Auf GitHub ändert sich nichts.',
+      'Schließe die App überall in diesem Browser, bevor du ihre Websitedaten löschst. So entfernst du alle gespeicherten Anmeldungen und lokalen Daten.',
+    browserResetTitle: 'Workaddict in diesem Browser zurücksetzen',
+    browserResetIntro: 'Dieser Dialog löscht nichts. Halte die Reihenfolge ein, damit ein älterer offener Tab keine Anmeldung erneut speichert.',
+    browserResetCloseTabs: 'Schließe in diesem Browserprofil alle Tabs, Fenster und installierten Apps für {{origin}}.',
+    browserResetClear: 'Lösche in den Browsereinstellungen alle Websitedaten für diese Adresse, einschließlich des lokalen Speichers und IndexedDB. Das löscht auch lokale Einstellungen und Daten anderer Apps unter dieser Adresse.',
+    browserResetReopen: 'Öffne Workaddict erst wieder, wenn das Löschen abgeschlossen ist. Melde dich bei Bedarf neu an. Deine GitHub-Berechtigung und deine Studiendaten bleiben unverändert.',
     setPassword: 'Mit Passwort sperren',
     setPasswordHint:
       'Für gemeinsam genutzte Computer: Die App fragt dann bei jedem Besuch nach dem Passwort.',

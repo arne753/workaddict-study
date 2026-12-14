@@ -218,11 +218,11 @@ For a vault with a password, Settings SHALL offer "Change password" and "Remove 
 - **THEN** the app opens the most recently used workspace without asking for a password
 
 ### Requirement: Reset after forgotten password
-"Forgot password?" SHALL explain that the password cannot be recovered and SHALL offer "Reset workspaces", which after confirmation deletes the vault, any stored key, the legacy remembered session and the cached repository data on this device, and shows the sign-in page. It SHALL state that nothing on GitHub changes.
+"Forgot password?" SHALL explain that the password cannot be recovered and SHALL offer "Browser reset instructions" as defined in `auth-and-workspace`. An unreadable device vault SHALL offer the same instructions. The app SHALL not erase the vault or report successful reset while other tabs could still hold an older application build.
 
 #### Scenario: Reset
-- **WHEN** the user confirms "Reset workspaces"
-- **THEN** `localStorage` no longer contains the vault, the IndexedDB key and blob cache are empty, and the sign-in page is shown
+- **WHEN** the user opens the reset instructions from the locked or unreadable state
+- **THEN** the instructions explain the browser-managed procedure and the app preserves the vault, the key and the current screen
 
 ### Requirement: Migration of passphrase vaults
 Vaults created by earlier versions SHALL keep working. A vault in "Stay unlocked on this device" mode SHALL be re-encrypted under a device key at the next start without asking, and its passphrase SHALL no longer be needed. A vault in "Ask on every visit" mode SHALL keep its passphrase as the password. After its first unlock, the app SHALL ask once whether to keep asking for the password or remove it.

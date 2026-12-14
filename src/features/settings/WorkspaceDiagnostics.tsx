@@ -94,6 +94,8 @@ export function WorkspaceDiagnostics() {
     ['cache', transport?.cache ? t(`technical.cacheMode.${transport.cache.mode}`) : availability, false],
     ['cacheSize', transport?.cache ? displaySize(transport.cache.bytes / 1000, lang) : availability, false],
     ['cacheHits', transport?.cache ? t('technical.cacheCounts', { hits: amount(transport.cache.hits), misses: amount(transport.cache.misses) }) : availability, false],
+    ['diskCacheHits', transport?.cache?.diskHits !== undefined ? t('technical.cacheCounts',
+      { hits: amount(transport.cache.diskHits), misses: amount(transport.cache.diskMisses) }) : availability, false],
   ] as const
   const stale = data && now - data.observedAt >= STALE_METADATA_MS
 

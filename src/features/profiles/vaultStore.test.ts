@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fakeDevice, settle, TEST_ITERATIONS } from './testVault'
 import {
   emptyVault,
@@ -11,7 +11,7 @@ import {
   type VaultData,
 } from './vault'
 import { deriveKey, newKdf } from './vaultCrypto'
-import { LEGACY_MODE_KEY, PASSWORD_ASKED_KEY } from './vaultStore'
+import { LEGACY_MODE_KEY, PASSWORD_ASKED_KEY, VaultLockedError } from './vaultStore'
 import { VAULT_KEY } from './vaultSync'
 
 const PASS = 'correct horse battery'
@@ -136,6 +136,23 @@ describe('vault store: device key', () => {
     expect(b.getSnapshot().data?.profiles.map((p) => p.repo)).toEqual(['globex/hours'])
   })
 
+  it('does not publish an update when browser storage discards the vault write', async () => {
+    const device = fakeDevice()
+    const tab = device.tab()
+    await tab.create(withAcme())
+    const before = tab.getSnapshot().data
+    const persisted = device.storage.get(VAULT_KEY)
+    const listener = vi.fn()
+    tab.onEvent(listener)
+    const denied = vi.spyOn(device.storage, 'set').mockReturnValue(device.storage)
+    try {
+      await expect(tab.update(() => emptyVault())).rejects.toThrow('could not be written')
+      expect(tab.getSnapshot().data).toBe(before)
+      expect(device.storage.get(VAULT_KEY)).toBe(persisted)
+      expect(listener).not.toHaveBeenCalled()
+    } finally { denied.mockRestore() }
+  })
+
   it('keeps both changes of concurrent writes', async () => {
     const device = fakeDevice()
     const a = device.tab()
@@ -202,6 +219,25 @@ describe('vault store: password', () => {
     expect(afterRestart.getSnapshot().askKeepPassword).toBe(false)
   })
 
+  it.each(['adopt', 'setPassword'] as const)('keeps the existing vault and device key when %s cannot persist a replacement', async (action) => {
+    const device = fakeDevice()
+    const tab = device.tab()
+    await tab.create(withAcme())
+    const originalKey = device.storedKey()
+    const originalVault = device.storage.get(VAULT_KEY)
+    const originalData = tab.getSnapshot().data
+    const denied = vi.spyOn(device.storage, 'set').mockReturnValue(device.storage)
+    try {
+      const replacement = action === 'adopt' ? tab.adopt(emptyVault()) : tab.setPassword(PASS)
+      await expect(replacement).rejects.toThrow('could not be written')
+      expect(device.storage.get(VAULT_KEY)).toBe(originalVault)
+      expect(device.storedKey()).toBe(originalKey)
+    } finally { denied.mockRestore() }
+    const reopened = device.tab()
+    await reopened.init()
+    expect(reopened.getSnapshot()).toMatchObject({ status: 'unlocked', protection: 'device', data: originalData })
+  })
+
   it('keeps other tabs unlocked when a password is set', async () => {
     const device = fakeDevice()
     const a = device.tab()
@@ -229,6 +265,56 @@ describe('vault store: password', () => {
     expect(a.getSnapshot().status).toBe('locked')
     expect(b.getSnapshot().status).toBe('locked')
     expect(events).toContain('locked')
+  })
+
+  it.each(['lock', 'forget'] as const)('rejects a pending cross-tab key adoption after %s', async (action) => {
+    const device = fakeDevice()
+    const sender = device.tab()
+    await sender.create(withAcme())
+    await sender.setPassword(PASS)
+    const encrypted = (await sender.sealStudyCache('synthetic-history', 'synthetic private data'))!
+    const receiver = device.tab()
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const decrypting = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      await held
+      return decrypt(...args)
+    })
+    const initializing = receiver.init()
+    try {
+      await vi.waitFor(() => expect(decrypting).toHaveBeenCalled())
+      if (action === 'lock') await sender.lock()
+      else device.forgetFromLegacyTab()
+      await initializing
+      release()
+      await settle()
+      expect(receiver.getSnapshot()).toMatchObject({ status: action === 'lock' ? 'locked' : 'none', data: null, ready: true })
+      expect(await receiver.openStudyCache('synthetic-history', encrypted)).toBeUndefined()
+    } finally { release(); decrypting.mockRestore() }
+    if (action === 'lock') expect(await receiver.unlock(PASS)).toBe(true)
+  })
+
+  it('does not republish a vault when another tab forgets it while an update is sealing', async () => {
+    const device = fakeDevice()
+    const writer = device.tab()
+    await writer.create(withAcme())
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const sealing = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => {
+      await held
+      return encrypt(...args)
+    })
+    const update = writer.update(() => emptyVault()).then(() => null, (error: unknown) => error)
+    try {
+      await vi.waitFor(() => expect(sealing).toHaveBeenCalled())
+      device.forgetFromLegacyTab()
+      release()
+      expect(await update).toBeInstanceOf(VaultLockedError)
+      expect(device.storage.has(VAULT_KEY)).toBe(false)
+      expect(writer.getSnapshot()).toMatchObject({ status: 'none', data: null })
+    } finally { release(); sealing.mockRestore() }
   })
 
   it('shares the unlocked state with a new tab', async () => {
@@ -287,7 +373,7 @@ describe('vault store: password', () => {
     expect(afterRestart.getSnapshot()).toMatchObject({ status: 'unlocked', protection: 'device' })
   })
 
-  it('forget removes everything and tells other tabs', async () => {
+  it('invalidates active vaults when a previous-release tab sends a reset notification', async () => {
     const device = fakeDevice()
     const a = device.tab()
     const b = device.tab()
@@ -295,7 +381,7 @@ describe('vault store: password', () => {
     await settle()
     const events: string[] = []
     b.onEvent((e) => events.push(e))
-    await a.forget()
+    device.forgetFromLegacyTab()
     await settle()
     expect(device.storage.size).toBe(0)
     expect(device.storedKey()).toBeUndefined()

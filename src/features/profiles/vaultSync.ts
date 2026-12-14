@@ -16,7 +16,7 @@ export type VaultMessage =
   | { type: 'key'; key: CryptoKey }
   | { type: 'locked' }
   | { type: 'changed'; rev: number }
-  /** "Forget all workspaces": every tab signs out, including tab-only sessions. */
+  /** A legacy tab's reset notification; receiving tabs invalidate their sessions. */
   | { type: 'forget' }
 
 export interface VaultEnv {

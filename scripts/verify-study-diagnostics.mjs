@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const DATA_METADATA = 'GET /repos/synthetic/study-benchmark'
@@ -101,6 +101,8 @@ export async function verifyStudyDiagnostics({ dashboardFixture, dashboardDate, 
       }
     }
 
+    if (screenshotDir) await writeFile(join(screenshotDir, 'tab-timer-synthetic.txt'),
+      `Read from the synthetic browser tab title. No production records used.\n\nRunning: ${title}\nLocal tick: ${afterLocalTick}\nConfirmed remote project: ${afterRemoteChange}\nAfter stop: ${afterStop}\n`)
     api.admins.delete('student-1')
     await panel.getByRole('button', { name: 'Check repository sizes' }).click()
     await panel.waitFor({ state: 'hidden' })
