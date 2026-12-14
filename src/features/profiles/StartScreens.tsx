@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { useI18n } from '../../i18n'
 import { useAuth, type LogoutReason } from '../auth/AuthContext'
