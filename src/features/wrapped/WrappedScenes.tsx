@@ -42,7 +42,8 @@ function awardScore(award: WrappedAward, winner: WrappedWinner, t: Translate, la
     case 'allRounder': return t('wrapped.awards.meaningfulCount', { count: winner.score })
     case 'specialist': return `${new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(winner.score)} · ${
       formatHM(winner.actual ?? 0)} · ${winner.projectId ? project(winner.projectId).name : ''}`
-    case 'comeback': return `+${formatHM(winner.score)} · ${winner.previous ? formatHM(winner.previous) : t('advancedStats.newActivity')} → ${formatHM(winner.actual ?? 0)}`
+    case 'comeback': return `+${formatHM(winner.score)} · ${formatHM(winner.previous ?? 0)} → ${formatHM(winner.actual ?? 0)}${
+      winner.previous === 0 ? ` · ${t('advancedStats.newActivity')}` : ''}`
     case 'recordBreaker': return `+${formatHM(winner.score)} · ${formatHM(winner.previous ?? 0)} → ${formatHM(winner.actual ?? 0)}`
     default: return formatHM(winner.score)
   }
@@ -60,7 +61,11 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
   const group = personal.groups.find(({ id }) => id === groupId)
   const peak = personal.rhythm.peakHour
   const personality = personal.personality
-  const movement = personal.rank && personal.priorRank ? personal.priorRank.rank - personal.rank.rank : null
+  const position = group ? group.rank : personal.rank?.rank ?? null
+  const previousPosition = group ? group.priorRank : personal.priorRank?.rank ?? null
+  const rankedParticipants = group?.participants ?? team.members
+  const progression = group?.progression ?? personal.progression
+  const movement = position !== null && previousPosition !== null ? previousPosition - position : null
 
   switch (slide) {
     case 'total': return <div className="wrapped-reveal">
@@ -136,15 +141,16 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
           <option value="">{t('wrapped.teamRank')}</option>
           {personal.groups.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>}
-        <p className="wrapped-position">{group ? (group.rank ? `#${group.rank}` : '—') : `#${personal.rank.rank}`}</p>
-        <p>{t('wrapped.rankParticipants', { count: group?.participants ?? team.members })}</p>
-        {!group && personal.priorRank && movement !== null && <p>
-          {t('wrapped.previousRank', { rank: personal.priorRank.rank, current: personal.rank.rank })} · {t(
+        <p className="wrapped-position">{position === null ? '—' : `#${position}`}</p>
+        <p>{t('wrapped.rankParticipants', { count: rankedParticipants })}</p>
+        {movement !== null && <p>
+          {t('wrapped.previousRank', { rank: previousPosition, current: position })} · {t(
             movement > 0 ? 'wrapped.rankUp' : movement < 0 ? 'wrapped.rankDown' : 'wrapped.rankUnchanged', { count: Math.abs(movement) })}
         </p>}
-        {group ? <p className="wrapped-muted">{t('wrapped.currentRoster')}</p> : personal.progression.length > 0 &&
+        {group && <p className="wrapped-muted">{t('wrapped.currentRoster')}</p>}
+        {position !== null && progression.length > 0 &&
           <ol className="wrapped-progression" aria-label={t('wrapped.rankTimeline')}>
-            {[...personal.progression, { start: recap.week.start, rank: personal.rank.rank, participants: team.members }].map((point) => <li key={point.start}>
+            {[...progression, { start: recap.week.start, rank: position, participants: rankedParticipants }].map((point) => <li key={point.start}>
               <span>{format(point.start, 'd MMM', { locale }, zone)}</span><b>#{point.rank}</b><span>{t('wrapped.rankParticipants', { count: point.participants })}</span>
             </li>)}
           </ol>}
@@ -187,6 +193,7 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
           <div><dt>{t('wrapped.participants')}</dt><dd>{team.members}</dd></div>
           <div><dt>{t('advancedStats.sessions')}</dt><dd>{team.sessions}</dd></div>
           <div><dt>{t('stats.projects')}</dt><dd>{team.projects.length}</dd></div>
+          {team.previous !== null && <div><dt>{t('wrapped.priorWeek')}</dt><dd>{formatHM(team.previous)}</dd></div>}
           {team.projects[0] && <div><dt>{t('advancedStats.topProject')}</dt><dd>{project(team.projects[0].id).name}</dd></div>}
         </dl>
         {leaders.length > 0 && <ol className="wrapped-leaderboard" aria-label={t('wrapped.leaderboard')}>

@@ -1,4 +1,4 @@
-import { format, startOfDay } from '../../domain/zoned'
+import { format } from '../../domain/zoned'
 import { memo, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
@@ -46,8 +46,9 @@ import { useTimerDescription } from './useTimerDescription'
 import { DescriptionStatus } from './DescriptionStatus'
 import { TipButton } from '../../components/InfoTip'
 import { ProjectBreakdownBar } from './ProjectBreakdownBar'
-import WrappedEntry from '../wrapped/WrappedEntry'
 import { useDashboardDiagnostics } from '../settings/useDashboardDiagnostics'
+import DashboardWrapped from '../wrapped/DashboardWrapped'
+import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -72,8 +73,6 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
   const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
-  const recapZone = lookups.workspace?.timeZone ?? zone
-  const recapToday = recapZone === zone ? today : startOfDay(now, recapZone)
   const totals = useMemo(
     () => history.data && teamHistory(history.data, range, today),
     [history.data, range, today],
@@ -114,9 +113,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   const canAct = access.can('stopOthersTimer') && !adapter.readOnly
   const tracking = rows.filter((r) => r.timer).length
   const error = timers.error ?? history.error ?? lookups.error
-  const paused = timers.isPaused || history.isPaused || lookups.isPaused
-  const recapDataProblem = showPageHeader && adapter.dataProblems().some(({ path }) =>
-    path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
+  const paused = timers.isPaused || history.fetchStatus === 'paused' || lookups.isPaused
   const syncIssue = paused || isStorageError(error, 'offline') ? t('study.offline') : error ? errorText(error) : null
   const live = ready && lastSync !== undefined && !syncIssue
   const retry = () => {
@@ -149,9 +146,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
         </div>
       </div>
     )}
-    {showPageHeader && lookups.workspace && <WrappedEntry today={recapToday.getTime()} zone={recapZone} workspace={lookups.workspace}
-      entries={history.data} timers={timers.confirmed} verified={ready && !error && !paused && !recapDataProblem}
-      waiting={history.isPending && !paused} />}
+    {weeklyWrappedEnabled && showPageHeader && lookups.workspace &&
+      <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready} blocked={Boolean(error) || paused} paused={paused} />}
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>

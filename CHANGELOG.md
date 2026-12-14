@@ -5,22 +5,38 @@
 - After verifying a saved workspace and its Git tree, reuse eligible encrypted immutable study history from the same account, repository and branch. Keep current timers and writable data on their existing authenticated paths.
 - When saving an already verified tab, encrypt eligible history it already loaded so the next restart can reuse it without refetching unchanged files.
 - Bound local storage and fall back when cache data is missing, old, inaccessible or corrupt. Settings can invalidate the disk cache without stopping timers or removing saved sign-ins.
+- Keep an in-progress saved sign-in from reopening after a lock or forget action; fall back to memory when the storage API is blocked.
 
-## Browser-tab timer and owner diagnostics — unreleased
+## Browser-tab timer and owner diagnostics — 2026-12-13
 
-- The browser tab shows the confirmed timer's elapsed time and project. It catches up when the tab regains focus and restores the normal title after the timer stops or the workspace closes.
-- Repository administrators can inspect storage size, local size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+- The browser tab shows the confirmed timer's elapsed time and project. It catches up on focus and restores the normal title after the timer stops or the workspace changes.
+- Repository administrators can inspect storage size, sampled size history, loaded workspace counts, sync status, and request/cache diagnostics without downloading the archive. Existing API quota and rate-limit warnings remain separate.
+- Recent read failures stay visible after recovery, with only a timestamp, source category and safe error label retained for the session.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49169512848) as `1.0.0-study.69fa1d0c`. Weekly Wrapped remains hidden in production.
 
-## Weekly Wrapped — unreleased
+## Weekly Wrapped visibility follow-up — 2026-12-13
+
+- Temporarily hide Weekly Wrapped, its announcement and archive in production. Keep the complete implementation available for synthetic preview review.
+- The next preview recap publishes at Monday 07:00 in the workspace time zone, with the previous published week still available before then. Opening the recap replaces the prominent announcement with Replay. This schedule does not enable production access.
+- Verified on [GitHub Pages](https://github.com/arne753/workaddict-study/actions/runs/49167610062) as `1.0.0-study.b5b61ea5`. The new build takes effect on load; already-open older tabs need a reload.
+
+## Weekly Wrapped — 2026-12-13
+
+- Keep ranks, awards and share images provisional until confirmed timers and history agree, including after a timer stops across a week boundary.
 
 - Open a personalized recap of the previous complete workspace week from Dashboard. See your study time, projects, rhythm, personal bests, rankings, and team awards in a keyboard- and swipe-navigable story.
+- Compare the previous week's rank and recent ranking history in each of your study groups. Archived comparisons use the current membership and leave nonparticipants unranked.
 - Revisit prior weeks in the archive and download or share a locally generated personal 9:16 poster. Recaps reuse existing history, reflect confirmed corrections, and withhold verified standings and awards when data is provisional.
+- Initial production rollout verified at `1.0.0-study.0c0429a5`; production visibility is managed by the follow-up above.
 
-## Advanced Statistics — unreleased
+## Advanced Statistics — 2026-12-13
 
 - Replace the individual entries table with elapsed-time statistics: session metrics, local-day streaks, previous-period comparisons, cumulative member lines, hourly and annual heatmaps, weekday averages, and session-duration buckets.
 - Extend the sortable project breakdown with session counts and durations, study days, and recent activity. Keep archived and removed project history visible.
 - Retain the original date and team filters, summary, charts, member breakdown, and reports. Individual sessions remain in Tracker, Calendar, and exports. Advanced views use the same read-only history and timer queries.
+- Use the workspace reporting time zone consistently for Statistics date ranges, KPIs, chart labels, and CSV, ODS, XLSX, and PDF exports. The device override still applies elsewhere and remains the report fallback for workspaces without a configured zone.
+- Speed up cached Statistics filter changes by reusing axis labels and settings while refreshing chart values.
+- Keep comparisons monotonic through clock changes, flag partial history as provisional, and prevent older browsers from widening historical-project selections on rollback.
 
 ## Dashboard loading and recovery — 2026-12-09
 

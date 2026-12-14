@@ -39,6 +39,16 @@ export interface TimerTarget {
   timerId: string
 }
 
+export interface StudyHistorySnapshot {
+  entries: TimeEntry[]
+  timerRevision: string
+}
+
+export interface StudyTimerSnapshot {
+  timers: RunningTimer[]
+  timerRevision: string
+}
+
 /**
  * The only way the app reads or writes data. UI code must not talk to GitHub directly,
  * so a different backend can replace the implementation.
@@ -62,6 +72,9 @@ export interface StorageAdapter {
   /** Entries of all members whose start lies within the range (inclusive). */
   listEntries(range: DateRange): Promise<TimeEntry[]>
   listAllEntries(): Promise<TimeEntry[]>
+  invalidateEntrySnapshot(): void
+  listStudyHistory(fresh?: boolean): Promise<StudyHistorySnapshot>
+  listStudyTimers(): Promise<StudyTimerSnapshot>
   /**
    * Creates or updates an entry. Other members' entries need the editor role; the entry keeps
    * its login. Pass the previously stored start when editing.
@@ -160,7 +173,7 @@ export interface ImportData {
 /** Minimal file-level store the repository adapter is built on. */
 export interface FileStore {
   /** Snapshot of all file paths → content version (blob SHA). */
-  listFiles(): Promise<Map<string, string>>
+  listFiles(fresh?: boolean): Promise<Map<string, string>>
   listTimerFiles?(): Promise<Map<string, string>>
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>

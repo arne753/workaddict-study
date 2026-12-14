@@ -1,10 +1,14 @@
-import { QueryClient } from '@tanstack/react-query'
-import { act, waitFor } from '@testing-library/react'
+import { QueryClient, useQueryClient } from '@tanstack/react-query'
+import { act, render, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SessionQueries } from '../../app/SessionQueries'
 import type { RunningTimer } from '../../domain/types'
 import '../../i18n'
-import { createMemoryAdapter, MemoryFileStore } from '../../storage'
+import { createMemoryAdapter, MemoryFileStore, type StorageAdapter } from '../../storage'
+import { fakeAuth } from '../../test/fakeAuth'
 import { renderWithSession } from '../../test/renderWithSession'
+import { AuthContext } from '../auth/AuthContext'
 import { useTimerTitle } from './useTimerTitle'
 import { keys } from '../data/hooks'
 
@@ -40,6 +44,16 @@ describe('timer in the tab title', () => {
     document.title = 'Workaddict'
   })
 
+  it('observes cache updates without replacing the existing timer query function', async () => {
+    const { qc } = await setup([])
+    const read = vi.fn(async () => [timer('alice', 120_000)])
+    await act(async () => { await qc.fetchQuery({ queryKey: keys.timers, queryFn: read }) })
+    await waitFor(() => expect(document.title).toMatch(/00:02:\d\d/))
+    await act(async () => { await qc.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(qc.getQueryState(keys.timers)?.status).toBe('success')
+  })
+
   it('shows the elapsed time of the own running timer', async () => {
     document.title = 'Normal'
     const own = timer('alice', (3600 + 23 * 60 + 45) * 1000)
@@ -60,6 +74,26 @@ describe('timer in the tab title', () => {
     await waitFor(() => expect(document.title).toMatch(/^00:01:/))
     view.unmount()
     expect(document.title).toBe('Normal')
+  })
+
+  it('does not keep a title from the previous workspace for the same login', async () => {
+    function ConfirmedTimer({ own }: { own?: RunningTimer }) {
+      const client = useQueryClient()
+      useEffect(() => {
+        if (own) client.setQueryData(keys.timers, [own])
+      }, [client, own])
+      return <Probe />
+    }
+    const workspace = (adapter: StorageAdapter, own?: RunningTimer) => (
+      <AuthContext.Provider value={fakeAuth({ status: 'ready', session: { mode: 'demo' }, adapter, user: alice })}>
+        <SessionQueries><ConfirmedTimer own={own} /></SessionQueries>
+      </AuthContext.Provider>
+    )
+    document.title = 'Normal'
+    const { rerender } = render(workspace(createMemoryAdapter(alice), timer('alice', 60_000)))
+    await waitFor(() => expect(document.title).toMatch(/^00:01:/))
+    rerender(workspace(createMemoryAdapter(alice)))
+    await waitFor(() => expect(document.title).toBe('Normal'))
   })
 
   it("ignores another member's timer", async () => {

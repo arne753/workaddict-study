@@ -87,7 +87,11 @@ export const privateStudyDisk = {
         const request = store.index('savedAt').openCursor()
         request.onsuccess = () => {
           const cursor = request.result
-          if (!cursor || (overflow === 0 && Number(cursor.key) >= now - MAX_BLOB_AGE_MS)) return
+          if (!cursor) {
+            if (overflow > 0) store.clear()
+            return
+          }
+          if (overflow === 0 && Number(cursor.key) >= now - MAX_BLOB_AGE_MS) return
           cursor.delete()
           overflow = Math.max(0, overflow - 1)
           cursor.continue()

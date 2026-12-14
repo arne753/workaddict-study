@@ -1,5 +1,5 @@
 import { waitFor } from '@testing-library/react'
-import { createStore, entries, set } from 'idb-keyval'
+import { createStore, entries, set, setMany } from 'idb-keyval'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeDevice } from './testVault'
 import { gitBlobSha } from '../../storage/github/githubStore'
@@ -167,5 +167,12 @@ describe('authenticated encrypted blob reuse', () => {
     const saved = await stored()
     expect(saved).toHaveLength(MAX_CACHE_BLOBS)
     expect(saved.some(([key]) => key === 'test0')).toBe(false)
+  })
+
+  it('discards the disposable database contents when unindexed records prevent bounded eviction', async () => {
+    await setMany(Array.from({ length: MAX_CACHE_BLOBS + 1 }, (_unused, index) => [`malformed-${index}`, {}]), store())
+    const now = Date.now()
+    await privateStudyDisk.store(new Map([['valid', { version: 1, savedAt: now, iv: new Uint8Array(12), data: new ArrayBuffer(16) }]]), now)
+    expect(await stored()).toEqual([])
   })
 })

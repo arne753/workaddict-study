@@ -4,7 +4,7 @@ import type { BlobCache } from './blobCache'
 import { GitHubClient } from './client'
 import { FakeGitHub } from './fakeGitHub'
 import { gitBlobSha } from './githubStore'
-import { checkLogin, createGitHubAdapter } from './githubAdapter'
+import { checkLogin, createGitHubAdapter, refreshRepositoryMeasurements } from './githubAdapter'
 
 function memoryCache(): BlobCache {
   const m = new Map<string, string>()
@@ -207,6 +207,36 @@ describe('GitHub adapter specifics', () => {
     expect(await viewer.listAllEntries()).toMatchObject([{ description: 'Updated', projectId: 'physics' }])
   })
 
+  it('can reconcile a timer stop against the observed revision instead of a still-cached archive tree', async () => {
+    const gh = fake()
+    const writer = adapterFor(gh, 'tok-a')
+    await writer.init()
+    await writer.startTimer({ description: 'Crossing session', projectId: null, tagIds: [] })
+    const start = Date.now()
+    let instant = start
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => instant)
+    const fetch = gh.fetch
+    gh.fetch = (input, init) => {
+      if (String(input).includes('/git/trees/')) instant = Math.max(instant, start + 1000)
+      return fetch(input, init)
+    }
+    try {
+      const viewer = adapterFor(gh, 'tok-b', { treeTtlMs: 2000 })
+      const initial = await viewer.listStudyHistory()
+      expect(initial.entries).toEqual([])
+      expect((await viewer.listStudyTimers()).timerRevision).toBe(initial.timerRevision)
+      await writer.stopTimer()
+      instant = start + 2100
+      const live = await viewer.listStudyTimers()
+      expect(live.timers).toEqual([])
+      expect(live.timerRevision).not.toBe(initial.timerRevision)
+      expect((await viewer.listStudyHistory()).timerRevision).toBe(initial.timerRevision)
+      const refreshed = await viewer.listStudyHistory(true)
+      expect(refreshed.timerRevision).toBe(live.timerRevision)
+      expect(refreshed.entries).toMatchObject([{ description: 'Crossing session' }])
+    } finally { clock.mockRestore() }
+  })
+
   it('re-reads a concurrent description edit and saves it in the atomic stop', async () => {
     const gh = fake()
     const writer = adapterFor(gh, 'tok-a')
@@ -392,6 +422,7 @@ describe('GitHub adapter specifics', () => {
   it("treats a personal repository's owner as admin even without a permissions object", async () => {
     const gh = new FakeGitHub('carol', 'data')
     gh.users = { 'tok-c': 'carol', 'tok-b': 'bob' }
+    gh.accounts.carol = 'User'
     const orig = gh.fetch
     gh.fetch = async (input, init) => {
       const res = await orig(input, init)
@@ -409,6 +440,27 @@ describe('GitHub adapter specifics', () => {
       role: 'worker',
       owner: false,
     })
+  })
+
+  it('does not use the personal owner name to override an explicit administrator denial', async () => {
+    const gh = new FakeGitHub('carol', 'data')
+    gh.users = { 'tok-c': 'carol' }
+    gh.accounts.carol = 'User'
+    expect(await adapterFor(gh, 'tok-c').getAccess()).toMatchObject({ login: 'carol', owner: false })
+  })
+
+  it('revokes cached diagnostics access when GitHub denies the metadata refresh', async () => {
+    const gh = fake()
+    let denied = false
+    const fetch = gh.fetch
+    gh.fetch = (input, init) => denied && new URL(String(input)).pathname === '/repos/team/data'
+      ? Promise.resolve(new Response('{}', { status: 404 })) : fetch(input, init)
+    const adapter = adapterFor(gh, 'tok-a')
+    expect(await adapter.getAccess()).toMatchObject({ owner: true })
+    denied = true
+    await expect(refreshRepositoryMeasurements(adapter)).rejects.toMatchObject({ kind: 'notFound' })
+    expect(await adapter.getAccess()).toMatchObject({ owner: false })
+    expect(gh.log).not.toContain('GET /repos/arne753/workaddict-study')
   })
 
   it('marks collaborators with admin permission as owners', async () => {

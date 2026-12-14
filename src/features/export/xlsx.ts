@@ -1,9 +1,9 @@
-import { format, wallClock } from '../../domain/zoned'
+import { wallClock } from '../../domain/zoned'
 import { issueUrl } from '../../domain/issueRef'
 import type { Worksheet } from 'exceljs'
 import type { BreakdownRow } from '../stats/stats'
 import { downloadBlob } from './download'
-import { shortDateParts, type DatePart, type Report } from './report'
+import { reportFileName, reportTitle, shortDateParts, type DatePart, type Report } from './report'
 
 const HOUR = 3_600_000
 
@@ -11,8 +11,8 @@ const HOUR = 3_600_000
  * exceljs writes Date cells as UTC. Shift the wall-clock time of the effective time zone into
  * UTC so Excel shows the same date and time the user sees in the app.
  */
-export function excelDate(d: Date): Date {
-  const w = wallClock(d)
+export function excelDate(d: Date, zone?: string): Date {
+  const w = wallClock(d, zone)
   return new Date(Date.UTC(w.year, w.month, w.day, w.hours, w.minutes, w.seconds))
 }
 
@@ -52,7 +52,7 @@ export async function xlsxWorkbook(r: Report) {
     default?: typeof import('exceljs')
   }
   const Excel = mod.default ?? mod
-  const { t, locale } = r
+  const { t, locale, zone } = r
   const dateFmt = xlsxDateFormat(shortDateParts(locale))
   const timeFmt = xlsxTimeFormat(r.timeFormat)
   const wb = new Excel.Workbook()
@@ -66,15 +66,13 @@ export async function xlsxWorkbook(r: Report) {
     // Sized for the numbers and the date; the filter text runs on into the empty columns.
     { key: 'v', width: 20 },
   ]
-  const title = summary.addRow([
-    `${t('exports.reportTitle')} ${format(r.range.from, 'P', { locale })} – ${format(r.range.to, 'P', { locale })}`,
-  ])
+  const title = summary.addRow([reportTitle(r)])
   title.font = { bold: true, size: 12 }
   summary.addRow([t('exports.filtersLabel'), r.filtersText])
   summary.addRow([`${t('stats.total')} (${t('exports.hours')})`, r.summary.totalMs / HOUR]).getCell(2).numFmt = '0.00'
   summary.addRow([t('stats.entryCount'), r.summary.count])
   summary.addRow([`${t('stats.avgPerDay')} (${t('exports.hours')})`, r.summary.avgPerDayMs / HOUR]).getCell(2).numFmt = '0.00'
-  summary.addRow([t('exports.generated', { date: '' }).trim(), excelDate(new Date())]).getCell(2).numFmt =
+  summary.addRow([t('exports.generated', { date: '' }).trim(), excelDate(new Date(), zone)]).getCell(2).numFmt =
     `${dateFmt} ${timeFmt}`
   summary.getColumn(2).alignment = { horizontal: 'left' }
 
@@ -93,9 +91,9 @@ export async function xlsxWorkbook(r: Report) {
   ]
   for (const e of r.entries) {
     entries.addRow({
-      date: excelDate(e.start),
-      start: excelDate(e.start),
-      end: excelDate(e.end),
+      date: excelDate(e.start, zone),
+      start: excelDate(e.start, zone),
+      end: excelDate(e.end, zone),
       member: e.member,
       project: e.project,
       tags: e.tags,
@@ -127,6 +125,6 @@ export async function exportXlsx(r: Report) {
   const buffer = await (await xlsxWorkbook(r)).xlsx.writeBuffer()
   downloadBlob(
     new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-    `time-report_${format(r.range.from, 'yyyy-MM-dd')}_${format(r.range.to, 'yyyy-MM-dd')}.xlsx`,
+    reportFileName(r, 'xlsx'),
   )
 }

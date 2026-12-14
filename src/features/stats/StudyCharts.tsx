@@ -10,6 +10,9 @@ import { useWeekdays } from './useWeekdays'
 const MEMBER_COLORS = ['#008777', '#bd4a8f', '#cb6300', '#3785c3']
 const MEMBER_LIMIT = MEMBER_COLORS.length
 const TOOLTIP = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text)', fontSize: 13 }
+const AXIS_TICK = { fill: 'var(--text-muted)', fontSize: 12 }
+const CHART_MARGIN = { top: 8, right: 12, left: 0, bottom: 8 }
+const HOURS_TICK = (value: number) => `${value} h`
 
 interface PeriodSeries {
   window: StudyWindow
@@ -68,10 +71,10 @@ export function CumulativeChart({ current, previous, members, unit, zone, resolu
       </div>
       {points.length && displayed ? <div className="study-cumulative-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} accessibilityLayer margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
+          <LineChart data={points} accessibilityLayer margin={CHART_MARGIN}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="label" minTickGap={28} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
-            <YAxis width={47} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} tickFormatter={(value: number) => `${value} h`} />
+            <XAxis dataKey="label" minTickGap={28} tick={AXIS_TICK} />
+            <YAxis width={47} tick={AXIS_TICK} tickFormatter={HOURS_TICK} />
             <Tooltip contentStyle={TOOLTIP} labelFormatter={(label, payload) =>
               (payload?.[0]?.payload as { title?: string } | undefined)?.title ?? label}
               formatter={(value) => formatHM(Number(value) * HOUR_MS)} />

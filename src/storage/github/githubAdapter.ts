@@ -35,6 +35,7 @@ const ADMIN_TTL_MS = 60_000
 
 export class GitHubIdentity implements Identity {
   private admin: { value: boolean; at: number } | null = null
+  private adminRevision = 0
   private metadata: { at: number; repo: GitHubRepoInfo } | null = null
   private user: Promise<Member> | null = null
 
@@ -64,11 +65,23 @@ export class GitHubIdentity implements Identity {
   peekMetadata() { return this.metadata }
 
   async refreshAdminMetadata() {
-    const [{ login }, repo] = await Promise.all([this.getCurrentUser(), this.repoInfo(true)])
-    const allowed = isAdminOf(this.owner, login, repo.permissions)
-    this.admin = { at: this.now(), value: allowed }
-    if (!allowed) throw new StorageError('forbidden')
-    return this.metadata
+    const revision = ++this.adminRevision
+    try {
+      const [{ login }, repo] = await Promise.all([this.getCurrentUser(), this.repoInfo(true)])
+      if (revision !== this.adminRevision || !isAdminOf(login, repo.permissions, undefined, repo.owner)) {
+        throw new StorageError('forbidden')
+      }
+      this.admin = { at: this.now(), value: true }
+      return this.metadata
+    } catch (error) {
+      if (revision === this.adminRevision && (isStorageError(error, 'forbidden') || isStorageError(error, 'notFound') ||
+          isStorageError(error, 'auth') || isStorageError(error, 'publicRepo'))) {
+        this.metadata = null
+        this.admin = { at: this.now(), value: false }
+        this.adminRevision += 1
+      }
+      throw error
+    }
   }
 
   getCurrentUser(): Promise<Member> {
@@ -90,7 +103,7 @@ export class GitHubIdentity implements Identity {
       return users.map((u) => ({
         login: u.login,
         avatarUrl: u.avatar_url,
-        admin: isAdminOf(this.owner, u.login, u.permissions, u.role_name),
+        admin: isAdminOf(u.login, u.permissions, u.role_name),
       }))
     } catch (e) {
       if (isStorageError(e, 'forbidden') || isStorageError(e, 'notFound')) return null
@@ -100,11 +113,13 @@ export class GitHubIdentity implements Identity {
 
   async isAdmin(): Promise<boolean> {
     if (this.admin && this.now() - this.admin.at < ADMIN_TTL_MS) return this.admin.value
+    const revision = this.adminRevision
     const [{ login }, repo] = await Promise.all([
       this.getCurrentUser(),
       this.repoInfo(),
     ])
-    const value = isAdminOf(this.owner, login, repo.permissions)
+    if (revision !== this.adminRevision) return this.admin?.value ?? false
+    const value = isAdminOf(login, repo.permissions, undefined, repo.owner)
     this.admin = { value, at: this.now() }
     return value
   }
@@ -120,16 +135,14 @@ interface GitHubCollaborator extends GitHubUser {
  * always its admin, which also covers responses that omit the permissions object.
  */
 function isAdminOf(
-  repoOwner: string,
   login: string,
   permissions?: GitHubRepoInfo['permissions'],
   roleName?: string,
+  owner?: GitHubAccount,
 ): boolean {
-  return (
-    permissions?.admin === true ||
-    roleName === 'admin' ||
-    repoOwner.toLowerCase() === login.toLowerCase()
-  )
+  if (typeof permissions?.admin === 'boolean') return permissions.admin
+  return roleName === 'admin' || (owner?.type === 'User' && typeof owner.login === 'string' &&
+    owner.login.toLowerCase() === login.toLowerCase())
 }
 
 export interface GitHubCredentials {

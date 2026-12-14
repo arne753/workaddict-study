@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toasts'
 import { formatClock } from '../../domain/time'
-import type { TimeEntry, Workspace } from '../../domain/types'
+import type { Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
 import { isStorageError } from '../../storage/errors'
 import { useSessionData } from '../auth/AuthContext'
-import { keys } from '../data/hooks'
+import { keys, patchEntries } from '../data/hooks'
 import { useErrorText } from '../data/useErrorText'
 import { HiddenSelection } from './BulkProjectDialogs'
 import type { BatchSelection } from './ProjectAdminTable'
@@ -57,7 +57,7 @@ export function DeleteProjectsDialog({ selection, workspace, onClose, onDeleted 
     }
     const affected = [keys.entries, keys.workspace, keys.projectFavorites]
     await Promise.all(affected.map((queryKey) => client.cancelQueries({ queryKey })))
-    client.setQueriesData<TimeEntry[]>({ queryKey: keys.entries }, (entries) => entries?.filter(({ projectId }) => !projectId || !deleted.has(projectId)))
+    patchEntries(client, (entries) => entries.filter(({ projectId }) => !projectId || !deleted.has(projectId)))
     client.setQueriesData<string[]>({ queryKey: keys.projectFavorites }, (projects) => projects?.filter((id) => !deleted.has(id)))
     await Promise.all(affected.map((queryKey) => client.invalidateQueries({ queryKey })))
     toast.info(t('projectAdmin.deleted', { count: deleted.size }))

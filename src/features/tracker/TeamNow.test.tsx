@@ -1,13 +1,17 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { addDays, format, setHours, startOfDay } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Member, RunningTimer } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
+import { keys, patchEntries, useAllEntries, useTimers } from '../data/hooks'
 import { TeamNow } from './TeamNow'
 import { TrackerPage } from './TrackerPage'
+
+vi.mock('../wrapped/visibility', () => ({ weeklyWrappedEnabled: true }))
+
 
 const alice = { login: 'alice', avatarUrl: null } // owner → team leader
 const bob = { login: 'bob', avatarUrl: null }
@@ -63,9 +67,9 @@ describe('team now block', () => {
 
   it('explains a timed-out archive read and retries only the failed query', async () => {
     const { adapter } = setup(bob, [timer('carol', new Date(Date.now() - 60_000), 'Review')])
-    const history = vi.spyOn(adapter, 'listAllEntries').mockRejectedValueOnce(new StorageError('timeout'))
+    const history = vi.spyOn(adapter, 'listStudyHistory').mockRejectedValueOnce(new StorageError('timeout'))
     const members = vi.spyOn(adapter, 'listMembers')
-    const timers = vi.spyOn(adapter, 'listTimers')
+    const timers = vi.spyOn(adapter, 'listStudyTimers')
     await renderWithSession(<TeamNow />, adapter)
 
     expect(await screen.findByText(/GitHub took too long to respond/)).toBeInTheDocument()
@@ -78,6 +82,45 @@ describe('team now block', () => {
     expect(history).toHaveBeenCalledTimes(2)
     expect(members).toHaveBeenCalledTimes(1)
     expect(timers).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not make an unrelated local entry patch confirm a stale timer revision', () => {
+    const client = new QueryClient()
+    const pending = timer('carol', new Date(), 'Unrelated local result')
+    const entry = { ...pending, end: pending.start, createdAt: pending.start, updatedAt: pending.start }
+    client.setQueryData(keys.entriesAll, { entries: [], timerRevision: 'idle-timers', timerEpoch: 0 })
+    client.setQueryData(keys.studyTimerSnapshot, { timers: [], timerRevision: 'idle-timers', timerEpoch: 2 })
+    patchEntries(client, (entries) => [...entries, entry])
+    expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [entry], timerRevision: 'idle-timers', timerEpoch: 0 })
+    client.clear()
+  })
+  it('does not reuse archive confirmation when an unobserved timer snapshot is evicted', async () => {
+    const { adapter } = setup(alice, [])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const idle = { timers: [], timerRevision: 'idle-timers' }
+    const timers = vi.spyOn(adapter, 'listStudyTimers').mockResolvedValue(idle)
+    const history = vi.spyOn(adapter, 'listStudyHistory').mockResolvedValue({ entries: [], timerRevision: idle.timerRevision })
+    function StatisticsQueries() {
+      useAllEntries()
+      useTimers()
+      return null
+    }
+    await renderWithSession(<StatisticsQueries />, adapter, client)
+    await waitFor(() => {
+      expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 0 })
+      expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerEpoch: 0 })
+    })
+    timers.mockResolvedValueOnce({ timers: [timer('carol', new Date(), 'Crossing a week')], timerRevision: 'active-timers' })
+    await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerEpoch: 1 })
+    client.removeQueries({ queryKey: keys.studyTimerSnapshot, exact: true, type: 'inactive' })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toBeUndefined()
+    await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
+    expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 2 })
+    expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 0 })
+    await act(async () => { await client.refetchQueries({ queryKey: keys.entriesAll, exact: true }) })
+    expect(history).toHaveBeenLastCalledWith(true)
+    expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 2 })
   })
 
   it('explains a paused offline load and resumes when the connection returns', async () => {

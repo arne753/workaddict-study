@@ -17,18 +17,29 @@ function prepare(fixture) {
     sharedProjectIds: ws.projects.map(({ id }) => id), direct: [],
   }
   api.putRaw('workspace.json', JSON.stringify(ws))
-  const old = api.json('entries/student-1/2026-12.json')
-  const intervals = [
+  const setDecember = (login, intervals) => {
+    const path = `entries/${login}/2026-12.json`
+    const template = api.json(path)[0]
+    api.putRaw(path, JSON.stringify(intervals.map(([from, until, projectId], index) => {
+      const start = `2026-12-${from}`, end = `2026-12-${until}`
+      return { ...template, id: `wrapped-${login}-${index}`, start, end, projectId, createdAt: start, updatedAt: end }
+    })))
+  }
+  setDecember('student-1', [
     ['06T22:30:00Z', '07T00:00:00Z', 'synthetic-subject'],
     ['07T05:30:00Z', '07T09:30:00Z', 'synthetic-subject'],
     ['11T11:00:00Z', '11T13:00:00Z', 'archived-signals'],
     ['13T21:00:00Z', '13T23:30:00Z', 'synthetic-subject'],
     ['16T08:00:00Z', '16T16:00:00Z', 'synthetic-subject'],
-  ]
-  api.putRaw('entries/student-1/2026-12.json', JSON.stringify(intervals.map(([from, until, projectId], index) => {
-    const start = `2026-12-${from}`, end = `2026-12-${until}`
-    return { ...old[0], id: `wrapped-student-1-${index}`, start, end, projectId, createdAt: start, updatedAt: end }
-  })))
+  ])
+  setDecember('student-2', [
+    ['01T08:00:00Z', '01T10:00:00Z', 'synthetic-subject'],
+    ['09T09:00:00Z', '09T09:45:00Z', 'synthetic-subject'],
+  ])
+  setDecember('student-3', [
+    ['08T08:00:00Z', '08T13:00:00Z', 'synthetic-subject'],
+    ['10T09:00:00Z', '10T14:00:00Z', 'synthetic-subject'],
+  ])
   return api
 }
 
@@ -88,6 +99,14 @@ async function onlySyntheticScreenshots({ fixture, visit, origin, mobile, screen
         assert.ok(!seen.has(slide), 'Capture each actual story scene once')
         seen.add(slide)
         await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-${slide}.png`), animations: 'disabled' })
+        if (slide === 'ranking') {
+          const scope = story.getByRole('combobox', { name: 'Ranking scope' })
+          if (await scope.locator('option').count() > 1) {
+            await scope.selectOption({ index: 1 })
+            await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-group-ranking.png`), animations: 'disabled' })
+            await scope.selectOption('')
+          }
+        }
         if (slide === 'summary') break
         await story.getByRole('button', { name: 'Next', exact: true }).click()
       }
@@ -143,8 +162,19 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
       if (await story.getAttribute('data-scene') === 'ranking') {
         const group = story.getByRole('combobox', { name: 'Ranking scope' })
         assert.equal(await group.locator('option').count(), 3)
+        const rankRequests = api.calls.length
+        await group.selectOption('engineering')
+        await story.getByText(/Previously #2 · now #1/).waitFor()
+        const timeline = story.getByRole('list', { name: 'Past weeks in which you ranked' })
+        assert.match(await timeline.locator('li').nth(-2).innerText(), /#2/)
         await group.selectOption('science')
+        await story.getByText(/Previously #1 · now #2/).waitFor()
+        assert.match(await timeline.locator('li').nth(-2).innerText(), /#1/)
         assert.match(await story.innerText(), /current membership/)
+        assert.ok(!api.calls.slice(rankRequests).some((call) => /\/git\/(?:blobs|trees)\//.test(call)), 'Switching ranking scopes makes no history requests')
+      }
+      if (await story.getAttribute('data-scene') === 'awards') {
+        assert.match(await story.innerText(), /0:00 → 10:00 · New activity/)
       }
     }
     await story.getByRole('button', { name: 'Share recap' }).click()
@@ -163,6 +193,46 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await page.getByRole('button', { name: 'Your Weekly Recap', exact: true }).waitFor()
     console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, workspaceRequests: 0 }))
   } finally { await context.close() }
+
+  const release = Date.parse('2026-12-14T06:00:00Z')
+  const scheduledApi = prepare(fixture)
+  const scheduled = await visit(scheduledApi, 'student-1', { reducedMotion: 'reduce' })
+  try {
+    await scheduled.page.addInitScript((instant) => {
+      let now = instant
+      Date.now = () => now
+      window.setWrappedTestTime = (time) => { now = time }
+    }, release - 1_000)
+    await arrive(scheduled.page, 'Dashboard', true, scheduledApi, false)
+    await openAndMeasure(freshButton(scheduled.page))
+    const story = storyFor(scheduled.page)
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    const archive = story.getByRole('region', { name: 'Recap archive' })
+    const releasedDates = /Dec 7, 2026.+Dec 13, 2026/
+    assert.ok((await archive.getByRole('option').allTextContents()).every((option) => !releasedDates.test(option)),
+      'Before 07:00 even the archive must not offer the new week')
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
+    await replay.waitFor()
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release - 1)
+    assert.equal(await replay.isVisible(), true, 'Keep the earlier recap until exactly 07:00')
+    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release)
+    await freshButton(scheduled.page).waitFor()
+    await openAndMeasure(freshButton(scheduled.page))
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
+    await story.getByRole('button', { name: 'Recap archive' }).click()
+    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
+    await scheduled.page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    await replay.waitFor()
+    await scheduled.page.evaluate((instant) => {
+      window.setWrappedTestTime(instant)
+      window.dispatchEvent(new Event('pageshow'))
+    }, Date.parse('2026-12-21T06:05:00Z'))
+    await freshButton(scheduled.page).waitFor()
+  } finally { await scheduled.context.close() }
 
   const late = prepare(fixture)
   const delayedBlob = late.files.get('entries/student-12/2026-12.json').sha
@@ -189,6 +259,47 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     console.log(JSON.stringify({ label: 'Wrapped waiting for existing shared history', ...timings,
       historyWaitAndPaintMs: Math.max(0, timings.meaningfulMs - timings.opensMs - timings.calculationMs) }))
   } finally { await cold.context.close() }
+
+  const reconciling = prepare(fixture)
+  const tracking = {
+    id: 'synthetic-cross-week', login: 'student-3', start: '2026-12-13T20:00:00Z',
+    projectId: 'synthetic-subject', description: 'Synthetic cross-week session', tagIds: [],
+  }
+  const timerPath = `timers/${tracking.login}.json`
+  const historyPath = `entries/${tracking.login}/2026-12.json`
+  reconciling.putRaw(timerPath, 'null')
+  const idleTimer = reconciling.files.get(timerPath)
+  const remote = await visit(reconciling)
+  try {
+    await remote.page.clock.install({ time: MONDAY })
+    await arrive(remote.page, 'Dashboard', true, reconciling, false)
+    const member = (running) => remote.page.locator(`.study-team-row${running ? '[data-running]' : ':not([data-running])'}`)
+      .filter({ has: remote.page.getByText(tracking.login, { exact: true }) })
+    const recap = (state) => remote.page.locator(`.wrapped-dialog[data-recap-availability="${state}"]`)
+    await member(false).waitFor()
+    await freshButton(remote.page).click()
+    await recap('ready').waitFor()
+    reconciling.putRaw(timerPath, JSON.stringify(tracking))
+    const activeTree = `/git/trees/${reconciling.head}`
+    reconciling.delay = (method, path) => method === 'GET' && path.endsWith(activeTree) ? 12000 : 25
+    await remote.page.clock.fastForward(8300)
+    await member(true).waitFor()
+    await recap('provisional').waitFor()
+    const end = '2026-12-14T01:00:00Z'
+    reconciling.files.set(timerPath, idleTimer)
+    reconciling.putRaw(historyPath, JSON.stringify([...reconciling.json(historyPath),
+      { ...tracking, end, createdAt: tracking.start, updatedAt: end }]))
+    const historyBlob = reconciling.files.get(historyPath).sha
+    reconciling.delay = (method, path) => method === 'GET' && path.endsWith(historyBlob) ? 3200 : 25
+    await remote.page.clock.fastForward(8300)
+    await member(false).waitFor()
+    await recap('provisional').waitFor()
+    await remote.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await storyFor(remote.page).getAttribute('data-recap-availability'), 'provisional',
+      'Returning to an identical idle timer blob must not verify history from before the crossing timer stopped')
+    await recap('ready').waitFor()
+    assert.ok(reconciling.calls.some((path) => path.endsWith(historyBlob)), 'The reconciliation uses the existing history refresh')
+  } finally { await remote.context.close() }
 
   if (screenshotDir) await onlySyntheticScreenshots({ fixture, visit, origin, mobile, screenshotDir })
   console.log('Weekly Wrapped: Monday release, shared history, archive, navigation and seen-state checks passed.')

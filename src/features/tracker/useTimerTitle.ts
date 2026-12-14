@@ -1,15 +1,15 @@
-import { skipToken, useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { RunningTimer, Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
+import { useCachedQueryData } from '../data/useCachedQueryData'
 
 export function useTimerTitle() {
   const { t } = useI18n()
   const { user, adapter } = useSessionData()
-  const timers = useQuery<RunningTimer[]>({ queryKey: keys.timers, queryFn: skipToken, enabled: false }).data
-  const workspace = useQuery<Workspace>({ queryKey: keys.workspace, queryFn: skipToken, enabled: false }).data
+  const timers = useCachedQueryData<RunningTimer[]>(keys.timers)
+  const workspace = useCachedQueryData<Workspace>(keys.workspace)
   const timer = timers?.find(({ login, id }) => login === user.login && id !== 'pending')
   const start = timer ? Date.parse(timer.start) : NaN
   const project = workspace?.projects.find(({ id }) => id === timer?.projectId)?.name ?? t('common.noProject')

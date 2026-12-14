@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../app/App'
 import { ConfirmProvider } from '../../components/Modal'
 import { ToastProvider } from '../../components/Toasts'
 import '../../i18n'
 import { FakeGitHub } from '../../storage/github/fakeGitHub'
-import { AuthProvider } from '../auth/AuthContext'
+import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { signInAttempt } from '../auth/signInAttempt'
 import { encodeBase64 } from '../../storage/github/base64'
 import { TEST_ITERATIONS } from './testVault'
@@ -112,6 +113,28 @@ function renderApp(path = '/') {
     </QueryClientProvider>,
   )
   return { queryClient, clear }
+}
+
+function renderAuth() {
+  const client = new QueryClient()
+  return renderHook(useAuth, { wrapper: ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider></QueryClientProvider>
+  ) })
+}
+
+function pauseStudyCacheActivation() {
+  const digest = crypto.subtle.digest.bind(crypto.subtle)
+  let release!: () => void
+  const blocked = new Promise<void>((resolve) => { release = resolve })
+  const activation = vi.fn()
+  const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, bytes) => {
+    if (new TextDecoder().decode(bytes).includes('"acme/time-data"')) {
+      activation()
+      await blocked
+    }
+    return digest(algorithm, bytes)
+  })
+  return { activation, release, restore: () => { release(); spy.mockRestore() } }
 }
 
 const avatar = () => screen.findByRole('button', { name: 'anna' }, { timeout: 3000 })
@@ -298,6 +321,62 @@ describe('sign-in', () => {
     renderApp()
     expect(await screen.findByText(/could not be opened. Please sign in again/)).toBeInTheDocument()
     expect(window.location.hash).toBe('#/login')
+  })
+})
+
+describe('saved-session cache activation', () => {
+  const session = { mode: 'github', token: ACME, repo: 'acme/time-data', branch: 'main' } as const
+  const generation = 'workaddict.private-study-cache-epoch.v1'
+
+  it('restores a validated saved profile when the browser denies the IndexedDB getter', async () => {
+    const store = newStore()
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch: session.branch }, acmeToken)
+    await store.create(data)
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB')!
+    const getter = vi.fn(() => { throw new DOMException('Storage blocked', 'SecurityError') })
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, get: getter })
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId }))
+      expect(getter).toHaveBeenCalled()
+      expect(localStorage.getItem(generation)).toBeNull()
+    } finally { Object.defineProperty(globalThis, 'indexedDB', original) }
+  })
+
+  it('does not publish an in-flight saved sign-in after the signed-out vault is locked', async () => {
+    const store = await passwordStore(emptyVault())
+    const pause = pauseStudyCacheActivation()
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(result.current.state.status).toBe('loggedOut'))
+      let signingIn!: Promise<void>
+      await act(async () => { signingIn = result.current.login(session, { login: 'anna' }) })
+      await waitFor(() => expect(pause.activation).toHaveBeenCalledTimes(1))
+      expect(localStorage.getItem(generation)).not.toBeNull()
+      await act(async () => { await result.current.lock() })
+      expect(store.getSnapshot().status).toBe('locked')
+      expect(localStorage.getItem(generation)).toBeNull()
+      await act(async () => { pause.release(); await signingIn })
+      expect(result.current.state.status).toBe('loggedOut')
+      expect(sessionStorage.getItem('workaddict.session')).toBeNull()
+    } finally { pause.restore() }
+  })
+
+  it('does not restore a legacy session if the vault is forgotten during cache activation', async () => {
+    const store = newStore()
+    localStorage.setItem('workaddict.session', JSON.stringify(session))
+    const pause = pauseStudyCacheActivation()
+    try {
+      const { result } = renderAuth()
+      await waitFor(() => expect(pause.activation).toHaveBeenCalledTimes(1))
+      expect(result.current.state.status).toBe('loading')
+      await act(async () => { await result.current.forgetAll() })
+      await act(async () => { pause.release() })
+      expect(result.current.state.status).toBe('loggedOut')
+      expect(store.getSnapshot()).toMatchObject({ status: 'none', data: null })
+      expect(localStorage.getItem('workaddict.session')).toBeNull()
+      expect(localStorage.getItem(generation)).toBeNull()
+    } finally { pause.restore() }
   })
 })
 

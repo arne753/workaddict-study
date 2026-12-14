@@ -195,7 +195,7 @@ describe('Projects', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const range = keys.entriesRange({ from: new Date('2026-03-01'), to: new Date('2026-04-01') })
     const favorites = [...keys.projectFavorites, 'demo', 'alice']
-    client.setQueryData(keys.entriesAll, [entry, untouched])
+    client.setQueryData(keys.entriesAll, { entries: [entry, untouched], timerRevision: '[]', timerEpoch: 0 })
     client.setQueryData(range, [entry, untouched])
     client.setQueryData(favorites, ['Dynamics', 'Calculus'])
     const remove = vi.spyOn(manager, 'deleteProjects')
@@ -215,7 +215,7 @@ describe('Projects', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(remove).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('rowheader', { name: 'Dynamics' })).toBeNull()
-    expect(client.getQueryData(keys.entriesAll)).toEqual([untouched])
+    expect(client.getQueryData(keys.entriesAll)).toEqual({ entries: [untouched], timerRevision: '[]', timerEpoch: 0 })
     expect(client.getQueryData(range)).toEqual([untouched])
     expect(client.getQueryData(favorites)).toEqual(['Calculus'])
   })

@@ -20,6 +20,15 @@ function windowFor(from: string, to: string, zone = utc) {
 }
 
 describe('shared study measurements', () => {
+  it('uses zero-length completed records to suppress stale timers without counting a session', () => {
+    const instant = '2026-10-25T01:00:00Z'
+    const zero = entry('zero', instant, instant)
+    const snapshot = studySnapshot([zero])
+    expect(snapshot.sessions).toHaveLength(0)
+    expect(studyTimers(snapshot, [zero], Date.parse(instant) + minute)).toEqual([])
+    expect(studySnapshot([zero, entry(zero.id, instant, '2026-10-25T01:30:00Z')]).sessions).toHaveLength(1)
+  })
+
   it('conserves local hourly time and counts overnight and clipped sessions once', () => {
     const window = windowFor('2026-07-06', '2026-07-07')
     const days = studyDays(window, utc)
@@ -118,6 +127,18 @@ describe('comparable and cumulative periods', () => {
     expect(new Date(periods.previous[0]!.end).toISOString()).toBe('2026-03-25T14:15:20.111Z')
     expect(periods.previous).toHaveLength(4)
     expect(comparableStudyWindows(week, 'allTime', now, brussels).previous).toEqual([])
+  })
+
+  it('keeps elapsed comparisons monotonic through repeated and skipped clock hours', () => {
+    const priorCutoff = (window: ReturnType<typeof windowFor>, instant: string) =>
+      new Date(comparableStudyWindows(window, 'thisWeek', Date.parse(instant), brussels).previous[0]!.end).toISOString()
+    const autumn = windowFor('2026-10-19', '2026-10-25', brussels)
+    expect(priorCutoff(autumn, '2026-10-25T00:59:59Z')).toBe('2026-10-18T00:59:59.000Z')
+    expect(priorCutoff(autumn, '2026-10-25T01:00:00Z')).toBe('2026-10-18T01:00:00.000Z')
+    expect(priorCutoff(autumn, '2026-10-25T22:59:59Z')).toBe('2026-10-18T22:00:00.000Z')
+    const spring = windowFor('2026-03-23', '2026-03-29', brussels)
+    expect(priorCutoff(spring, '2026-03-29T00:59:59Z')).toBe('2026-03-22T00:59:59.000Z')
+    expect(priorCutoff(spring, '2026-03-29T01:00:00Z')).toBe('2026-03-22T01:00:00.000Z')
   })
 
   it('clamps a longer current month and keeps a custom preceding window adjacent and equal in local day count', () => {

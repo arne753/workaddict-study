@@ -57,6 +57,9 @@ export const PATHS = {
 
 const ENTRY_PATH = /^entries\/([^/]+)\/(\d{4}-\d{2})\.json$/
 
+const timerRevision = (files: Map<string, string>) =>
+  JSON.stringify([...files].filter(([path]) => isTimerPath(path)).sort(([first], [second]) => first.localeCompare(second)))
+
 function assertEntryTimes({ start, end }: TimeEntry): void {
   const valid = (time: string) => isIsoTimestamp(time) &&
     new Date(`${time.slice(0, 10)}T00:00:00.000Z`).toISOString().slice(0, 10) === time.slice(0, 10)
@@ -105,7 +108,7 @@ function teamSettings(ws: Workspace | null): Pick<Workspace, 'timeZone' | 'markA
 function viaClient(store: FileStore, client: string): FileStore {
   const via = (message: string) => `${message} (via ${client})`
   return {
-    listFiles: () => store.listFiles(),
+    listFiles: (fresh) => store.listFiles(fresh),
     listTimerFiles: () => store.listTimerFiles?.() ?? store.listFiles(),
     read: (path, snapshot) => store.read(path, snapshot),
     write: (path, fn, message) => store.write(path, fn, via(message)),
@@ -432,7 +435,19 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listAllEntries(): Promise<TimeEntry[]> {
-    const files = await this.store.listFiles()
+    return this.entriesAt(await this.store.listFiles())
+  }
+
+  invalidateEntrySnapshot(): void {
+    this.store.invalidate()
+  }
+
+  async listStudyHistory(fresh = false) {
+    const files = await this.store.listFiles(fresh)
+    return { entries: await this.entriesAt(files), timerRevision: timerRevision(files) }
+  }
+
+  private async entriesAt(files: Map<string, string>): Promise<TimeEntry[]> {
     const versions = new Map([...files].filter(([path]) => isEntryPath(path)))
     const cached = this.history
     if (cached && versions.size === cached.versions.size &&
@@ -624,10 +639,24 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listTimers(): Promise<RunningTimer[]> {
+    return this.timersAt(await (this.store.listTimerFiles?.() ?? this.store.listFiles()))
+  }
+
+  async listStudyTimers() {
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
+    return { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+  }
+
+  private async timersAt(files: Map<string, string>) {
+    for (const path of this.problems.keys()) {
+      if (isTimerPath(path) && !files.has(path)) {
+        this.problems.delete(path)
+        this.decoded.delete(path)
+      }
+    }
     const paths = [...files.keys()].filter(isTimerPath)
     const timers = await Promise.all(paths.map((p) => this.readFile(p, timerCodec, files)))
-    return timers.filter((t): t is RunningTimer => t !== null)
+    return timers.filter((timer): timer is RunningTimer => timer !== null)
   }
 
   async startTimer(

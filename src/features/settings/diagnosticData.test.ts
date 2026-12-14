@@ -4,7 +4,7 @@ import { StorageError } from '../../storage/errors'
 import { repositoryMeasurement } from '../../storage/github/repositoryMetrics'
 import { createGitHubAdapter, getCachedWorkspaceMeasurement, refreshRepositoryMeasurements } from '../../storage/github/githubAdapter'
 import { FakeGitHub } from '../../storage/github/fakeGitHub'
-import { diagnosticStorageKey, displaySize, queryFailure, readSizeSamples, recordSizeSample } from './diagnosticData'
+import { clearSizeSamples, diagnosticStorageKey, displaySize, queryFailure, readSizeSamples, recordSizeSample } from './diagnosticData'
 
 const session: Session = { mode: 'github', repo: 'Synthetic/Study', branch: 'main', token: 'test-secret' }
 
@@ -41,6 +41,18 @@ describe('repository diagnostics', () => {
     expect(queryFailure(new Error('authorization header'))).toBe('unknown')
   })
 
+  it('clears only stored diagnostics for all workspaces', () => {
+    const first = diagnosticStorageKey(session, 'student')
+    const second = diagnosticStorageKey({ ...session, branch: 'other' }, 'other')
+    localStorage.setItem(first, '[]')
+    localStorage.setItem(second, '[]')
+    localStorage.setItem('unrelated', 'kept')
+    clearSizeSamples()
+    expect(localStorage.getItem(first)).toBeNull()
+    expect(localStorage.getItem(second)).toBeNull()
+    expect(localStorage.getItem('unrelated')).toBe('kept')
+  })
+
   it('rechecks real GitHub repository admin permission before refreshing source metadata', async () => {
     const api = new FakeGitHub('synthetic', 'study')
     api.users['test-secret'] = 'student'
@@ -55,5 +67,30 @@ describe('repository diagnostics', () => {
     api.admins.delete('student')
     await expect(refreshRepositoryMeasurements(adapter)).rejects.toMatchObject({ kind: 'forbidden' })
     expect(api.count(sourcePath)).toBe(1)
+  })
+
+  it('clears cached owner status after the workspace metadata request itself is denied', async () => {
+    const api = new FakeGitHub('synthetic', 'study')
+    const path = '/repos/synthetic/study'
+    api.users['test-secret'] = 'student'
+    api.admins.add('student')
+    let denied = false
+    const fetchFn: typeof fetch = (input, init) => denied && new URL(String(input)).pathname === path
+      ? Promise.resolve(new Response('{}', { status: 404 })) : api.fetch(input, init)
+    const adapter = createGitHubAdapter({ token: 'test-secret', owner: 'synthetic', repo: 'study', branch: 'main', fetchFn })
+    expect(await adapter.getAccess()).toMatchObject({ owner: true })
+    denied = true
+    await expect(refreshRepositoryMeasurements(adapter)).rejects.toMatchObject({ kind: 'notFound' })
+    expect(getCachedWorkspaceMeasurement(adapter)).toBeNull()
+    expect(await adapter.getAccess()).toMatchObject({ owner: false })
+  })
+
+  it('does not give a matching personal owner name precedence over an explicit admin denial', async () => {
+    const api = new FakeGitHub('student', 'study')
+    api.users['test-secret'] = 'student'
+    api.accounts.student = 'User'
+    const adapter = createGitHubAdapter({ token: 'test-secret', owner: 'student', repo: 'study', branch: 'main', fetchFn: api.fetch })
+    expect(await adapter.getAccess()).toMatchObject({ owner: false })
+    await expect(refreshRepositoryMeasurements(adapter)).rejects.toMatchObject({ kind: 'forbidden' })
   })
 })

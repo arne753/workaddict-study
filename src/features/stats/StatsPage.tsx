@@ -85,12 +85,15 @@ function BreakdownTable({ title, rows, note }: { title: string; rows: BreakdownR
 
 export default function StatsPage() {
   const { t, locale } = useI18n()
-  const zone = useZone()
-  const { adapter } = useSessionData()
+  const displayZone = useZone()
   const toast = useToast()
+  const { adapter } = useSessionData()
   const lookups = useLookups()
   const ws = lookups.workspace ?? EMPTY_WORKSPACE
-  const [state, setState] = useStatsState()
+  const zone = ws.timeZone ?? displayZone
+  const legacyProjectIds = useMemo(() => lookups.workspace
+    ? lookups.workspace.projects.map(({ id }) => id) : undefined, [lookups.workspace])
+  const [state, setState] = useStatsState(legacyProjectIds)
   const { preset, custom } = state
   const period = useMemo<StudyPeriod>(() => preset === 'custom' ? { preset, custom } : { preset }, [preset, custom])
   const setPeriod = useCallback((choice: StudyPeriod) => setState((previous) => ({ ...previous, ...choice })), [setState])
@@ -160,7 +163,7 @@ export default function StatsPage() {
   const historical = useMemo(() => selected(finished), [selected, finished])
   const live = useMemo(() => selected(active), [selected, active])
   const count = historical.length + live.length
-  const granularity = resolution ?? granularityFor(range)
+  const granularity = resolution ?? granularityFor(range, zone)
   const baseline = useMemo(() => finishedStats(historical, range, ws, granularity, noProject, historicalProject),
     [historical, range, ws, granularity, noProject, historicalProject])
   const { summary, projectRows, memberRows, buckets } = useMemo(() => withLiveStats(baseline, live, range, ws, granularity,
@@ -197,6 +200,7 @@ export default function StatsPage() {
         charts,
         t,
         locale,
+        zone,
         timeFormat: getTimeFormat(),
       })
       await (await loadWriter(format))(report)
@@ -220,6 +224,7 @@ export default function StatsPage() {
 
       <section className="card filters">
         <StudyRangePicker buttonId="stats-range" value={period} range={range} today={today} zone={zone} onChange={setPeriod} />
+        <span className="small muted">{t('stats.reportingZone', { zone })}</span>
         <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
         <FilterPicker
           label={t('stats.members')}
@@ -280,7 +285,7 @@ export default function StatsPage() {
                   </select>
                 </label>
               </div>
-              <HoursBarChart ref={barRef} buckets={buckets} projects={projectRows} granularity={granularity} />
+              <HoursBarChart ref={barRef} buckets={buckets} projects={projectRows} granularity={granularity} zone={zone} />
             </section>
             <section className="card chart-card">
               <h2>{t('stats.chartShare')}</h2>

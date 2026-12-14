@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type T
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { weeklyWrapped, type WeeklyWrapped } from '../../domain/weeklyWrapped'
-import { completedStudyWeek } from '../../domain/wrappedWeek'
+import { publishedStudyWeek } from '../../domain/wrappedWeek'
 import { differenceInCalendarDays, format, startOfWeek } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
 import { WrappedScenes, type ProjectLookUp, type WrappedSlide } from './WrappedScenes'
@@ -42,8 +42,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [poster, setPoster] = useState<{ source: WrappedPosterData; file: File | null }>()
   const [analysis, setAnalysis] = useState<{ input: Parameters<typeof weeklyWrapped>[0]; result: WeeklyWrapped; ms: number }>()
-  const latest = useMemo(() => completedStudyWeek(now, zone), [now, zone])
-  const week = useMemo(() => completedStudyWeek(now, zone, offset), [now, zone, offset])
+  const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
+  const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
   const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS,
     groups: workspace.study?.groups ?? [], login, now, zone, week, verified } : null,
   [entries, timers, workspace, login, now, zone, week, verified])
@@ -67,7 +67,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const oldest = (analysis?.input.entries === entries ? analysis?.result.oldest : null) ?? null
   const archiveLimit = oldest === null ? 0 : Math.round(differenceInCalendarDays(latest.start, startOfWeek(oldest, zone), zone) / 7)
   const availableOffsets = useMemo(() => archiveOpen ? Array.from({ length: Math.max(0, archiveLimit) + 1 }, (_unused, position) =>
-    completedStudyWeek(now, zone, position)) : [], [archiveOpen, archiveLimit, now, zone])
+    publishedStudyWeek(now, zone, position)) : [], [archiveOpen, archiveLimit, now, zone])
 
   useEffect(() => {
     const element = dialog.current
@@ -145,7 +145,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const empty = recap?.availability === 'empty'
   return <dialog ref={dialog} className="wrapped-dialog" aria-labelledby={heading} onKeyDown={keyboard}
     onCancel={(event) => { event.preventDefault(); onClose() }} data-scene={slide} data-recap-ready={recap ? 'true' : 'false'}
-    data-calculation-ms={applied?.ms} data-week-start={week.start} data-week-end={week.end}>
+    data-recap-availability={recap?.availability} data-calculation-ms={applied?.ms} data-week-start={week.start} data-week-end={week.end}>
     <header className="wrapped-header">
       <div className="wrapped-brand" id={heading}><span aria-hidden="true">✷</span> {t('wrapped.name')}</div>
       <div className="wrapped-actions">

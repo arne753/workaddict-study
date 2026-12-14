@@ -103,7 +103,7 @@ const CELL_STYLES = [
     '<style:text-properties fo:font-weight="bold" fo:font-size="12pt"/></style:style>',
 ].join('')
 
-const localIso = (d: Date) => format(d, "yyyy-MM-dd'T'HH:mm:ss")
+const localIso = (d: Date, zone: string) => format(d, "yyyy-MM-dd'T'HH:mm:ss", {}, zone)
 
 function textCell(s: string, style = ''): string {
   // One paragraph per line; ODF collapses raw line breaks.
@@ -111,7 +111,7 @@ function textCell(s: string, style = ''): string {
   return `<table:table-cell${style} office:value-type="string">${paras.join('')}</table:table-cell>`
 }
 
-function cell(kind: CellKind, v: string | number | Date, alignStart = false): string {
+function cell(kind: CellKind, v: string | number | Date, zone: string, alignStart = false): string {
   const name = alignStart ? `ce_${kind}_start` : `ce_${kind}`
   const style =
     kind === 'text' || kind === 'issue' || (kind === 'number' && !alignStart)
@@ -130,19 +130,19 @@ function cell(kind: CellKind, v: string | number | Date, alignStart = false): st
     case 'percent':
       return `<table:table-cell${style} office:value-type="percentage" office:value="${v as number}"/>`
     case 'date':
-      return `<table:table-cell${style} office:value-type="date" office:date-value="${format(v as Date, 'yyyy-MM-dd')}"/>`
+      return `<table:table-cell${style} office:value-type="date" office:date-value="${format(v as Date, 'yyyy-MM-dd', {}, zone)}"/>`
     case 'datetime':
       // ODF dates carry no time zone: local wall-clock time, as shown in the app.
-      return `<table:table-cell${style} office:value-type="date" office:date-value="${localIso(v as Date)}"/>`
+      return `<table:table-cell${style} office:value-type="date" office:date-value="${localIso(v as Date, zone)}"/>`
     case 'time':
-      return `<table:table-cell${style} office:value-type="time" office:time-value="${format(v as Date, "'PT'HH'H'mm'M'ss'S'")}"/>`
+      return `<table:table-cell${style} office:value-type="time" office:time-value="${format(v as Date, "'PT'HH'H'mm'M'ss'S'", {}, zone)}"/>`
   }
 }
 
 /** LibreOffice rejects these characters in sheet names. */
 const sheetName = (s: string) => xml(s.replace(/[[\]*?:/\\]/g, ' '))
 
-function table(sheet: Sheet, index: number): string {
+function table(sheet: Sheet, index: number, zone: string): string {
   const cols = sheet.columns
     .map((_, i) => `<table:table-column table:style-name="co_${index}_${i}"/>`)
     .join('')
@@ -161,7 +161,7 @@ function table(sheet: Sheet, index: number): string {
     .map((row) => {
       const cells = row.map((c, i) => {
         const col = sheet.columns[i]!
-        return cell(cellKind(c, col), cellValue(c), col.alignStart)
+        return cell(cellKind(c, col), cellValue(c), zone, col.alignStart)
       })
       return `<table:table-row>${cells.join('')}</table:table-row>`
     })
@@ -188,14 +188,14 @@ export function odsFiles(r: Report, now = new Date()): ZipEntry[] {
     XML_HEAD +
     `<office:document-content ${NS} office:version="1.3">` +
     `<office:automatic-styles>${dataStyles(r)}${CELL_STYLES}${columnStyles(sheets)}</office:automatic-styles>` +
-    `<office:body><office:spreadsheet>${sheets.map(table).join('')}</office:spreadsheet></office:body>` +
+    `<office:body><office:spreadsheet>${sheets.map((sheet, index) => table(sheet, index, r.zone)).join('')}</office:spreadsheet></office:body>` +
     '</office:document-content>'
   const meta =
     XML_HEAD +
     `<office:document-meta ${NS} office:version="1.3"><office:meta>` +
     '<meta:generator>Workaddict</meta:generator>' +
     `<dc:title>${xml(r.t('exports.reportTitle'))}</dc:title>` +
-    `<meta:creation-date>${localIso(now)}</meta:creation-date>` +
+    `<meta:creation-date>${localIso(now, r.zone)}</meta:creation-date>` +
     '</office:meta></office:document-meta>'
   const styles = XML_HEAD + `<office:document-styles ${NS} office:version="1.3"/>`
   const manifest =

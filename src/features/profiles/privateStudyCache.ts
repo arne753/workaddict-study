@@ -101,10 +101,10 @@ export function createPrivateStudyCache(): BlobCache & { activate(access: StudyC
 
   return {
     async activate(access) {
-      if (!access.allowed() || !globalThis.crypto?.subtle || !globalThis.indexedDB) return
-      const generation = epoch(true)
-      if (!generation) return
       try {
+        if (!access.allowed() || !globalThis.crypto?.subtle || !globalThis.indexedDB) return
+        const generation = epoch(true)
+        if (!generation) return
         const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([generation, ...access.identity])))
         if (!access.allowed() || generation !== epoch()) return
         const scope = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
