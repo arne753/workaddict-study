@@ -11,6 +11,7 @@ import { repositoryMeasurement } from './repositoryMetrics'
 interface GitHubUser {
   login: string
   avatar_url: string
+  name?: string | null
 }
 
 export type GitHubOwnerType = 'User' | 'Organization'
@@ -38,6 +39,7 @@ export class GitHubIdentity implements Identity {
   private adminRevision = 0
   private metadata: { at: number; repo: GitHubRepoInfo } | null = null
   private user: Promise<Member> | null = null
+  private adminCheck?: Promise<GitHubIdentity['metadata']>
 
   constructor(
     private readonly client: GitHubClient,
@@ -50,8 +52,8 @@ export class GitHubIdentity implements Identity {
     return `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`
   }
 
-  async verifyWorkspace(): Promise<void> {
-    await this.repoInfo()
+  async verifyWorkspace(fresh = false): Promise<void> {
+    await this.repoInfo(fresh)
   }
 
   private async repoInfo(refresh = false): Promise<GitHubRepoInfo> {
@@ -64,7 +66,15 @@ export class GitHubIdentity implements Identity {
 
   peekMetadata() { return this.metadata }
 
-  async refreshAdminMetadata() {
+  refreshAdminMetadata() {
+    if (this.adminCheck) return this.adminCheck
+    const pending = this.checkAdminMetadata()
+    this.adminCheck = pending
+    void pending.then(() => { this.adminCheck = undefined }, () => { this.adminCheck = undefined })
+    return pending
+  }
+
+  private async checkAdminMetadata() {
     const revision = ++this.adminRevision
     try {
       const [{ login }, repo] = await Promise.all([this.getCurrentUser(), this.repoInfo(true)])
@@ -87,7 +97,7 @@ export class GitHubIdentity implements Identity {
   getCurrentUser(): Promise<Member> {
     if (!this.user) {
       const request = this.client.get<GitHubUser>('/user').then((user) => ({
-        login: user.login, avatarUrl: user.avatar_url,
+        login: user.login, avatarUrl: user.avatar_url, ...(user.name ? { name: user.name } : {}),
       }))
       this.user = request
       void request.catch(() => { this.user = null })
@@ -95,23 +105,32 @@ export class GitHubIdentity implements Identity {
     return this.user
   }
 
-  async listCollaborators(): Promise<Collaborator[] | null> {
+  async listCollaborators(all = false): Promise<Collaborator[] | null> {
     try {
-      const users = await this.client.getConditional<GitHubCollaborator[]>(
-        `${this.base}/collaborators?per_page=100`,
-      )
-      return users.map((u) => ({
-        login: u.login,
-        avatarUrl: u.avatar_url,
-        admin: isAdminOf(u.login, u.permissions, u.role_name),
-      }))
+      const collaborators: Collaborator[] = []
+      for (let page = 1; ; page += 1) {
+        const users = await this.client.getConditional<GitHubCollaborator[]>(
+          `${this.base}/collaborators?per_page=100${page === 1 ? '' : `&page=${page}`}`,
+        )
+        for (const user of users) collaborators.push({
+          login: user.login,
+          avatarUrl: user.avatar_url,
+          ...(user.name ? { name: user.name } : {}),
+          admin: isAdminOf(user.login, user.permissions, user.role_name),
+        })
+        if (!all || users.length < 100) return collaborators
+      }
     } catch (e) {
       if (isStorageError(e, 'forbidden') || isStorageError(e, 'notFound')) return null
       throw e
     }
   }
 
-  async isAdmin(): Promise<boolean> {
+  async isAdmin(fresh = false): Promise<boolean> {
+    if (fresh) {
+      await this.refreshAdminMetadata()
+      return true
+    }
     if (this.admin && this.now() - this.admin.at < ADMIN_TTL_MS) return this.admin.value
     const revision = this.adminRevision
     const [{ login }, repo] = await Promise.all([

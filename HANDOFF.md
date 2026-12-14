@@ -1,9 +1,15 @@
 # Workaddict Study handoff
 
+## Weekly Wrapped view tracking — December 14, 2026
+
+- Opening a loaded Dutch recap immediately switches the Dashboard entry to replay. Once the opening is saved in the private workspace, other devices show the compact entry for that account. A failed write keeps the local marker and original pending time for retry.
+- Repository administrators can expand **Weekly Wrapped Analytics** under **Settings → Workspace diagnostics**. The English report shows view rates and member status against the current roster, with manual refresh and prior tracked weeks. “Not recorded” is not proof that someone did not open a recap. Older browser-only markers have no original opening time.
+- Existing favorites, the archive, Monday 07:00 publishing, Statistics, timers and encrypted history stay intact. Rollback is source-only; do not delete stored preference fields or reset sign-ins. See [review and release evidence](REVIEW.md#weekly-wrapped-view-tracking).
+
 ## Dutch Weekly Wrapped follow-up — December 14, 2026
 
 - This follow-up lifts the previous production pause. The standard Pages build and isolated synthetic preview enable Dutch Wrapped, with the latest completed week released at Monday 07:00 in the workspace time zone. Before then, the button and archive show only previously published weeks.
-- Opening the recap replaces the large announcement with the compact replay and archive entry. The existing browser-local seen state remains scoped to account, repository, branch and week; it persists on reload and syncs across open tabs on the same origin. It does not sync across devices or require a workspace write.
+- The initial Dutch release kept viewed state in the browser, scoped to account, repository, branch and week. The view-tracking follow-up synchronizes it across devices using workspace preferences.
 - Wrapped now shows overall rankings and individual award slides, including **Piekdag** for the most recorded study time on a local day. The personality slide is removed. Statistics, owner diagnostics, vault and workspace storage are unchanged. See [review and release evidence](REVIEW.md#dutch-weekly-wrapped-follow-up).
 
 ## Secure history cache release — December 14, 2026

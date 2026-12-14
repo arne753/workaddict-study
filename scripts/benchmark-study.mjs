@@ -8,6 +8,7 @@ import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
 import { verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
+import { verifyWrappedTracking } from './verify-study-wrapped-tracking.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
 import { verifyStudyRestart } from './verify-study-restart.mjs'
 import { verifyStudyCacheIsolation } from './verify-study-cache-isolation.mjs'
@@ -168,6 +169,7 @@ try {
       api.calls.push(path)
       api.callTimes.push(performance.now())
       if (repository.stall?.(method, url.pathname)) return
+      await repository.waitForRequest?.(method, url.pathname)
       await pause(repository.delay?.(method, url.pathname) ?? latency)
       const failure = repository.fail?.(method, url.pathname, headers)
       const meta = { ...cors, ...repository.rateLimit?.(method, url.pathname) }
@@ -216,6 +218,7 @@ try {
     await runRestart(samples, process.env.STUDY_BENCH_EXPECT_CACHE === '1')
   } else if (process.env.STUDY_BENCH_WRAPPED_RELEASE === '1') {
     await verifyStudyWrappedRelease({ fixture, visit, arrive: arrived })
+    await verifyWrappedTracking({ FakeGitHub, visit, origin, arrive: arrived, until })
   } else if (verifyBrowser) {
     const { GITHUB_READ_TIMEOUT_MS } = await loader.ssrLoadModule('/src/storage/github/client.ts')
     await verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout: GITHUB_READ_TIMEOUT_MS,
@@ -224,6 +227,7 @@ try {
       mobile: engine !== 'firefox', samples, screenshotDir: process.env.STUDY_SCREENSHOT_DIR })
     await verifyStudyWrapped({ fixture, visit, origin, arrive: arrived, mobile: engine !== 'firefox',
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
+    await verifyWrappedTracking({ FakeGitHub, visit, origin, arrive: arrived, until })
     await verifyStudyDiagnostics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       screenshotDir: process.env.STUDY_DIAGNOSTICS_SCREENSHOT_DIR })
     await runRestart(2, true)
@@ -234,6 +238,8 @@ try {
   } else if (process.env.STUDY_BENCH_WRAPPED === '1') {
     await verifyStudyWrapped({ fixture, visit, origin, arrive: arrived, mobile: engine !== 'firefox',
       screenshotDir: process.env.STUDY_WRAPPED_SCREENSHOT_DIR })
+  } else if (process.env.STUDY_BENCH_WRAPPED_TRACKING === '1') {
+    await verifyWrappedTracking({ FakeGitHub, visit, origin, arrive: arrived, until })
   } else if (process.env.STUDY_BENCH_STATISTICS === '1') {
     await verifyStudyStatistics({ dashboardFixture, dashboardDate, visit, origin, arrive: arrived,
       mobile: engine !== 'firefox', samples, screenshotDir: process.env.STUDY_SCREENSHOT_DIR })

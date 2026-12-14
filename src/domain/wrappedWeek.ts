@@ -7,6 +7,37 @@ export interface WrappedWeek extends StudyWindow {
   readonly year: number
 }
 
+export type WrappedViews = Readonly<Record<string, string | null>>
+
+export function wrappedWeekId({ year, number }: Pick<WrappedWeek, 'year' | 'number'>): string {
+  return `${year}-W${String(number).padStart(2, '0')}`
+}
+
+export function isWrappedWeekId(value: string): boolean {
+  const parts = /^([1-9]\d{3})-W(0[1-9]|[1-4]\d|5[0-3])$/.exec(value)
+  if (!parts) return false
+  if (parts[2] !== '53') return true
+  const year = Number(parts[1])
+  return new Date(Date.UTC(year, 0, 1)).getUTCDay() === 4 || new Date(Date.UTC(year, 11, 31)).getUTCDay() === 4
+}
+
+export function wrappedWeekFromId(id: string, zone: string): WrappedWeek | null {
+  if (!isWrappedWeekId(id)) return null
+  const year = Number(id.slice(0, 4))
+  const number = Number(id.slice(6))
+  const first = startOfWeek(fromWallClock(year, 0, 4, 0, 0, zone), zone)
+  const start = startOfDay(addWeeks(first, number - 1, zone), zone).getTime()
+  const end = startOfDay(addWeeks(first, number, zone), zone).getTime()
+  return { start, end, year, number, key: dateKey(start, zone) }
+}
+
+export function legacyWrappedWeekId(key: string): string | null {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(key)) return null
+  const monday = new Date(`${key}T00:00:00.000Z`)
+  if (monday.getUTCDay() !== 1 || monday.toISOString().slice(0, 10) !== key) return null
+  return wrappedWeekId(completedStudyWeek(monday.getTime() + 7 * 24 * 60 * 60 * 1000, 'UTC'))
+}
+
 export function completedStudyWeek(now: number, zone: string, weeksBack = 0): WrappedWeek {
   const end = startOfDay(addWeeks(startOfWeek(now, zone), -weeksBack, zone), zone).getTime()
   const start = startOfDay(addWeeks(end, -1, zone), zone).getTime()

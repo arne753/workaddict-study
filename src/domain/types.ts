@@ -75,6 +75,7 @@ export interface Workspace {
 export interface Member {
   login: string
   avatarUrl: string | null
+  name?: string
 }
 
 export const ROLES = ['leader', 'editor', 'worker'] as const

@@ -1,4 +1,6 @@
-.wrapped-entry { display: flex; width: fit-content; max-width: 100%; gap: 12px; align-items: center; margin: 0 0 15px;
+.wrapped-launcher { margin-bottom: 15px; }
+.wrapped-privacy { margin: 5px 0 0; }
+.wrapped-entry { display: flex; width: fit-content; max-width: 100%; gap: 12px; align-items: center; margin: 0;
   padding: 8px 13px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--surface);
   font: inherit; text-align: start; cursor: pointer; }
 .wrapped-entry:hover { border-color: var(--accent); }

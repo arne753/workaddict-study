@@ -1,0 +1,132 @@
+import { createBlobCache } from './blobCache'
+import { FakeGitHub } from './fakeGitHub'
+import { createGitHubAdapter } from './githubAdapter'
+
+const opened = '2026-12-14T06:01:00.000Z'
+const later = '2026-12-14T06:07:00.000Z'
+const latest = '2026-W50'
+const previous = '2026-W49'
+const preference = 'preferences/bob.json'
+const writeMessage = 'preferences: record Weekly Wrapped openings'
+
+function fixture(repository = 'data') {
+  const github = new FakeGitHub('team', repository)
+  github.users = { 'owner-token': 'alice', 'worker-token': 'bob', 'leader-token': 'carol' }
+  github.admins.add('alice')
+  github.names.bob = 'Bob Example'
+  github.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: opened }))
+  github.putRaw('workspace.json', JSON.stringify({ timeZone: 'Europe/Brussels', tags: [], projects: [
+    { id: 'physics', name: 'Physics', color: '#8080ff', archived: false }, { id: 'math', name: 'Math', color: '#22aa99', archived: false },
+  ] }))
+  github.putRaw('roles.json', JSON.stringify({ roles: { carol: 'leader' } }))
+  const adapter = (token = 'worker-token', treeTtlMs = 0) => createGitHubAdapter({
+    token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn: github.fetch,
+    cache: createBlobCache({ persist: false }), sleep: async () => {}, treeTtlMs,
+  })
+  return { github, adapter }
+}
+
+beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.parse(later)) })
+afterEach(() => vi.restoreAllMocks())
+
+it('keeps the first recorded timestamp and unknown historical times across devices and replays', async () => {
+  const { github, adapter } = fixture()
+  const worker = adapter()
+  const otherDevice = adapter()
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics', 'physics'], extra: { choice: 'keep' } }))
+  github.putRaw('preferences/alice.json', JSON.stringify({ favoriteProjectIds: ['math'] }))
+  const count = github.commits
+  await expect(worker.recordWrappedViews({ [latest]: opened, [previous]: null })).resolves.toEqual({ [latest]: opened, [previous]: null })
+  await expect(otherDevice.getPersonalPreferences()).resolves.toEqual({ favoriteProjectIds: ['physics'], wrappedViews: { [latest]: opened, [previous]: null } })
+  await expect(otherDevice.recordWrappedViews({ [latest]: later, [previous]: later })).resolves.toEqual({ [latest]: opened, [previous]: null })
+  expect(github.commits - count).toBe(1)
+  expect(github.json(preference)).toEqual({ favoriteProjectIds: ['physics', 'physics'], extra: { choice: 'keep' }, wrappedViews: { [latest]: opened, [previous]: null } })
+  expect(github.json('preferences/alice.json')).toEqual({ favoriteProjectIds: ['math'] })
+  await expect(adapter('owner-token').getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
+  await expect(fixture('other-data').adapter().getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
+})
+
+it('resolves simultaneous openings to one commit and merges a concurrently written favorite', async () => {
+  const { github, adapter } = fixture()
+  const first = adapter()
+  const second = adapter()
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'], unknown: ['preserve'] }))
+  const [desktop, phone] = await Promise.all([
+    first.recordWrappedViews({ [latest]: opened }), second.recordWrappedViews({ [latest]: later }), adapter().setProjectFavorite('math', true),
+  ])
+  expect(desktop).toEqual(phone)
+  expect([opened, later]).toContain(desktop[latest])
+  expect(github.messages.filter((message) => message === writeMessage)).toHaveLength(1)
+  expect(github.json(preference)).toEqual({ favoriteProjectIds: ['physics', 'math'], unknown: ['preserve'], wrappedViews: desktop })
+})
+
+it('writes no upcoming week before the Brussels Monday cutover and never writes an unreadable or public repository', async () => {
+  const { github, adapter } = fixture()
+  const worker = adapter()
+  const commits = github.commits
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-14T05:59:59.999Z'))
+  await expect(worker.recordWrappedViews({ [latest]: null })).rejects.toMatchObject({ kind: 'invalid' })
+  expect(github.commits).toBe(commits)
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-14T06:00:00.000Z'))
+  await expect(worker.recordWrappedViews({ [latest]: null })).resolves.toEqual({ [latest]: null })
+  await expect(worker.recordWrappedViews({ '2026-W54': null })).rejects.toMatchObject({ kind: 'invalid' })
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'], wrappedViews: 'unreadable' }))
+  await expect(worker.recordWrappedViews({ [latest]: null })).rejects.toMatchObject({ kind: 'corruptData' })
+  await expect(worker.getProjectFavorites()).resolves.toEqual(['physics'])
+  expect(github.json(preference)).toEqual({ favoriteProjectIds: ['physics'], wrappedViews: 'unreadable' })
+  github.privateRepo = false
+  github.log = []
+  await expect(worker.recordWrappedViews({ [latest]: null })).rejects.toMatchObject({ kind: 'publicRepo' })
+  expect(github.log).toEqual(['GET /repos/team/data'])
+})
+
+it('checks current repository administration before every overview and limits reads to current eligible members', async () => {
+  const { github, adapter } = fixture()
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened, [previous]: null } }))
+  github.putRaw('preferences/carol.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: 'unreadable' }))
+  github.putRaw('preferences/former-member.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened } }))
+  expect(await adapter('leader-token').getAccess()).toMatchObject({ owner: false, role: 'leader' })
+  for (const token of ['worker-token', 'leader-token']) {
+    github.log = []
+    await expect(adapter(token).getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
+    expect(github.log.sort()).toEqual(['GET /repos/team/data', 'GET /user'])
+  }
+  const owner = adapter('owner-token')
+  await expect(owner.getWrappedAnalytics()).resolves.toEqual({ zone: 'Europe/Brussels', members: [
+    { member: { login: 'alice', avatarUrl: 'https://avatars/alice' }, views: {} },
+    { member: { login: 'bob', name: 'Bob Example', avatarUrl: 'https://avatars/bob' }, views: { [latest]: opened, [previous]: null } },
+    { member: { login: 'carol', avatarUrl: 'https://avatars/carol' }, views: null },
+  ] })
+  expect(github.count(`GET /repos/team/data/git/blobs/${github.files.get('preferences/former-member.json')!.sha}`)).toBe(0)
+  github.admins.delete('alice')
+  github.log = []
+  await expect(owner.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
+  expect(github.log).toEqual(['GET /repos/team/data'])
+})
+
+it('includes every collaborator page but reads only preferences that exist', async () => {
+  const { github, adapter } = fixture()
+  for (let index = 1; index <= 100; index += 1) github.users[`synthetic-${index}`] = `student-${index}`
+  const roster = await adapter('owner-token').getWrappedAnalytics()
+  expect(roster.members).toHaveLength(103)
+  expect(github.count('GET /repos/team/data/collaborators')).toBe(2)
+  expect(github.count('GET /repos/team/data/git/blobs/')).toBe(1)
+})
+
+it('adds one own preference blob read against a warm tree and one branch commit for a known opening', async () => {
+  const { github, adapter } = fixture()
+  const worker = adapter('worker-token', 30_000)
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'] }))
+  await worker.init()
+  await worker.getCurrentUser()
+  await worker.getWorkspace()
+  github.log = []
+  await worker.getPersonalPreferences()
+  expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(preference)!.sha}`])
+  github.log = []
+  await worker.recordWrappedViews({ [latest]: opened })
+  expect(github.log.map((call) => call.replace(/\/git\/commits\/[^/]+$/, '/git/commits/:parent'))).toEqual([
+    'GET /repos/team/data', 'GET /repos/team/data/git/ref/heads/main', 'GET /repos/team/data/git/commits/:parent',
+    'POST /repos/team/data/git/trees', 'POST /repos/team/data/git/commits', 'PATCH /repos/team/data/git/refs/heads/main',
+  ])
+})

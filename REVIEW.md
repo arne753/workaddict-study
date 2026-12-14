@@ -2,6 +2,13 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Weekly Wrapped view tracking
+
+- December 14, 2026: the owner requested synchronized view markers and an English administrator overview while keeping the recap and viewer notice Dutch. A loaded recap records its own ISO week, not the week that happens to be latest when it opens. The login is represented by the existing preference path; the value is a UTC first-open timestamp or `null` for a legacy local marker.
+- The mutation uses the signed-in preference owner and a non-force ref transaction, rereads on conflicts, and never overwrites a recorded week. Monitoring requires fresh GitHub repository administration before reading the current roster and its preferences. Unreadable records are not classified as “Not recorded.” GitHub collaborators retain their underlying Git access independently of app roles.
+- After independent review, retries cover failed archived openings too, pending timestamps are kept until confirmation, and Dashboard mount/focus revalidates the shared preference query. The English report identifies migrated dialog markers and explicitly says successful recap loading was not verified for them. The date range uses zoned Monday and Sunday calendar days rather than formatting the next Monday boundary.
+- Use intercepted synthetic GitHub requests and the isolated demo to verify this release. Production verification is public Pages and the in-memory demo only, not a real workspace read or write. The release PR records the independent review, exact-head CI, matching isolated preview and final deployed version.
+
 ## Dutch Weekly Wrapped follow-up
 
 - December 14, 2026: the owner ends the temporary production pause. Scope is overall-only rankings, no personality slide, Dutch app-owned copy and share image, and one award per slide. **Piekdag** replaces active-day count with the highest exact recorded duration on one workspace-local day, including shared ties.

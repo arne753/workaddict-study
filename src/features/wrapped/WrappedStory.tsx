@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type T
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { weeklyWrapped, type WeeklyWrapped } from '../../domain/weeklyWrapped'
-import { publishedStudyWeek } from '../../domain/wrappedWeek'
+import { publishedStudyWeek, type WrappedWeek } from '../../domain/wrappedWeek'
 import { differenceInCalendarDays, format, startOfWeek } from '../../domain/zoned'
 import { WrappedScenes, type ProjectLookUp } from './WrappedScenes'
 import { wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
@@ -25,7 +25,7 @@ interface WrappedStoryProps {
   verified: boolean
   waiting: boolean
   onClose: () => void
-  onOpen: (week: string) => void
+  onOpen: (week: WrappedWeek) => void
 }
 
 export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, onClose, onOpen }: WrappedStoryProps) {
@@ -33,6 +33,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLElement>(null)
   const touch = useRef<{ across: number; down: number } | null>(null)
+  const reported = useRef(new Set<string>())
   const [offset, setOffset] = useState(0)
   const [requestedSlide, setSlide] = useState<WrappedSlide>('welcome')
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -69,9 +70,15 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
     if (!element) return
     const opener = document.activeElement as HTMLElement | null
     element.showModal()
-    onOpen(latest.key)
     return () => { element.close(); opener?.focus() }
-  }, [latest.key, onOpen])
+  }, [])
+
+  useEffect(() => {
+    if (!dialog.current?.open || !recap || recap.availability === 'unavailable' ||
+        (recap.availability === 'provisional' && !recap.team.ms) || reported.current.has(week.key)) return
+    reported.current.add(week.key)
+    onOpen(week)
+  }, [onOpen, recap, week])
 
   useEffect(() => { if (stage.current) stage.current.scrollTop = 0 }, [week.key, slide])
 

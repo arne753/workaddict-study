@@ -1,6 +1,7 @@
 import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
+import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
 import {
   EMPTY_WORKSPACE,
   PROJECT_COLORS,
@@ -81,6 +82,18 @@ export const projectFavoritesCodec: Codec<string[], Record<string, unknown>> = {
   encode(favoriteProjectIds, rest) {
     return { ...rest, favoriteProjectIds }
   },
+}
+
+export function decodeWrappedViews(raw: unknown): WrappedViews | null {
+  if (raw === undefined) return {}
+  if (!isObject(raw)) return null
+  const views: Record<string, string | null> = {}
+  for (const [week, openedAt] of Object.entries(raw)) {
+    if (!isWrappedWeekId(week) || (openedAt !== null &&
+        (!isIsoTimestamp(openedAt) || new Date(openedAt).toISOString() !== openedAt))) return null
+    views[week] = openedAt
+  }
+  return views
 }
 
 /**

@@ -6,6 +6,7 @@ import { formatClock } from '../../domain/time'
 import type { Workspace } from '../../domain/types'
 import { useI18n } from '../../i18n'
 import { isStorageError } from '../../storage/errors'
+import type { PersonalPreferences } from '../../storage/types'
 import { useSessionData } from '../auth/AuthContext'
 import { keys, patchEntries } from '../data/hooks'
 import { useErrorText } from '../data/useErrorText'
@@ -55,10 +56,12 @@ export function DeleteProjectsDialog({ selection, workspace, onClose, onDeleted 
       submitting.current = false
       return
     }
-    const affected = [keys.entries, keys.workspace, keys.projectFavorites]
+    const affected = [keys.entries, keys.workspace, keys.personalPreferences]
     await Promise.all(affected.map((queryKey) => client.cancelQueries({ queryKey })))
     patchEntries(client, (entries) => entries.filter(({ projectId }) => !projectId || !deleted.has(projectId)))
-    client.setQueriesData<string[]>({ queryKey: keys.projectFavorites }, (projects) => projects?.filter((id) => !deleted.has(id)))
+    client.setQueriesData<PersonalPreferences>({ queryKey: keys.personalPreferences }, (preferences) => preferences && {
+      ...preferences, favoriteProjectIds: preferences.favoriteProjectIds.filter((id) => !deleted.has(id)),
+    })
     await Promise.all(affected.map((queryKey) => client.invalidateQueries({ queryKey })))
     toast.info(t('projectAdmin.deleted', { count: deleted.size }))
     onDeleted()

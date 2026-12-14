@@ -8,6 +8,7 @@ export class FakeGitHub {
   files = new Map<string, { sha: string; text: string }>()
   blobs = new Map<string, string>()
   users: Record<string, string> = {} // token → login
+  names: Record<string, string> = {}
   /** Accounts known to `/users/{login}`; the repo owner is an organization by default. */
   accounts: Record<string, 'User' | 'Organization'> = {}
   collaboratorsForbidden = false
@@ -73,7 +74,7 @@ export class FakeGitHub {
     if (!login) return res(401, { message: 'Bad credentials' })
     const base = `/repos/${this.owner}/${this.repo}`
 
-    if (path === '/user') return res(200, { login, avatar_url: `https://avatars/${login}` })
+    if (path === '/user') return res(200, { login, avatar_url: `https://avatars/${login}`, name: this.names[login] })
     if (path.startsWith('/users/')) {
       const name = path.slice('/users/'.length)
       const accounts = { [this.owner]: 'Organization', ...this.accounts } as Record<string, string>
@@ -98,11 +99,14 @@ export class FakeGitHub {
 
     if (sub === '/collaborators') {
       if (this.collaboratorsForbidden) return res(403, { message: 'Must have push access' })
+      const page = Number(url.searchParams.get('page') ?? 1)
+      const limit = Number(url.searchParams.get('per_page') ?? 30)
       return res(
         200,
-        Object.values(this.users).map((l) => ({
+        [...new Set(Object.values(this.users))].slice((page - 1) * limit, page * limit).map((l) => ({
           login: l,
           avatar_url: `https://avatars/${l}`,
+          name: this.names[l],
           permissions: { push: true, pull: true, admin: this.admins.has(l) },
           role_name: this.admins.has(l) ? 'admin' : 'write',
         })),
