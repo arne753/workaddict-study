@@ -49,13 +49,13 @@ export function useWrappedViewed(week: WrappedWeek) {
   useEffect(() => {
     if (!sync || !remote) return
     clearSyncedWrappedViews(pendingKey, remote)
-    if (adapter.readOnly || isPending || preferences.isError) return
+    if (adapter.readOnly || isPending || preferences.isError || preferences.isFetching) return
     if (!missing.length) return
     const signature = JSON.stringify([seenKey, attempt, missing])
     if (tried.current === signature) return
     tried.current = signature
     mutate(Object.fromEntries(missing))
-  }, [sync, remote, pendingKey, adapter, isPending, preferences.isError, missing, seenKey, attempt, mutate])
+  }, [sync, remote, pendingKey, adapter, isPending, preferences.isError, preferences.isFetching, missing, seenKey, attempt, mutate])
 
   const noteOpened = useCallback((recap: WrappedWeek) => {
     const recapId = wrappedWeekId(recap)

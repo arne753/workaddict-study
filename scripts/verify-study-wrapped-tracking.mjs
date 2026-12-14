@@ -226,7 +226,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await arrive(returning.page, 'Settings', false, warm, false)
     warm.putRaw(viewerPath, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [WEEK]: OPENED.toISOString() } }))
     const remoteBlob = warm.files.get(viewerPath).sha
-    await returning.page.clock.setFixedTime(new Date(OPENED.getTime() + 3_000))
+    await returning.page.clock.setFixedTime(new Date(OPENED.getTime() + 1_000))
     await arrive(returning.page, 'Dashboard', false, warm, false)
     await until(() => warm.calls.some((call) => call.endsWith(`/git/blobs/${remoteBlob}`)), 'A warm Dashboard return did not refresh the remote state')
     await replay(returning.page).waitFor()

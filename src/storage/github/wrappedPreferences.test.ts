@@ -130,3 +130,16 @@ it('adds one own preference blob read against a warm tree and one branch commit 
     'POST /repos/team/data/git/trees', 'POST /repos/team/data/git/commits', 'PATCH /repos/team/data/git/refs/heads/main',
   ])
 })
+
+it('revalidates only the preference read against the current branch while the normal snapshot is still warm', async () => {
+  const { github, adapter } = fixture()
+  const viewer = adapter('worker-token', 2_000)
+  await viewer.init()
+  await expect(viewer.getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
+  await adapter().recordWrappedViews({ [latest]: opened })
+  vi.mocked(Date.now).mockReturnValue(Date.parse(later) + 1_000)
+  await expect(viewer.getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
+  await expect(viewer.getPersonalPreferences(true)).resolves.toMatchObject({ wrappedViews: { [latest]: opened } })
+  await expect(viewer.getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
+  expect(github.messages.filter((message) => message === writeMessage)).toHaveLength(1)
+})

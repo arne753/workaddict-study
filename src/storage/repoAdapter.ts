@@ -113,6 +113,7 @@ function viaClient(store: FileStore, client: string): FileStore {
   const via = (message: string) => `${message} (via ${client})`
   return {
     listFiles: (fresh) => store.listFiles(fresh),
+    listFilesAtCurrentHead: () => store.listFilesAtCurrentHead?.() ?? store.listFiles(true),
     listTimerFiles: () => store.listTimerFiles?.() ?? store.listFiles(),
     read: (path, snapshot) => store.read(path, snapshot),
     write: (path, fn, message) => store.write(path, fn, via(message)),
@@ -314,8 +315,10 @@ export class RepoAdapter implements StorageAdapter {
     return [...value]
   }
 
-  async getPersonalPreferences(): Promise<PersonalPreferences> {
-    const { value, raw } = await this.readProjectFavorites(PATHS.preferences(await this.preferenceOwner()))
+  async getPersonalPreferences(refresh = false): Promise<PersonalPreferences> {
+    const path = PATHS.preferences(await this.preferenceOwner())
+    const files = refresh ? await (this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true)) : undefined
+    const { value, raw } = await this.readProjectFavorites(path, files)
     return { favoriteProjectIds: [...value], wrappedViews: decodeWrappedViews(raw.wrappedViews) }
   }
 
@@ -356,7 +359,7 @@ export class RepoAdapter implements StorageAdapter {
   async getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot> {
     if (!await this.identity.isAdmin(true)) throw new StorageError('forbidden')
     const [me, collaborators, files] = await Promise.all([
-      this.getCurrentUser(), this.identity.listCollaborators(true), this.store.listFiles(true),
+      this.getCurrentUser(), this.identity.listCollaborators(true), this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true),
     ])
     if (!collaborators) throw new StorageError('unknown', 'Workspace collaborator list unavailable')
     const zone = await this.wrappedWorkspaceZone(files)
