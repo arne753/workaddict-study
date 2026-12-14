@@ -181,7 +181,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
           <span className="wrapped-emblem" aria-hidden="true">✷</span>
           <h2>{copy.welcome(login)}</h2>
           <p>{unavailable ? copy.unavailable : empty ? copy.empty : !recap ? copy.waiting :
-            recap.personal.ms ? copy.welcomeActivity(recap.personal.activeDays) : copy.personalEmpty}</p>
+            recap.personal.ms ? copy.welcomeActivity(recap.personal.activeDays) :
+            recap.availability === 'ready' && !recap.team.ms ? copy.completionOnly : copy.personalEmpty}</p>
         </div> : slide === 'summary' && recap ? <div className="wrapped-summary">
           <div className="wrapped-poster-preview">
             <p className="wrapped-eyebrow">✷ {copy.title}</p><h2>{login}</h2><p>{weekLabel} · {dates}</p>

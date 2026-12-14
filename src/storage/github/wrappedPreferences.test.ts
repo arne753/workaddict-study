@@ -172,7 +172,7 @@ it('projects only eligible Dashboard winners for the published week from shared 
   await worker.listStudyTimers()
   await worker.listStudyHistory()
   github.log = []
-  await expect(worker.getWrappedTrophies()).resolves.toEqual({ weekId: latest, awards: [], viewed: [] })
+  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ weekId: latest, awards: [], viewed: [] })
   expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
   github.log = []
   vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-14T05:59:59Z'))
@@ -191,4 +191,15 @@ it('projects only eligible Dashboard winners for the published week from shared 
   expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
   await expect(worker.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
   expect(github.messages).toEqual([])
+  github.collaboratorsForbidden = true
+  expect((await worker.listMembers()).map(({ login }) => login)).toContain('former')
+  github.log = []
+  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ weekId: latest, awards: [], viewed: [] })
+  expect(github.log).toEqual([])
+  github.collaboratorsForbidden = false
+  await worker.listMembers()
+  github.putRaw('entries/carol/2026-12.json', '[]')
+  const corrected = await worker.listStudyHistory(true)
+  expect(corrected.historyRevision).not.toBe(trophies?.historyRevision)
+  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ historyRevision: corrected.historyRevision, awards: [], viewed: [] })
 })

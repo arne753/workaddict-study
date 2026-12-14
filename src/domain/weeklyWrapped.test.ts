@@ -219,6 +219,10 @@ describe('weekly awards', () => {
     const current = recap({ entries, now: next, zone: BRUSSELS, week: publishedStudyWeek(next, BRUSSELS) })
     expect(winner(previous, 'marathon')?.login).toBe('old-week')
     expect(winner(current, 'marathon')).toMatchObject({ login: 'midnight', score: 5 * HOUR_MS })
+    const completionOnly = recap({ entries: entries.filter(({ login }) => login !== 'new-week'), now: next,
+      zone: BRUSSELS, week: publishedStudyWeek(next, BRUSSELS) })
+    expect(completionOnly.team.ms).toBe(0)
+    expect(completionOnly.awards).toMatchObject([{ id: 'marathon', winner: { login: 'midnight', score: 5 * HOUR_MS } }])
   })
   it('resolves exact ties deterministically without changing shared standings or inventing second place', () => {
     const entries = [study('earlier', ANCHOR, .5), study('zeta', december(7, 6), 4), study('alpha', december(7, 6), 4),

@@ -24,6 +24,7 @@ export const wrappedCopy = {
   empty: 'Voor deze week is geen studietijd geregistreerd.',
   waiting: 'We laden de gegevens voor deze week…',
   personalEmpty: 'Je registreerde deze week geen studietijd. Bekijk hoe de rest van de werkruimte studeerde.',
+  completionOnly: 'Deze week werd er een studiesessie afgerond, zonder nieuwe studietijd in deze periode.',
   welcome: (name: string) => `Dit was jouw week, ${name}`,
   welcomeActivity: (days: number) => `Je studeerde op ${days} ${days === 1 ? 'dag' : 'dagen'}. Dit is jouw terugblik.`,
   week: (week: number, year: number) => `Week ${week} · ${year}`,

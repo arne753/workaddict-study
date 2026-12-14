@@ -44,6 +44,7 @@ export interface TimerTarget {
 export interface StudyHistorySnapshot {
   entries: TimeEntry[]
   timerRevision: string
+  historyRevision?: number
 }
 
 export interface StudyTimerSnapshot {
@@ -121,7 +122,7 @@ export interface StorageAdapter {
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
-  getWrappedTrophies(): Promise<{ weekId: string; awards: readonly WrappedAward[]; viewed: readonly string[] } | null>
+  getWrappedTrophies(): Promise<{ weekId: string; historyRevision: number; awards: readonly WrappedAward[]; viewed: readonly string[] } | null>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.

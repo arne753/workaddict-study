@@ -47,12 +47,13 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
       timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
   const verified = ready && !blocked && !pendingRecapTimerChange && !dataProblem && Boolean(confirmedRecapTimers && matchingRecapHistory)
+  const memberLogins = useMemo(() => members.map(({ login }) => login.toLowerCase()).sort(), [members])
   const { data: remote, isError: remoteFailed, refetch } = useQuery({
-    queryKey: ['wrapped-trophies', weekId],
-    queryFn: () => adapter.getWrappedTrophies(), enabled: false, retry: false,
+    queryKey: ['wrapped-trophies', weekId, history.historyRevision, recapTimers?.timerEpoch, memberLogins],
+    queryFn: () => adapter.getWrappedTrophies(), enabled: false, retry: false, gcTime: 0,
   })
   useEffect(() => {
-    if (!verified) return
+    if (!verified || history.historyRevision === undefined) return
     const calculate = () => { void refetch({ cancelRefetch: false }) }
     if (typeof window.requestIdleCallback === 'function') {
       const callback = window.requestIdleCallback(calculate, { timeout: 1000 })
@@ -60,9 +61,10 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     }
     const timeout = window.setTimeout(calculate, 0)
     return () => window.clearTimeout(timeout)
-  }, [verified, members, weekId, history.dataUpdatedAt, recapTimers, refetch])
+  }, [verified, memberLogins, weekId, history.historyRevision, history.dataUpdatedAt, recapTimers, refetch])
   const ownLogin = user.login.toLowerCase()
-  const snapshot = verified && !remoteFailed && remote?.weekId === weekId ? remote : null
+  const snapshot = verified && !remoteFailed && remote?.weekId === weekId && remote.historyRevision === history.historyRevision
+    ? remote : null
   const trophies = useMemo(() => {
     const viewed = new Set(snapshot?.viewed)
     if (view.viewed) viewed.add(ownLogin)

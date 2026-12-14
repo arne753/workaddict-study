@@ -356,7 +356,7 @@ function recapMeasurements({ entries, timers, now, zone, week, verified }: Wrapp
   const provisional = !verified || currentLive.length > 0 || previousLive.length > 0 ||
     (archive.reliableStart !== null && week.start < archive.reliableStart)
   const availability = !validWeek || (!withinCoverage && !currentLive.length && week.key !== latest.key) ? 'unavailable'
-    : provisional ? 'provisional' : !current.team.ms ? 'empty' : 'ready'
+    : provisional ? 'provisional' : !current.team.ms && !current.completed.size ? 'empty' : 'ready'
   return { archive, current, previous, priorAvailable, availability } as const
 }
 export function weeklyWrappedAwards(input: WrappedInput) {

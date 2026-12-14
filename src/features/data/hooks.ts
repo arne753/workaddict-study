@@ -108,6 +108,7 @@ const confirmedTimerPolls = new WeakMap<QueryClient, Pick<RunningTimer, 'login' 
 
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
+  structuralSharing: !weeklyWrappedEnabled,
   queryFn: async (): Promise<ConfirmedStudyHistory> => {
     if (!weeklyWrappedEnabled) return { entries: await adapter.listAllEntries() }
     const observed = cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
@@ -130,7 +131,8 @@ export function useAllEntries({ enabled = true, live = false }: { enabled?: bool
     refetchIntervalInBackground: false,
     retry: live ? false : undefined,
   })
-  return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch }
+  return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch,
+    historyRevision: query.data?.historyRevision }
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */

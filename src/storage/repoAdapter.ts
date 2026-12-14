@@ -158,7 +158,7 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
-  private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string> }
+  private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string>; historyRevision: number }
   private studyTimerSnapshot?: StudyTimerSnapshot
   private studyMemberLogins?: ReadonlySet<string>
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
@@ -415,7 +415,7 @@ export class RepoAdapter implements StorageAdapter {
     }))
     const opened = new Set(viewed.filter((login) => login !== null))
     const ownLogin = this.me?.login.toLowerCase()
-    return { weekId, awards: awards.filter(({ winner }) => {
+    return { weekId, historyRevision: history.historyRevision, awards: awards.filter(({ winner }) => {
       const login = winner.login.toLowerCase()
       return login === ownLogin || opened.has(login)
     }), viewed: [...opened] }
@@ -449,8 +449,9 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listMembers(): Promise<Member[]> {
-    const { members } = await this.team()
-    this.studyMemberLogins = new Set(members.flatMap(({ login }) => isLogin(login) ? [login.toLowerCase()] : []))
+    const { members, verifiedRoster } = await this.team()
+    this.studyMemberLogins = new Set(members.flatMap(({ login }) =>
+      (verifiedRoster || login === this.me?.login) && isLogin(login) ? [login.toLowerCase()] : []))
     return members
   }
 
@@ -463,6 +464,7 @@ export class RepoAdapter implements StorageAdapter {
     owners: Set<string>
     roles: Record<string, Role>
     configured: boolean
+    verifiedRoster: boolean
   }> {
     const [me, admin, collaborators, files] = await Promise.all([
       this.getCurrentUser(),
@@ -495,6 +497,7 @@ export class RepoAdapter implements StorageAdapter {
       owners,
       roles,
       configured: rolesFile !== null,
+      verifiedRoster: collaborators !== null,
     }
   }
 
@@ -561,9 +564,11 @@ export class RepoAdapter implements StorageAdapter {
   async listStudyHistory(fresh = false) {
     const files = await this.store.listFiles(fresh)
     const entries = await this.entriesAt(files)
-    const revision = timerRevision(files)
-    this.studyHistorySnapshot = { files, entries, timerRevision: revision }
-    return { entries, timerRevision: revision }
+    const previous = this.studyHistorySnapshot
+    const historyRevision = previous?.entries === entries ? previous.historyRevision : (previous?.historyRevision ?? 0) + 1
+    const snapshot = { entries, historyRevision, timerRevision: timerRevision(files) }
+    this.studyHistorySnapshot = { ...snapshot, files }
+    return snapshot
   }
 
   private async entriesAt(files: Map<string, string>): Promise<TimeEntry[]> {
