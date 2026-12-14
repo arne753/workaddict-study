@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOUR_MS, measureStudy, studyDays, studySnapshot } from './studyAnalytics'
-import { weeklyWrapped, wrappedRhythm, type WeeklyWrapped } from './weeklyWrapped'
+import { WRAPPED_AWARDS, weeklyWrapped, weeklyWrappedAwards, wrappedRhythm, type WeeklyWrapped } from './weeklyWrapped'
 import { completedStudyWeek, nextStudyWeekRelease, publishedStudyWeek } from './wrappedWeek'
 import type { TimeEntry } from './types'
 
@@ -31,8 +31,8 @@ function recap(overrides: Partial<Parameters<typeof weeklyWrapped>[0]> = {}) {
     week: completedStudyWeek(NOW, UTC), verified: true, ...overrides })
 }
 
-const winners = (result: WeeklyWrapped, id: WeeklyWrapped['awards'][number]['id']) =>
-  result.awards.find((award) => award.id === id)?.winners.map((winner) => winner.login)
+const winner = (result: WeeklyWrapped, id: WeeklyWrapped['awards'][number]['id']) =>
+  result.awards.find((award) => award.id === id)?.winner
 
 describe('completed workspace weeks', () => {
   it('ends the reporting week at local midnight and uses the ISO week-year', () => {
@@ -161,40 +161,77 @@ describe('personal and team recaps', () => {
 })
 
 describe('weekly awards', () => {
-  it('evaluates every award, shares exact ties and does not count token-duration project entries', () => {
+  it('uses the 12-category catalogue and evaluates each eligible award only once', () => {
     const result = recap()
-    expect(winners(result, 'grinder')).toEqual(['grind'])
-    expect(winners(result, 'comeback')).toEqual(['varied'])
-    expect(winners(result, 'peakDay')).toEqual(['grind'])
-    expect(winners(result, 'earlyBird')).toEqual(['grind'])
-    expect(winners(result, 'nightOwl')).toEqual(['night'])
-    expect(winners(result, 'allRounder')).toEqual(['varied'])
-    expect(winners(result, 'specialist')).toEqual(['grind', 'steady'])
-    expect(winners(result, 'recordBreaker')).toEqual(['grind'])
-    expect(result.awards.find(({ id }) => id === 'comeback')?.winners[0]).toMatchObject({ previous: 0, actual: 7 * HOUR_MS })
-    expect(result.personal.awards).toEqual(['grinder', 'peakDay', 'earlyBird', 'specialist', 'recordBreaker'])
+    expect(WRAPPED_AWARDS).toHaveLength(12)
+    expect(result.awards.map(({ id, winner }) => [id, winner.login])).toEqual([
+      ['grinder', 'grind'], ['comeback', 'varied'], ['peakDay', 'grind'], ['earlyBird', 'grind'],
+      ['nightOwl', 'night'], ['recordBreaker', 'grind'], ['weekendWarrior', 'night'], ['marathon', 'grind'],
+      ['podiumKing', 'varied'], ['runnerUp', 'varied'], ['specialist', 'grind'],
+    ])
+    expect(winner(result, 'comeback')).toMatchObject({ previous: 0, actual: 7 * HOUR_MS })
+    expect(winner(result, 'weekendWarrior')?.score).toBe(4 * HOUR_MS)
+    expect(winner(result, 'podiumKing')?.score).toBe(4)
+    expect(winner(result, 'runnerUp')).toMatchObject({ score: 2, actual: 7 * HOUR_MS })
+    expect(result.personal.awards).toEqual(['grinder', 'peakDay', 'earlyBird', 'recordBreaker', 'marathon', 'specialist'])
+    expect(weeklyWrappedAwards({ entries: archive, timers: [], now: NOW, zone: UTC,
+      week: completedStudyWeek(NOW, UTC), verified: true })).toBe(result.awards)
   })
-  it('awards the highest recorded time on one local day, sharing exact ties across a clock change', () => {
+  it('awards the highest recorded time on one local day, breaking ties by weekly time across a clock change', () => {
     const now = Date.parse('2026-10-26T12:00:00Z')
     const entries = [study('earlier', '2026-09-28T07:00:00Z', 1),
       study('overnight', '2026-10-24T21:00:00Z', 5), study('same-day', '2026-10-25T09:00:00Z', 4),
       study('steady', '2026-10-22T09:00:00Z', 3), study('steady', '2026-10-23T09:00:00Z', 3),
       study('not-yet', '2026-10-26T07:00:00Z', 9)]
     const input = { entries, now, zone: BRUSSELS, week: publishedStudyWeek(now, BRUSSELS) }
-    expect(winners(recap(input), 'grinder')).toEqual(['steady'])
-    expect(recap(input).awards.find(({ id }) => id === 'peakDay')?.winners).toEqual([
-      { login: 'overnight', score: 4 * HOUR_MS, dayStart: Date.parse('2026-10-24T22:00:00Z') },
-      { login: 'same-day', score: 4 * HOUR_MS, dayStart: Date.parse('2026-10-24T22:00:00Z') },
-    ])
-    expect(winners(recap({ ...input, verified: false }), 'peakDay')).toBeUndefined()
+    expect(winner(recap(input), 'grinder')?.login).toBe('steady')
+    expect(winner(recap(input), 'peakDay')).toEqual(
+      { login: 'overnight', score: 4 * HOUR_MS, dayStart: Date.parse('2026-10-24T22:00:00Z') })
+    expect(winner(recap(input), 'weekendWarrior')?.score).toBe(5 * HOUR_MS)
+    expect(winner(recap({ ...input, verified: false }), 'peakDay')).toBeUndefined()
   })
 
   it('does not award specialization below the minimum or a first full-week personal record', () => {
     const entries = [study('earlier', ANCHOR, .5), study('tiny', december(7, 11), 2.75)]
     const result = recap({ entries })
-    expect(winners(result, 'specialist')).toBeUndefined()
-    expect(winners(result, 'recordBreaker')).toBeUndefined()
-    expect(winners(result, 'nightOwl')).toBeUndefined()
-    expect(winners(result, 'earlyBird')).toBeUndefined()
+    expect(winner(result, 'specialist')).toBeUndefined()
+    expect(winner(result, 'recordBreaker')).toBeUndefined()
+    expect(winner(result, 'nightOwl')).toBeUndefined()
+    expect(winner(result, 'earlyBird')).toBeUndefined()
+  })
+  it('uses completed sessions once and requires both Focusser thresholds', () => {
+    const sessions = (login: string, count: number, hours: number) => Array.from({ length: count }, (_unused, index) =>
+      study(login, december(index + 7, 11), hours))
+    const entries = [study('earlier', ANCHOR, .5), ...sessions('qualified', 5, 2), ...sessions('four', 4, 3),
+      ...sessions('under-ten', 5, 1.99), study('crossed-in', december(6, 20), 8), study('crossed-out', december(13, 17), 9)]
+    const result = recap({ entries })
+    expect(winner(result, 'focusser')).toMatchObject({ login: 'qualified', count: 5, score: 2 * HOUR_MS })
+    expect(winner(result, 'marathon')).toMatchObject({ login: 'crossed-in', score: 8 * HOUR_MS })
+    const next = NOW + 7 * 24 * HOUR_MS
+    expect(winner(recap({ entries, now: next, week: completedStudyWeek(next, UTC) }), 'marathon'))
+      .toMatchObject({ login: 'crossed-out', score: 9 * HOUR_MS })
+  })
+  it('counts a session completed at Brussels Monday midnight in the new half-open week', () => {
+    const entries = [study('earlier', ANCHOR, .5), study('midnight', '2026-12-13T18:00:00Z', 5),
+      study('old-week', '2026-12-10T08:00:00Z', 2), study('new-week', '2026-12-14T08:00:00Z', 3)]
+    const previous = recap({ entries, zone: BRUSSELS, week: publishedStudyWeek(NOW, BRUSSELS) })
+    const next = NOW + 7 * 24 * HOUR_MS
+    const current = recap({ entries, now: next, zone: BRUSSELS, week: publishedStudyWeek(next, BRUSSELS) })
+    expect(winner(previous, 'marathon')?.login).toBe('old-week')
+    expect(winner(current, 'marathon')).toMatchObject({ login: 'midnight', score: 5 * HOUR_MS })
+    const completionOnly = recap({ entries: entries.filter(({ login }) => login !== 'new-week'), now: next,
+      zone: BRUSSELS, week: publishedStudyWeek(next, BRUSSELS) })
+    expect(completionOnly.team.ms).toBe(0)
+    expect(completionOnly.awards).toMatchObject([{ id: 'marathon', winner: { login: 'midnight', score: 5 * HOUR_MS } }])
+  })
+  it('resolves exact ties deterministically without changing shared standings or inventing second place', () => {
+    const entries = [study('earlier', ANCHOR, .5), study('zeta', december(7, 6), 4), study('alpha', december(7, 6), 4),
+      study('third', december(8, 6), 3)]
+    const result = recap({ entries })
+    expect(result.team.ranking.map(({ rank }) => rank)).toEqual([1, 1, 3])
+    expect(winner(result, 'runnerUp')).toBeUndefined()
+    expect(winner(result, 'grinder')?.login).toBe('alpha')
+    expect(winner(result, 'podiumKing')).toMatchObject({ login: 'alpha', score: 1 })
+    expect(recap({ entries: [...entries].reverse() }).awards).toEqual(result.awards)
   })
 })

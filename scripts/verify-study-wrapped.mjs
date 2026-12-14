@@ -164,8 +164,9 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     assert.match(await story.innerText(), /9:00.*Geregistreerde studietijd/s)
     await page.keyboard.press('ArrowLeft')
     const awards = {
-      grinder: 'De urenmaker', comeback: 'Grootste sprong', peakDay: 'Piekdag', earlyBird: 'Vroege vogel',
-      nightOwl: 'Nachtuil', allRounder: 'Meeste afwisseling', specialist: 'De specialist', recordBreaker: 'Recordbreker',
+      grinder: 'Grinder', comeback: 'Comeback', peakDay: 'Piekdag', earlyBird: 'Early Bird',
+      nightOwl: 'Night Owl', recordBreaker: 'Record Breaker', weekendWarrior: 'Weekend Warrior',
+      marathon: 'Marathon', podiumKing: 'Podiumkoning', runnerUp: 'De Achtervolger', specialist: 'Specialist',
     }
     const scenes = ['welcome', 'total', 'comparison', 'subjects', 'rhythm', 'records', 'ranking', 'rival',
       ...Object.keys(awards).map((award) => `award-${award}`), 'team', 'summary']
@@ -191,10 +192,10 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
         assert.equal(await story.locator('.wrapped-award-winner').count(), 1)
         assert.match(await story.locator('.wrapped-award-stat').innerText(), /\d/)
         if (award === 'peakDay') {
-          assert.match(await story.locator('.wrapped-award-winner').innerText(), /student-1.*jij/s)
+          assert.equal(await story.locator('.wrapped-award-winner').innerText(), 'student-3')
           assert.equal(await story.locator('.wrapped-award-stat').innerText(), '5:00')
-          assert.match(await story.innerText(), /studietijd op één dag.*maandag 7 december/s)
-          assert.match(await story.innerText(), /Gedeelde eerste plaats · Gedeeld met student-3/)
+          assert.match(await story.innerText(), /studietijd op één dag.*dinsdag 8 december/s)
+          assert.doesNotMatch(await story.innerText(), /Gedeeld met/)
         }
       }
       if (scene !== 'summary') await story.getByRole('button', { name: NEXT, exact: true }).click()
@@ -322,6 +323,7 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await page.evaluate((instant) => window.setWrappedTestTime(instant), release)
     await freshButton(page).waitFor()
     assert.equal(await freshButton(page).evaluate((entry) => entry.classList.contains('wrapped-entry-new')), true)
+    assert.equal(await page.locator('.wrapped-trophy').count(), 0, 'The previous week’s trophies reset at the Monday release')
 
     const anotherTab = await context.newPage()
     await installClock(anotherTab, release)

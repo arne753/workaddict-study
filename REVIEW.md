@@ -2,6 +2,11 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Weekly Wrapped awards and trophies
+
+- The adapter derives trophy eligibility from the verified roster and shared timer and history snapshots, and reads only those winners' current-week marker presence. No peer trophies are shown when membership cannot be verified; history revisions fence out superseded award results. The projection never returns opening timestamps or the administrative overview.
+- Focused synthetic checks cover the 12 categories, ties, legacy markers, archive isolation, period independence, and the Monday reset. The release PR records exact-head CI, independent review, preview, and Pages verification.
+
 ## Weekly Wrapped Dashboard banner
 
 - December 14, 2026: the unopened Dutch announcement is one native button with a Dutch accessible name, description, and existing view notice. The compact replay style and the story are unchanged.

@@ -30,6 +30,8 @@ import type {
   ProjectDeletionPreview,
   ReassignOptions,
   StorageAdapter,
+  StudyHistorySnapshot,
+  StudyTimerSnapshot,
   TeamRoles,
   TimerFields,
   TimerPatch,
@@ -39,6 +41,7 @@ import type {
 import {
   decodeWrappedViews,
   entriesCodec,
+  hasWrappedViewMarker,
   isIsoTimestamp,
   isLogin,
   metaCodec,
@@ -155,6 +158,10 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
+  private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string>; historyRevision: number }
+  private studyTimerSnapshot?: StudyTimerSnapshot
+  private studyMemberLogins?: ReadonlySet<string>
+  private studyRosterRevision = 0
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
@@ -381,6 +388,44 @@ export class RepoAdapter implements StorageAdapter {
       }))
     return { zone, members }
   }
+  getWrappedTrophyRosterRevision(): number {
+    return this.studyRosterRevision
+  }
+  async getWrappedTrophies() {
+    const history = this.studyHistorySnapshot
+    const timers = this.studyTimerSnapshot
+    const roster = this.studyMemberLogins
+    const rosterRevision = this.studyRosterRevision
+    if (!history || !timers || !roster || history.timerRevision !== timers.timerRevision ||
+        [...this.problems.keys()].some((path) => path === PATHS.workspace || isEntryPath(path) || isTimerPath(path))) return null
+    const { entries, files } = history
+    const zone = await this.wrappedWorkspaceZone(files)
+    const now = Date.now()
+    const week = publishedStudyWeek(now, zone)
+    const weekId = wrappedWeekId(week)
+    const { weeklyWrappedAwards } = await import('../domain/weeklyWrapped')
+    const awards = weeklyWrappedAwards({ entries, timers: timers.timers, week, zone, now, verified: true })
+      .filter(({ winner }) => roster.has(winner.login.toLowerCase()))
+    const winners = [...new Set(awards.map(({ winner }) => winner.login.toLowerCase()))]
+    const viewed = await Promise.all(winners.map(async (login) => {
+      const path = PATHS.preferences(login)
+      if (!files.has(path)) return null
+      try {
+        const raw = await this.store.read<{ wrappedViews?: unknown }>(path, files)
+        return hasWrappedViewMarker(raw?.wrappedViews, weekId) ? login : null
+      } catch (error) {
+        if (!isStorageError(error, 'corruptData')) throw error
+        return null
+      }
+    }))
+    if (rosterRevision !== this.studyRosterRevision || history.historyRevision !== this.studyHistorySnapshot?.historyRevision) return null
+    const opened = new Set(viewed.filter((login) => login !== null))
+    const ownLogin = this.me?.login.toLowerCase()
+    return { weekId, historyRevision: history.historyRevision, rosterRevision, awards: awards.filter(({ winner }) => {
+      const login = winner.login.toLowerCase()
+      return login === ownLogin || opened.has(login)
+    }), viewed: [...opened] }
+  }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {
     if (this.readOnly) throw new StorageError('readOnly')
@@ -410,7 +455,14 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listMembers(): Promise<Member[]> {
-    return (await this.team()).members
+    const { members, verifiedRoster } = await this.team()
+    const eligible = new Set(members.flatMap(({ login }) =>
+      (verifiedRoster || login === this.me?.login) && isLogin(login) ? [login.toLowerCase()] : []))
+    if (eligible.size !== this.studyMemberLogins?.size || [...eligible].some((login) => !this.studyMemberLogins?.has(login))) {
+      this.studyRosterRevision++
+      this.studyMemberLogins = eligible
+    }
+    return members
   }
 
   /**
@@ -422,6 +474,7 @@ export class RepoAdapter implements StorageAdapter {
     owners: Set<string>
     roles: Record<string, Role>
     configured: boolean
+    verifiedRoster: boolean
   }> {
     const [me, admin, collaborators, files] = await Promise.all([
       this.getCurrentUser(),
@@ -454,6 +507,7 @@ export class RepoAdapter implements StorageAdapter {
       owners,
       roles,
       configured: rolesFile !== null,
+      verifiedRoster: collaborators !== null,
     }
   }
 
@@ -517,9 +571,14 @@ export class RepoAdapter implements StorageAdapter {
     this.store.invalidate()
   }
 
-  async listStudyHistory(fresh = false) {
+  async listStudyHistory(fresh = false): Promise<StudyHistorySnapshot> {
     const files = await this.store.listFiles(fresh)
-    return { entries: await this.entriesAt(files), timerRevision: timerRevision(files) }
+    const entries = await this.entriesAt(files)
+    const previous = this.studyHistorySnapshot
+    const historyRevision = previous?.entries === entries ? previous.historyRevision : (previous?.historyRevision ?? 0) + 1
+    const snapshot = { entries, historyRevision, timerRevision: timerRevision(files) }
+    this.studyHistorySnapshot = { ...snapshot, files }
+    return snapshot
   }
 
   private async entriesAt(files: Map<string, string>): Promise<TimeEntry[]> {
@@ -719,7 +778,9 @@ export class RepoAdapter implements StorageAdapter {
 
   async listStudyTimers() {
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
-    return { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+    const snapshot = { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+    this.studyTimerSnapshot = snapshot
+    return snapshot
   }
 
   private async timersAt(files: Map<string, string>) {

@@ -158,6 +158,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.row.team-person-with-trophies { align-items: flex-start; }
+.team-person-name { min-width: 0; }
 
 .team-description-edit .input {
   flex: 1 1 10rem;

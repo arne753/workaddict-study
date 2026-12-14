@@ -70,5 +70,8 @@ export function useWrappedViewed(week: WrappedWeek) {
   const remoteSeen = !!remote && Object.hasOwn(remote, id)
   const unread = !locallySeen && !remoteSeen && (!sync || (!!remote && !preferences.isError && !preferences.isFetching))
   const syncFailed = sync && missing.length > 0 && !isPending && (isError || preferences.isError || remote === null)
-  return { seenKey, unread, sync, syncFailed, noteOpened, retry: () => { void preferences.refetch().then(retry) } }
+  const viewed = sync ? remoteSeen : locallySeen
+  const { refetch } = preferences
+  return useMemo(() => ({ seenKey, unread, sync, syncFailed, viewed, noteOpened,
+    retry: () => { void refetch().then(retry) } }), [seenKey, unread, sync, syncFailed, viewed, noteOpened, refetch, retry])
 }

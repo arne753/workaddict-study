@@ -3,14 +3,13 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { HOUR_MS } from '../../domain/studyAnalytics'
 import { formatHM } from '../../domain/time'
 import { format } from '../../domain/zoned'
-import type { WeeklyWrapped, WrappedAward, WrappedWinner } from '../../domain/weeklyWrapped'
+import type { WeeklyWrapped, WrappedAward } from '../../domain/weeklyWrapped'
 import { wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
-import { formattedChange, wrappedPercent } from './wrappedFormatting'
+import { formattedAward, formattedChange, wrappedPercent } from './wrappedFormatting'
 import { awardScene, type WrappedSlide } from './wrappedSlides'
 
 export type ProjectLookUp = (id: string) => { name: string; color: string }
 const locale = { locale: nlBE }
-const names = new Intl.ListFormat('nl-BE')
 
 function CountUp({ ms }: { ms: number }) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -37,32 +36,11 @@ function Bars({ rows }: { rows: { label: string; value: string; share: number; c
   </li>)}</ul>
 }
 
-function awardScore(award: WrappedAward, winner: WrappedWinner) {
-  switch (award.id) {
-    case 'allRounder': return copy.subjectCount(winner.score)
-    case 'specialist': return wrappedPercent(winner.score)
-    case 'comeback':
-    case 'recordBreaker': return `+${formatHM(winner.score)}`
-    default: return formatHM(winner.score)
-  }
-}
-
-function awardDetail(award: WrappedAward, winner: WrappedWinner, zone: string, project: ProjectLookUp) {
-  if (award.id === 'peakDay' && winner.dayStart !== undefined) return format(winner.dayStart, 'EEEE d MMMM', locale, zone)
-  if (award.id === 'specialist' && winner.projectId) return `${formatHM(winner.actual ?? 0)} · ${project(winner.projectId).name}`
-  if (award.id === 'comeback' || award.id === 'recordBreaker') return `${formatHM(winner.previous ?? 0)} → ${formatHM(winner.actual ?? 0)}`
-  return null
-}
-
 function AwardScene({ award, login, zone, project }: { award: WrappedAward; login: string; zone: string; project: ProjectLookUp }) {
-  const winner = award.winners.find((entry) => entry.login === login) ?? award.winners[0]
-  if (!winner) return null
+  const { winner } = award
   const own = winner.login === login
-  const others = award.winners.filter((entry) => entry.login !== winner.login)
-  const tied = others.slice(0, 3).map((entry) => entry.login)
-  if (others.length > tied.length) tied.push(copy.otherWinners(others.length - tied.length))
   const { name, rule, stat } = wrappedAwardCopy[award.id]
-  const detail = awardDetail(award, winner, zone, project)
+  const { score, detail } = formattedAward(award, zone, (id) => project(id).name)
   return <div className="wrapped-award" data-award={award.id}>
     {own && <div className="wrapped-confetti" aria-hidden="true">
       {Array.from({ length: 18 }, (_unused, index) => <i key={index} style={{ '--piece': index } as CSSProperties} />)}
@@ -72,10 +50,9 @@ function AwardScene({ award, login, zone, project }: { award: WrappedAward; logi
     <div className="wrapped-award-result">
       <span className="wrapped-award-medal" aria-hidden="true">✷</span>
       <p className="wrapped-award-winner">{winner.login}{own && <small>{copy.you}</small>}</p>
-      <p className="wrapped-award-stat">{awardScore(award, winner)}</p>
+      <p className="wrapped-award-stat">{score}</p>
       <p>{stat}{detail && <> · {detail}</>}</p>
     </div>
-    {tied.length > 0 && <p className="wrapped-award-tie"><strong>{copy.sharedFirst}</strong> · {copy.tiedWith(names.format(tied))}</p>}
     <p className="wrapped-muted">{rule}</p>
   </div>
 }

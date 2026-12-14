@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Wrapped trophies — December 14, 2026
+
+- The latest published week drives Dashboard trophies regardless of the period filter. Trophies use existing view markers and reset at Monday 07:00 workspace time; archive openings do not unlock the current week. Older recaps remain playable with the current award rules.
+- Roll back the source PR only. Do not remove preference fields or reset sign-ins.
+
 ## Weekly Wrapped Dashboard banner — December 14, 2026
 
 - Only the unopened Dashboard entry changes. The whole banner opens the recap; the compact replay, archive, workspace-local Monday 07:00 release, and per-account view tracking stay unchanged.

@@ -9,6 +9,7 @@ const MESSAGE = 'preferences: record Weekly Wrapped openings'
 const launcher = (page) => page.getByRole('button', { name: 'Bekijk mijn Wrapped', exact: true })
 const replay = (page) => page.getByRole('button', { name: 'Bekijk je weekoverzicht', exact: true })
 const story = (page) => page.getByRole('dialog', { name: 'Jouw studieweek' })
+const trophy = (page, login, name) => page.getByRole('rowheader').filter({ hasText: login }).getByRole('button', { name, exact: true })
 const recording = (api, login) => api.json(`preferences/${login}.json`)?.wrappedViews
 const oldKey = (login) => `workaddict.wrapped-seen.v1:${JSON.stringify(['github', 'synthetic/study-benchmark', 'main', login])}`
 
@@ -28,7 +29,8 @@ function makeFixture(FakeGitHub) {
     const entry = (date) => ({ id: `${login}-${date}`, login, description: 'Synthetic study', projectId: 'physics', tagIds: [],
       start: `${date}T08:00:00.000Z`, end: `${date}T10:00:00.000Z`, createdAt: `${date}T08:00:00.000Z`, updatedAt: `${date}T10:00:00.000Z` })
     api.putRaw(`entries/${login}/2026-11.json`, JSON.stringify([entry('2026-11-25')]))
-    api.putRaw(`entries/${login}/2026-12.json`, JSON.stringify([entry('2026-12-02'), entry('2026-12-09')]))
+    api.putRaw(`entries/${login}/2026-12.json`, JSON.stringify([entry('2026-12-02'), entry('2026-12-09'),
+      ...(login === 'student-2' ? [entry('2026-12-12')] : [])]))
     api.putRaw(`timers/${login}.json`, 'null')
   }
   return api
@@ -66,7 +68,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await story(desktop.page).getByText('We laden de gegevens voor deze week…', { exact: true }).waitFor()
     assert.equal(recording(api, 'student-1'), undefined)
     assert.equal(await desktop.page.evaluate((key) => localStorage.getItem(key), oldKey('student-1')), null)
-    assert.ok(!api.calls.some((call) => call.endsWith(`/git/blobs/${otherPreference}`)), 'Dashboard reads no other member preference')
+    assert.ok(!api.calls.some((call) => call.endsWith(`/git/blobs/${otherPreference}`)), 'Dashboard waits for a verified award before reading another preference')
     await closeStory(desktop.page)
     await launcher(desktop.page).click()
     await desktop.page.clock.setFixedTime(OPENED)
@@ -76,8 +78,10 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await closeStory(desktop.page)
     await replay(desktop.page).waitFor()
     assert.equal(recording(api, 'student-1'), undefined, 'Local replay is available before the write commits')
+    assert.equal(await trophy(desktop.page, 'student-1', 'De Achtervolger').count(), 0, 'Trophies wait for the synced marker')
     blockWrite.release()
     await until(() => recording(api, 'student-1')?.[WEEK] === OPENED.toISOString(), 'Opening time was not the actual successful load')
+    await trophy(desktop.page, 'student-1', 'De Achtervolger').waitFor()
     assert.deepEqual(api.json(viewerPath), { favoriteProjectIds: ['physics'], unknown: { retain: true }, wrappedViews: { [WEEK]: OPENED.toISOString() } })
     const previousWrites = api.calls.filter((call) => call.startsWith('PATCH ')).length
     await replay(desktop.page).click()
@@ -101,6 +105,9 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     })
     blockPreference.release()
     await replay(phone.page).waitFor()
+    await trophy(phone.page, 'student-1', 'De Achtervolger').tap()
+    const tip = phone.page.getByRole('tooltip').filter({ hasText: 'De tweede plaats' })
+    assert.match(await tip.innerText(), /#2.*2:00/s)
     await replay(phone.page).click()
     await story(phone.page).and(phone.page.locator('[data-recap-ready="true"]')).waitFor()
     await closeStory(phone.page)
@@ -117,6 +124,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     assert.equal(await launcher(legacy.page).count(), 0)
     await until(() => Object.hasOwn(recording(api, 'student-2') ?? {}, WEEK), 'Legacy record was not synchronized')
     assert.deepEqual(recording(api, 'student-2'), { [WEEK]: null, [PREVIOUS]: null })
+    await trophy(legacy.page, 'student-2', 'Weekend Warrior').waitFor()
     assert.equal(api.messages.filter((message) => message === MESSAGE).length, 2, 'The legacy batch uses one commit')
     await arrive(legacy.page, 'Settings', false, api, false)
     assert.equal(await legacy.page.getByText('Weekly Wrapped Analytics', { exact: true }).count(), 0, 'Non-admin Team Leaders have no analytics')
@@ -217,6 +225,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await until(() => typeof recording(archive, 'student-1')?.[EARLIER] === 'string', 'The actually opened archived week was not tracked')
     assert.ok(!Object.hasOwn(recording(archive, 'student-1'), WEEK), 'Archive playback never marks the newly published week as opened')
     await launcher(older.page).waitFor()
+    assert.equal(await trophy(older.page, 'student-1', 'De Achtervolger').count(), 0)
   } finally { await older.context.close() }
 
   const warm = makeFixture(FakeGitHub)
@@ -228,13 +237,21 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await arrive(returning.page, 'Settings', false, warm, false)
     await returning.page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
     await launcher(returning.page).waitFor({ state: 'detached' })
-    warm.putRaw(viewerPath, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [WEEK]: OPENED.toISOString() } }))
+    warm.putRaw(viewerPath, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [WEEK]: OPENED.toISOString(), [PREVIOUS]: 'malformed' } }))
+    warm.putRaw('preferences/student-2.json', JSON.stringify({ wrappedViews: { [WEEK]: null } }))
     const remoteBlob = warm.files.get(viewerPath).sha
-    await returning.page.clock.setFixedTime(new Date(OPENED.getTime() + 1_000))
+    await returning.page.clock.setFixedTime(new Date(OPENED.getTime() + 21_000))
     await arrive(returning.page, 'Dashboard', false, warm, false)
     await until(() => warm.calls.some((call) => call.endsWith(`/git/blobs/${remoteBlob}`)), 'A warm Dashboard return did not refresh the remote state')
     await replay(returning.page).waitFor()
     assert.equal(await launcher(returning.page).count(), 0)
+    await trophy(returning.page, 'student-2', 'Weekend Warrior').hover()
+    await returning.page.getByRole('tooltip').filter({ hasText: 'zaterdag en zondag samen' }).waitFor()
+    const period = returning.page.locator('.dashboard-head .range-trigger')
+    await period.click()
+    await returning.page.getByRole('button', { name: 'This month', exact: true }).click()
+    await trophy(returning.page, 'student-2', 'Weekend Warrior').waitFor()
+    await trophy(returning.page, 'student-1', 'De Achtervolger').waitFor()
     assert.deepEqual(warm.messages, [], 'Seeing a remote marker does not write')
   } finally { await returning.context.close() }
 
