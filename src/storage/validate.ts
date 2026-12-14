@@ -95,6 +95,11 @@ export function decodeWrappedViews(raw: unknown): WrappedViews | null {
   }
   return views
 }
+export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
+  if (!isObject(raw) || !Object.hasOwn(raw, weekId)) return false
+  const openedAt = raw[weekId]
+  return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
+}
 
 /**
  * Fields shared by entries and timers. Optional extras such as `issueRef` are not checked here:

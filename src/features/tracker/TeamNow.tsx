@@ -48,6 +48,8 @@ import { TipButton } from '../../components/InfoTip'
 import { ProjectBreakdownBar } from './ProjectBreakdownBar'
 import { useDashboardDiagnostics } from '../settings/useDashboardDiagnostics'
 import DashboardWrapped from '../wrapped/DashboardWrapped'
+import { WrappedTrophies } from '../wrapped/WrappedTrophies'
+import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import './teamNow.css'
 
@@ -132,22 +134,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
     if (ok) discard.mutate({ login: timer.login, timerId: timer.id })
   }
 
-  return (
-    <>
-    {showPageHeader && (
-      <div className="page-head dashboard-head">
-        <div>
-          <h1>{t('nav.dashboard')}</h1>
-          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
-        </div>
-        <div className="row dashboard-actions">
-          <Link className="btn" to="/">{t('study.openTracker')}</Link>
-          {rangePicker}
-        </div>
-      </div>
-    )}
-    {weeklyWrappedEnabled && showPageHeader && lookups.workspace &&
-      <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready} blocked={Boolean(error) || paused} paused={paused} />}
+  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedAward[]>) => (
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
@@ -205,6 +192,8 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
               canEditOwn={!adapter.readOnly}
               showActions={canAct}
               project={lookups.project}
+              trophies={trophies?.get(row.member.login.toLowerCase())}
+              trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
@@ -233,6 +222,25 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
         />
       )}
     </section>
+  )
+  return (
+    <>
+    {showPageHeader && (
+      <div className="page-head dashboard-head">
+        <div>
+          <h1>{t('nav.dashboard')}</h1>
+          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
+        </div>
+        <div className="row dashboard-actions">
+          <Link className="btn" to="/">{t('study.openTracker')}</Link>
+          {rangePicker}
+        </div>
+      </div>
+    )}
+    {weeklyWrappedEnabled && showPageHeader && lookups.workspace
+      ? <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready}
+          blocked={Boolean(error) || paused} paused={paused} members={members}>{renderTable}</DashboardWrapped>
+      : renderTable()}
     </>
   )
 }
@@ -246,6 +254,8 @@ function TeamNowRow({
   canEditOwn,
   showActions,
   project,
+  trophies,
+  trophyZone,
   onStop,
   onDiscard,
 }: {
@@ -257,6 +267,8 @@ function TeamNowRow({
   canEditOwn: boolean
   showActions: boolean
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
+  trophies?: readonly WrappedAward[]
+  trophyZone: string
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
@@ -266,11 +278,16 @@ function TeamNowRow({
   return (
     <tr role="row" className="study-team-row" data-running={Boolean(timer) || undefined}>
       <th role="rowheader" scope="row" className="team-person-cell">
-        <div className="row">
+        <div className={trophies ? 'row team-person-with-trophies' : 'row'}>
           <span className="team-rank num"><span className="visually-hidden">{t('study.rank')} </span>#{rank}</span>
           <Avatar member={member} />
-          <span className="team-login">{member.login}</span>
-          {own && <span className="small muted">{t('study.you')}</span>}
+          <div className="team-person-name">
+            <div className="row">
+              <span className="team-login">{member.login}</span>
+              {own && <span className="small muted">{t('study.you')}</span>}
+            </div>
+            {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} />}
+          </div>
         </div>
       </th>
       <TeamActivity activity={activity} project={project(activity?.projectId ?? null)} editTimer={own && canEditOwn && timer?.id !== 'pending' ? timer : null} />

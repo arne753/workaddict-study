@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Weekly Wrapped awards and trophies — 2026-12-14
+
+- Refresh the 12 Weekly Wrapped awards, pick one eligible winner per category, and show earned trophies under Dashboard usernames after the winner opens the latest recap. Includes already-synced openings; no separate claim or data migration.
+
 ## Weekly Wrapped Dashboard banner — 2026-12-14
 
 - Give unopened Dutch recaps a clearer Dashboard announcement with a new badge, a single full-banner action, and a theme-aware layout that respects reduced motion. Keep the compact replay and archive after opening.

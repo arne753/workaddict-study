@@ -39,6 +39,7 @@ import type {
 import {
   decodeWrappedViews,
   entriesCodec,
+  hasWrappedViewMarker,
   isIsoTimestamp,
   isLogin,
   metaCodec,
@@ -155,6 +156,7 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
+  private studyHistoryFiles?: Map<string, string>
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
@@ -381,6 +383,26 @@ export class RepoAdapter implements StorageAdapter {
       }))
     return { zone, members }
   }
+  async getWrappedTrophyViews(logins: readonly string[]) {
+    const files = this.studyHistoryFiles
+    if (!files || !logins.length) return null
+    if (logins.length > 12 || logins.some((login) => !isLogin(login))) throw new StorageError('invalid', 'Invalid trophy winners')
+    const zone = await this.wrappedWorkspaceZone(files)
+    const weekId = wrappedWeekId(publishedStudyWeek(Date.now(), zone))
+    const members = [...new Set(logins.map((login) => login.toLowerCase()))]
+    const viewed = await Promise.all(members.map(async (login) => {
+      const path = PATHS.preferences(login)
+      if (!files.has(path)) return null
+      try {
+        const raw = await this.store.read<{ wrappedViews?: unknown }>(path, files)
+        return hasWrappedViewMarker(raw?.wrappedViews, weekId) ? login : null
+      } catch (error) {
+        if (!isStorageError(error, 'corruptData')) throw error
+        return null
+      }
+    }))
+    return { weekId, viewed: viewed.filter((login) => login !== null) }
+  }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {
     if (this.readOnly) throw new StorageError('readOnly')
@@ -519,7 +541,9 @@ export class RepoAdapter implements StorageAdapter {
 
   async listStudyHistory(fresh = false) {
     const files = await this.store.listFiles(fresh)
-    return { entries: await this.entriesAt(files), timerRevision: timerRevision(files) }
+    const entries = await this.entriesAt(files)
+    this.studyHistoryFiles = files
+    return { entries, timerRevision: timerRevision(files) }
   }
 
   private async entriesAt(files: Map<string, string>): Promise<TimeEntry[]> {

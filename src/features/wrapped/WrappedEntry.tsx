@@ -1,23 +1,20 @@
-import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useId, useRef, useState } from 'react'
 import { Spinner } from '../../components/bits'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
-import { publishedStudyWeek } from '../../domain/wrappedWeek'
 import { useSessionData } from '../auth/AuthContext'
-import { useWrappedReleaseClock } from './useWrappedReleaseClock'
-import { useWrappedViewed } from './useWrappedViewed'
+import type { useWrappedViewed } from './useWrappedViewed'
 import { wrappedCopy as copy } from './wrappedCopy'
 import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
 
-export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting }: {
+export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting, view }: {
   zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
   timers: readonly RunningTimer[] | undefined; verified: boolean; waiting: boolean
+  view: ReturnType<typeof useWrappedViewed>
 }) {
   const { user } = useSessionData()
-  const now = useWrappedReleaseClock(zone)
-  const week = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
-  const { seenKey, unread, sync, syncFailed, noteOpened, retry } = useWrappedViewed(week)
+  const { seenKey, unread, sync, syncFailed, noteOpened, retry } = view
   const privacy = useId()
   const banner = useId()
   const description = [unread && `${banner}-title ${banner}-hint`, sync && privacy].filter(Boolean).join(' ')

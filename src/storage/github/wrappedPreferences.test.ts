@@ -148,3 +148,33 @@ it('revalidates only the preference read against the current branch while the no
   await expect(viewer.getPersonalPreferences()).resolves.toMatchObject({ wrappedViews: {} })
   expect(github.messages.filter((message) => message === writeMessage)).toHaveLength(1)
 })
+
+it('projects only requested winners for the published week from the shared branch snapshot without writes', async () => {
+  const { github, adapter } = fixture()
+  const worker = adapter()
+  const carol = 'preferences/carol.json'
+  const alice = 'preferences/alice.json'
+  github.putRaw(carol, JSON.stringify({ favoriteProjectIds: ['physics'], wrappedViews: { [previous]: null } }))
+  github.putRaw(alice, JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  await worker.init()
+  await worker.getWorkspace()
+  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toBeNull()
+  await worker.listStudyHistory()
+  github.log = []
+  await expect(worker.getWrappedTrophyViews(['Carol'])).resolves.toEqual({ weekId: latest, viewed: [] })
+  expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
+  github.log = []
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-14T05:59:59Z'))
+  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: previous, viewed: ['carol'] })
+  expect(github.log).toEqual([])
+
+  vi.mocked(Date.now).mockReturnValue(Date.parse(later) + 1)
+  github.putRaw(carol, JSON.stringify({ wrappedViews: { [latest]: null, [previous]: 'malformed historical marker' } }))
+  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: latest, viewed: [] })
+  await worker.listStudyHistory(true)
+  github.log = []
+  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: latest, viewed: ['carol'] })
+  expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
+  await expect(worker.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
+  expect(github.messages).toEqual([])
+})

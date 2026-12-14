@@ -107,8 +107,6 @@ body:has(.wrapped-dialog[open]) { overflow: hidden; }
   color: var(--wrapped-base); background: var(--wrapped-highlight); font-size: .45em; vertical-align: middle; }
 .wrapped-stage .wrapped-award-stat { color: var(--wrapped-highlight); font-size: clamp(2.7rem, 12vw, 7rem);
   font-variant-numeric: tabular-nums; font-weight: 850; letter-spacing: -.075em; line-height: 1; }
-.wrapped-award-tie { color: var(--wrapped-muted); font-size: .88rem; }
-.wrapped-award-tie strong { color: var(--wrapped-highlight); }
 .wrapped-confetti { position: absolute; z-index: 0; inset: 15% 0 auto; pointer-events: none; height: 0; }
 .wrapped-confetti i { position: absolute; width: 7px; height: 13px; left: calc(3% + var(--piece) * 5%);
   top: calc((var(--piece) - 7) * 3px); border-radius: 2px; background: var(--wrapped-highlight);

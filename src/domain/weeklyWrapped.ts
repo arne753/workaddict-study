@@ -47,16 +47,26 @@ interface WeeklyMeasurement {
   days: readonly StudyDay[]
   team: StudyActivity
   people: ReadonlyMap<string, StudyActivity>
+  completed: ReadonlyMap<string, { count: number; ms: number; longest: number }>
 }
 
 function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calendar: readonly StudyDay[], zone: string): WeeklyMeasurement {
   const byLogin = new Map<string, StudySession[]>()
+  const completed = new Map<string, { count: number; ms: number; longest: number }>()
   for (const session of sessions) {
     const list = byLogin.get(session.login)
     if (list) list.push(session)
     else byLogin.set(session.login, [session])
+    if (!session.running && session.end > week.start && session.end <= week.end) {
+      const duration = session.end - session.start
+      const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0 }
+      total.count++
+      total.ms += duration
+      total.longest = Math.max(total.longest, duration)
+      completed.set(session.login, total)
+    }
   }
-  return { days: calendar, team: measureStudy(sessions, week, calendar, zone, { hourly: false }),
+  return { days: calendar, completed, team: measureStudy(sessions, week, calendar, zone, { hourly: false }),
     people: new Map([...byLogin].map(([login, list]) => [login, measureStudy(list, week, calendar, zone)])) }
 }
 
@@ -83,7 +93,7 @@ function withLiveWeek(base: WeeklyMeasurement, running: readonly StudySession[],
     const initial = people.get(login)
     people.set(login, initial ? combineStudy(initial, activity) : activity)
   }
-  return { days: base.days, people, team: combineStudy(base.team, live.team) }
+  return { ...base, people, team: combineStudy(base.team, live.team) }
 }
 
 interface HistoricPerson {
@@ -174,7 +184,6 @@ function timeFrom(hours: readonly number[], from: number, until: number) {
   return hours.slice(from, until).reduce((sum, duration) => sum + duration, 0)
 }
 
-const MEANINGFUL_SUBJECT = HOUR_MS / 2
 const SPECIALIST_MINIMUM = 3 * HOUR_MS
 
 export function wrappedRhythm(activity: StudyActivity, days: readonly StudyDay[]) {
@@ -188,7 +197,8 @@ export function wrappedRhythm(activity: StudyActivity, days: readonly StudyDay[]
       night: timeFrom(hours, 20, 24) + timeFrom(hours, 0, 5) } }
 }
 
-export const WRAPPED_AWARDS = ['grinder', 'comeback', 'peakDay', 'earlyBird', 'nightOwl', 'allRounder', 'specialist', 'recordBreaker'] as const
+export const WRAPPED_AWARDS = ['grinder', 'comeback', 'peakDay', 'earlyBird', 'nightOwl', 'recordBreaker',
+  'weekendWarrior', 'marathon', 'focusser', 'podiumKing', 'runnerUp', 'specialist'] as const
 export type WrappedAwardId = typeof WRAPPED_AWARDS[number]
 
 export interface WrappedWinner {
@@ -196,13 +206,15 @@ export interface WrappedWinner {
   score: number
   actual?: number
   previous?: number
+  total?: number
+  count?: number
   projectId?: string
   dayStart?: number
 }
 
 export interface WrappedAward {
   id: WrappedAwardId
-  winners: readonly WrappedWinner[]
+  winner: WrappedWinner
 }
 
 function pastHistory(archive: WrappedArchive, before: number) {
@@ -210,18 +222,39 @@ function pastHistory(archive: WrappedArchive, before: number) {
   return low === null ? [] : [...archive.weeks].filter(([start]) => start >= low && start < before)
 }
 
-function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, history: readonly [number, HistoricWeek][],
-  priorAvailable: boolean): WrappedAward[] {
-  const scores = new Map<WrappedAwardId, WrappedWinner[]>()
+const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, readonly WrappedAward[]>>()
+const noAwards: readonly WrappedAward[] = []
+
+function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek,
+  priorAvailable: boolean): readonly WrappedAward[] {
+  let byArchive = awardCache.get(current)
+  if (!byArchive) { byArchive = new WeakMap(); awardCache.set(current, byArchive) }
+  const cached = byArchive.get(archive)
+  if (cached) return cached
+  const scores = new Map<WrappedAwardId, WrappedWinner>()
   const add = (id: WrappedAwardId, winner: WrappedWinner) => {
     if (!(winner.score > 0)) return
-    const compared = scores.get(id) ?? []
-    const best = compared[0]
-    const delta = id === 'specialist' && best ?
-      Math.sign(Number(BigInt(winner.actual!) * BigInt(current.people.get(best.login)!.ms)
-        - BigInt(best.actual!) * BigInt(current.people.get(winner.login)!.ms))) : winner.score - (best?.score ?? 0)
-    if (delta > 0) scores.set(id, [winner])
-    else if (delta === 0) compared.push(winner)
+    const best = scores.get(id)
+    if (!best) { scores.set(id, winner); return }
+    const delta = id === 'specialist' || id === 'focusser'
+      ? Number(BigInt(winner.actual!) * BigInt(best.count ?? best.total!) - BigInt(best.actual!) * BigInt(winner.count ?? winner.total!))
+      : winner.score - best.score
+    const tieBreak = () => (id === 'focusser' ? winner.count! - best.count! : id === 'specialist' ? winner.actual! - best.actual! : 0)
+      || current.people.get(winner.login)!.ms - current.people.get(best.login)!.ms
+      || best.login.localeCompare(winner.login, 'en')
+    if (delta > 0 || (delta === 0 && tieBreak() > 0)) scores.set(id, winner)
+  }
+  const records = new Map<string, number>()
+  for (const [, past] of pastHistory(archive, week.start)) {
+    for (const [login, person] of past.people) records.set(login, Math.max(person.ms, records.get(login) ?? 0))
+  }
+  const firstPlaces = new Map<string, number>()
+  for (const day of current.team.days.values()) {
+    let best = 0
+    for (const ms of day.members.values()) best = Math.max(best, ms)
+    for (const [login, ms] of day.members) {
+      if (ms === best && ms > 0) firstPlaces.set(login, (firstPlaces.get(login) ?? 0) + 1)
+    }
   }
   for (const [login, activity] of current.people) {
     const hours = activityByHour(activity)
@@ -233,30 +266,41 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, hist
       add('comeback', { login, score: activity.ms - earlier, actual: activity.ms, previous: earlier })
     }
     let peakDay: WrappedWinner = { login, score: 0 }
+    let weekend = 0
     for (const day of current.days) {
       const score = activity.days.get(day.start)?.ms ?? 0
       if (score > peakDay.score) peakDay = { login, score, dayStart: day.start }
+      if (day.weekday >= 5) weekend += score
     }
     add('peakDay', peakDay)
     add('earlyBird', { login, score: timeFrom(hours, 5, 9) })
     add('nightOwl', { login, score: timeFrom(hours, 20, 24) })
-    add('allRounder', { login, score: projects.filter(({ ms }) => ms >= MEANINGFUL_SUBJECT).length })
-    if (top && activity.ms >= SPECIALIST_MINIMUM) {
-      add('specialist', { login, score: top.ms / activity.ms, actual: top.ms, projectId: top.id })
+    add('weekendWarrior', { login, score: weekend })
+    add('podiumKing', { login, score: firstPlaces.get(login) ?? 0 })
+    const completed = current.completed.get(login)
+    if (completed) {
+      add('marathon', { login, score: completed.longest })
+      if (completed.count >= 5 && activity.ms >= 10 * HOUR_MS) {
+        add('focusser', { login, score: completed.ms / completed.count, actual: completed.ms, count: completed.count })
+      }
     }
-    const previousWeeks = history.flatMap(([, week]) => {
-      const person = week.people.get(login)
-      return person?.ms ? [person.ms] : []
-    })
-    if (previousWeeks.length >= 2) {
-      const previousBest = Math.max(...previousWeeks)
+    if (top && activity.ms >= SPECIALIST_MINIMUM) {
+      add('specialist', { login, score: top.ms / activity.ms, actual: top.ms, total: activity.ms, projectId: top.id })
+    }
+    const previousBest = records.get(login)
+    if (previousBest) {
       add('recordBreaker', { login, score: activity.ms - previousBest, actual: activity.ms, previous: previousBest })
     }
   }
-  return WRAPPED_AWARDS.flatMap((id) => {
-    const winners = scores.get(id)
-    return winners ? [{ id, winners: winners.sort((first, second) => first.login.localeCompare(second.login)) }] : []
+  for (const rank of rankedMembers(current.team.members)) {
+    if (rank.rank === 2) add('runnerUp', { login: rank.login, score: 2, actual: rank.ms })
+  }
+  const awards = WRAPPED_AWARDS.flatMap((id) => {
+    const winner = scores.get(id)
+    return winner ? [{ id, winner }] : []
   })
+  byArchive.set(archive, awards)
+  return awards
 }
 
 export interface WrappedRecord {
@@ -290,10 +334,11 @@ function personalRecords(activity: StudyActivity, projects: readonly WrappedProj
   return records
 }
 
-export function weeklyWrapped({ entries, timers, login, now, zone, week, verified }: {
-  entries: readonly TimeEntry[]; timers: readonly RunningTimer[]; login: string; now: number
+interface WrappedInput {
+  entries: readonly TimeEntry[]; timers: readonly RunningTimer[]; now: number
   zone: string; week: WrappedWeek; verified: boolean
-}) {
+}
+function recapMeasurements({ entries, timers, now, zone, week, verified }: WrappedInput) {
   const latest = publishedStudyWeek(now, zone)
   const archive = getArchive(entries, latest.end, zone)
   const snapshot = studySnapshot(entries)
@@ -310,6 +355,16 @@ export function weeklyWrapped({ entries, timers, login, now, zone, week, verifie
     (archive.reliableStart !== null && week.start < archive.reliableStart)
   const availability = !validWeek || (!withinCoverage && !currentLive.length && week.key !== latest.key) ? 'unavailable'
     : provisional ? 'provisional' : !current.team.ms ? 'empty' : 'ready'
+  return { archive, current, previous, priorAvailable, availability } as const
+}
+export function weeklyWrappedAwards(input: WrappedInput) {
+  if (!input.verified) return noAwards
+  const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
+  return availability === 'ready' ? awardsFor(current, previous, archive, input.week, priorAvailable) : noAwards
+}
+export function weeklyWrapped(input: WrappedInput & { login: string }) {
+  const { entries, login, zone, week } = input
+  const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
   const eligible = availability === 'ready'
   const own = current.people.get(login) ?? measureStudy([], week, current.days, zone)
   const ownProjects = topProjects(own)
@@ -331,7 +386,7 @@ export function weeklyWrapped({ entries, timers, login, now, zone, week, verifie
     if (difference < gap) { gap = difference; rivals.length = 0 }
     if (difference === gap) rivals.push(other)
   }
-  const awards = eligible ? awardsFor(current, previous, history, priorAvailable) : []
+  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable) : noAwards
   const rhythm = wrappedRhythm(own, current.days)
   const priorMs = priorAvailable ? previous.people.get(login)?.ms ?? 0 : null
   return {
@@ -339,7 +394,7 @@ export function weeklyWrapped({ entries, timers, login, now, zone, week, verifie
     personal: { ms: own.ms, sessions: own.count, activeDays: own.days.size, previous: priorMs, projects: ownProjects, rhythm,
       records: eligible && own.ms ? personalRecords(own, ownProjects, history, projectHistory(archive, entries, login, zone), login) : [],
       rank, priorRank, progression, rivals, gap: Number.isFinite(gap) ? gap : null,
-      awards: awards.filter((award) => award.winners.some((winner) => winner.login === login)).map(({ id }) => id),
+      awards: awards.filter((award) => award.winner.login === login).map(({ id }) => id),
     },
     team: { ms: current.team.ms, members: ownRank.length, projects: topProjects(current.team), sessions: current.team.count,
       previous: priorAvailable ? previous.team.ms : null, ranking: ownRank },

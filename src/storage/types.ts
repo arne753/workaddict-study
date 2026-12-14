@@ -120,6 +120,7 @@ export interface StorageAdapter {
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
+  getWrappedTrophyViews(logins: readonly string[]): Promise<{ weekId: string; viewed: readonly string[] } | null>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.
