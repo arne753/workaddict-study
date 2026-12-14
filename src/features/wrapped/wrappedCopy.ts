@@ -2,10 +2,11 @@ import type { WrappedAwardId } from '../../domain/weeklyWrapped'
 
 export const wrappedCopy = {
   title: 'Jouw studieweek',
-  available: 'Je weekoverzicht staat klaar',
-  availableHint: 'Kijk terug op je afgelopen studieweek.',
+  available: 'Jouw Weekly Wrapped is er!',
+  availableHint: 'Ontdek jouw studieweek, klassement en wekelijkse awards.',
+  availableAction: 'Bekijk mijn Wrapped',
   revisit: 'Bekijk je weekoverzicht',
-  new: 'Nieuw',
+  new: 'NIEUW',
   opening: 'Je weekoverzicht wordt geopend…',
   openingFailed: 'Je weekoverzicht kon niet worden geopend. Probeer het opnieuw.',
   viewPrivacy: 'Je bekijkstatus wordt gesynchroniseerd tussen apparaten en is in de app zichtbaar voor beheerders van deze werkruimte.',

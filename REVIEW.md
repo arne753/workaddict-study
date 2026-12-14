@@ -2,6 +2,11 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Weekly Wrapped Dashboard banner
+
+- December 14, 2026: the unopened Dutch announcement is one native button with a Dutch accessible name, description, and existing view notice. The compact replay style and the story are unchanged.
+- The isolated in-memory Dashboard was visually reviewed at 1440 × 900 and 390 × 844 in light and dark mode. The CTA sits alongside the copy on desktop, stacks below it on mobile, and the compact replay remains understated. Browser checks cover focus, reduced motion, opening the recap, and replay and archive access. The PR is the record of exact-head review, CI, matching preview, and Pages verification. No production workspace access is part of the rollout.
+
 ## Weekly Wrapped view tracking
 
 - December 14, 2026: the owner requested synchronized view markers and an English administrator overview while keeping the recap and viewer notice Dutch. A loaded recap records its own ISO week, not the week that happens to be latest when it opens. The login is represented by the existing preference path; the value is a UTC first-open timestamp or `null` for a legacy local marker.

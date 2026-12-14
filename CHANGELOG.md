@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Weekly Wrapped Dashboard banner — 2026-12-14
+
+- Give unopened Dutch recaps a clearer Dashboard announcement with a new badge, a single full-banner action, and a theme-aware layout that respects reduced motion. Keep the compact replay and archive after opening.
+
 ## Weekly Wrapped view tracking — 2026-12-14
 
 - Synchronize opened recaps across devices using each user's preferences in the private workspace. Record a week only when its recap loads; keep the first recorded time and preserve older local views without inventing timestamps.

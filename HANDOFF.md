@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Weekly Wrapped Dashboard banner — December 14, 2026
+
+- Only the unopened Dashboard entry changes. The whole banner opens the recap; the compact replay, archive, workspace-local Monday 07:00 release, and per-account view tracking stay unchanged.
+- Roll back the source PR only if needed. No preference cleanup, credential reset, or workspace migration is required. See [visual review and release checks](REVIEW.md#weekly-wrapped-dashboard-banner).
+
 ## Weekly Wrapped view tracking — December 14, 2026
 
 - Opening a loaded Dutch recap immediately switches the Dashboard entry to replay. Once the opening is saved in the private workspace, other devices show the compact entry for that account. A failed write keeps the local marker and original pending time for retry.

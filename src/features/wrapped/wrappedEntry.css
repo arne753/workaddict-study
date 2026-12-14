@@ -4,12 +4,108 @@
   padding: 8px 13px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--surface);
   font: inherit; text-align: start; cursor: pointer; }
 .wrapped-entry:hover { border-color: var(--accent); }
-.wrapped-entry-new { width: 100%; padding: 13px 15px; color: #fff; border-color: transparent;
-  background: linear-gradient(112deg, #342576, #4a2d96 63%, #513914); }
-.wrapped-entry-new:hover { border-color: #e4d6ff; }
 .wrapped-entry-spark { font-size: 1.4rem; line-height: 1; color: var(--accent); }
-.wrapped-entry-new .wrapped-entry-spark { color: #ffe294; font-size: 1.9rem; }
 .wrapped-entry-copy { display: grid; gap: 1px; min-width: 0; }
-.wrapped-entry-copy > span { font-size: .83em; color: #f2eaff; }
-.wrapped-entry-tag { margin-inline-start: auto; padding: 2px 9px; border-radius: 999px; background: #ffe294; color: #32224a;
-  font-size: .75rem; font-weight: 750; }
+
+.wrapped-entry-new {
+  --wrapped-orbit: color-mix(in srgb, var(--accent) 15%, transparent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: clamp(14px, 2vw, 20px) clamp(16px, 2.4vw, 26px);
+  border-color: color-mix(in srgb, var(--accent) 23%, var(--border));
+  background: linear-gradient(110deg, var(--accent-soft),
+    color-mix(in srgb, var(--surface) 62%, var(--accent-soft)) 54%,
+    color-mix(in srgb, var(--surface) 85%, var(--accent)));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.wrapped-entry-new::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset-inline-end: -38px;
+  inset-block-start: -86px;
+  width: 258px;
+  aspect-ratio: 1;
+  background: radial-gradient(circle closest-side, transparent 53%, var(--wrapped-orbit) 53.5% 54%,
+    transparent 54.5% 75%, var(--wrapped-orbit) 75.5% 76%, transparent 76.5% 98.5%,
+    var(--wrapped-orbit) 99% 99.5%, transparent);
+}
+.wrapped-entry-intro {
+  display: grid;
+  justify-items: start;
+  flex: 1 1 18rem;
+  min-width: 0;
+  gap: 4px;
+}
+.wrapped-entry-intro > strong {
+  font-size: clamp(1.25rem, 1rem + .65vw, 1.55rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+.wrapped-entry-hint {
+  color: color-mix(in srgb, var(--text-muted) 82%, var(--text));
+  font-size: .9rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.wrapped-entry-tag {
+  margin-block-end: 2px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font-size: .625rem;
+  font-weight: 750;
+  line-height: 1.4;
+  letter-spacing: .09em;
+}
+.wrapped-entry-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 9px 13px;
+  border-radius: 9px;
+  color: var(--accent-text);
+  background: var(--accent);
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.wrapped-entry-new:focus-visible { border-color: var(--accent); }
+@media (max-width: 600px) {
+  .wrapped-entry-new::before {
+    inset-inline-end: -95px;
+    inset-block-start: -106px;
+    opacity: .7;
+  }
+}
+@media (hover: hover) {
+  .wrapped-entry-new:hover {
+    border-color: color-mix(in srgb, var(--accent) 53%, var(--border));
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .wrapped-entry-new:hover .wrapped-entry-cta { background: var(--accent-hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wrapped-entry-new {
+    animation: wrapped-entry-appear 240ms ease-out both;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .wrapped-entry-cta { transition: background-color 160ms ease; }
+  .wrapped-entry-cta > span { transition: transform 160ms ease; }
+  @media (hover: hover) {
+    .wrapped-entry-new:hover .wrapped-entry-cta > span { transform: translateX(2px); }
+  }
+}
+@keyframes wrapped-entry-appear {
+  from { opacity: .85; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
