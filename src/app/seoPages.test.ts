@@ -14,7 +14,8 @@ import {
 
 // Every static search page in the repo, keyed like SEO_PAGE_FILES (`de/clockify-alternative/index.html`).
 const rawPages = import.meta.glob<string>(
-  ['../../*/index.html', '../../de/*/index.html', '!../../node_modules/**', '!../../dist/**', '!../../dist-preview/**'],
+  ['../../*/index.html', '../../de/*/index.html', '!../../node_modules/**', '!../../dist/**',
+    '!../../dist-preview/**', '!../../dist-messaging-test/**'],
   { query: '?raw', import: 'default', eager: true },
 )
 const pageHtml = Object.fromEntries(

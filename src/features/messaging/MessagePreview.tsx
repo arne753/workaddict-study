@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
+import { TipButton } from '../../components/InfoTip'
 import { backendClient, MessageError, messagingPreviewMode, type Inbox, type MessagingClient, type SyntheticAccount,
   simulatedClient, subscribeToSimulation } from './client'
 import { useMessagePoll } from './polling'
@@ -48,16 +49,16 @@ export function MessagePreview({ simulated, children }: {
   const label = unread ? `Messages, ${unread} unread` : 'Messages'
   return <>
     {children({
-      header: <button type="button" className="btn btn-icon messages-button" title={label} aria-label={label}
+      header: <TipButton className="btn btn-icon messages-button" tip={label}
         aria-haspopup="dialog" aria-expanded={Boolean(target)} onClick={() => setTarget({ peer: null })}>
         <Icon name="message" />
         {unread > 0 && <span className="messages-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-      </button>,
+      </TipButton>,
       member: (login) => inbox?.peers.some((peer) => peer.login === login) ?
-        <button type="button" className="btn btn-ghost btn-icon messages-member" title={`Message ${login}`}
-          aria-label={`Message ${login}`} aria-haspopup="dialog" onClick={() => setTarget({ peer: login })}>
+        <TipButton className="btn btn-ghost btn-icon messages-member" tip={`Message ${login}`}
+          aria-haspopup="dialog" onClick={() => setTarget({ peer: login })}>
           <Icon name="message" size={15} />
-        </button> : null,
+        </TipButton> : null,
     })}
     {target && MessageDrawer && <Suspense fallback={<div className="visually-hidden" role="status">Opening messages…</div>}>
       <MessageDrawer simulated={simulated} account={account} changeAccount={changeAccount}
