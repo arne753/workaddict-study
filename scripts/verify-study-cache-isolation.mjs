@@ -63,6 +63,10 @@ async function pickWorkspace(page, name) {
   await page.getByRole('menuitemradio', { name: new RegExp(name) }).click()
 }
 
+async function waitForWorkspace(page, name) {
+  await page.getByRole('button', { name: new RegExp(name) }).and(page.locator('[data-tour="workspace"]')).waitFor()
+}
+
 function historyReads(transport, since, name, shas) {
   const prefix = `GET ${repoPath(name)}/git/blobs/`
   const seen = new Set(transport.calls.slice(since).filter((call) => call.startsWith(prefix)))
@@ -105,12 +109,12 @@ export async function verifyStudyCacheIsolation({ FakeGitHub, visit, origin, das
 
     const switchBackFrom = transport.calls.length
     await pickWorkspace(switched, home)
-    await switched.locator('[data-tour="workspace"]').getByText(new RegExp(home)).waitFor()
+    await waitForWorkspace(switched, home)
     await switched.getByRole('link', { name: 'Dashboard', exact: true }).click()
     await checkDashboard(switched, firstLogin, '1:30')
     assert.equal(historyReads(transport, switchBackFrom, home, primary.history), 0, 'Back on the authorized original profile, all encrypted history can be reused')
     await pickWorkspace(switched, second)
-    await switched.locator('[data-tour="workspace"]').getByText(new RegExp(second)).waitFor()
+    await waitForWorkspace(switched, second)
     await switched.getByRole('link', { name: 'Dashboard', exact: true }).click()
     await checkDashboard(switched, firstLogin, '3:15')
 
