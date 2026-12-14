@@ -18,13 +18,13 @@ function Trophy({ award, zone, project }: { award: WrappedAward; zone: string; p
   const { name, stat, rule } = wrappedAwardCopy[award.id]
   const { score, detail } = formattedAward(award, zone, (id) => project(id)?.name)
   const [icon, tone] = appearances[award.id]
-  const tip = useTip<HTMLButtonElement>(<span lang="nl"><strong>{score}</strong> {stat}{detail && ` · ${detail}`}<br />{rule}</span>,
+  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(<span lang="nl"><strong>{score}</strong> {stat}{detail && ` · ${detail}`}<br />{rule}</span>,
     { touch: 'tap', interactive: true })
   return <>
-    <button type="button" className="wrapped-trophy" data-tone={tone} ref={tip.setTrigger} {...tip.props} onClick={tip.onTriggerClick}>
+    <button type="button" className="wrapped-trophy" data-tone={tone} ref={setTrigger} {...props} onClick={onTriggerClick}>
       <Icon name={icon} size={12} />{name}
     </button>
-    {tip.tip}
+    {tip}
   </>
 }
 
