@@ -561,7 +561,7 @@ export class RepoAdapter implements StorageAdapter {
     this.store.invalidate()
   }
 
-  async listStudyHistory(fresh = false) {
+  async listStudyHistory(fresh = false): Promise<StudyHistorySnapshot> {
     const files = await this.store.listFiles(fresh)
     const entries = await this.entriesAt(files)
     const previous = this.studyHistorySnapshot
