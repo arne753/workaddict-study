@@ -4,6 +4,7 @@ import { Modal, useConfirm } from '../../components/Modal'
 import { useToast } from '../../components/Toasts'
 import { useI18n } from '../../i18n'
 import { useAuth, useSessionData } from '../auth/AuthContext'
+import { BrowserResetDialog } from './BrowserResetDialog'
 import { ExportDialog, ImportDialog } from './ImportExport'
 import { ProfileName } from './StartScreens'
 import { setLabel, tokenOf, type VaultProfile } from './vault'
@@ -224,11 +225,11 @@ function RenameRow({ profile, onDone }: { profile: VaultProfile; onDone: () => v
 }
 
 type Dialog =
-  'export' | 'import' | 'setPassword' | 'changePassword' | 'removePassword' | 'unlockSave' | null
+  'export' | 'import' | 'setPassword' | 'changePassword' | 'removePassword' | 'unlockSave' | 'reset' | null
 
 export function ProfilesSection() {
   const { t } = useI18n()
-  const { logout, removeProfile, forgetAll, saveCurrentAsProfile } = useAuth()
+  const { logout, removeProfile, saveCurrentAsProfile } = useAuth()
   const { session, profileId } = useSessionData()
   const { status, data, protection } = useVault()
   const confirm = useConfirm()
@@ -245,18 +246,6 @@ export function ProfilesSection() {
     if (ok) await removeProfile(id)
   }
 
-  const forget = async () => {
-    const ok = await confirm({
-      message: t('profiles.forgetConfirm'),
-      confirmLabel: t('profiles.forgetAll'),
-    })
-    if (!ok) return
-    try {
-      await forgetAll()
-    } catch {
-      toast.error(t('profiles.forgetFailed'))
-    }
-  }
 
   const saveCurrent = async () => {
     if (status === 'locked') return setDialog('unlockSave')
@@ -377,8 +366,8 @@ export function ProfilesSection() {
               <span className="muted small" style={{ flex: '1 1 260px' }}>
                 {t('profiles.forgetHint')}
               </span>
-              <button className="btn btn-danger" onClick={() => void forget()}>
-                {t('profiles.forgetAll')}
+              <button type="button" className="btn" onClick={() => setDialog('reset')}>
+                {t('profiles.reset')}
               </button>
             </div>
           </div>
@@ -391,6 +380,7 @@ export function ProfilesSection() {
       {dialog === 'changePassword' && <ChangePasswordDialog onClose={close} />}
       {dialog === 'removePassword' && <RemovePasswordDialog onClose={close} />}
       {dialog === 'unlockSave' && <UnlockAndSaveDialog onClose={close} />}
+      {dialog === 'reset' && <BrowserResetDialog onClose={close} />}
     </>
   )
 }

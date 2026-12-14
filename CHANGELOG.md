@@ -6,6 +6,7 @@
 - When saving an already verified tab, encrypt eligible history it already loaded so the next restart can reuse it without refetching unchanged files.
 - Bound local storage and fall back when cache data is missing, old, inaccessible or corrupt. Settings can invalidate the disk cache without stopping timers or removing saved sign-ins.
 - Keep an in-progress saved sign-in from reopening after a lock or forget action; fall back to memory when the storage API is blocked.
+- For a full local device reset, Workaddict now guides users to close all tabs for the site and clear its data in browser settings. This avoids an older open tab restoring saved credentials; normal sign-out, saved profiles, and cache-only clearing remain available.
 
 ## Browser-tab timer and owner diagnostics — 2026-12-13
 

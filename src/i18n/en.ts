@@ -419,17 +419,15 @@ const en = {
     wrongPassword: 'Wrong password',
     forgot: 'Forgot password?',
     forgotText:
-      'The password cannot be recovered. You can reset the workspaces on this device and sign in again. Nothing changes on GitHub.',
-    reset: 'Reset workspaces',
-    resetConfirm:
-      'Delete all saved workspaces, sign-ins and cached data on this device? You have to sign in again. Nothing changes on GitHub.',
-    forgetAll: 'Forget all workspaces on this device',
+      'The password cannot be recovered. You can reset this browser and sign in again. Nothing changes on GitHub.',
+    reset: 'Browser reset instructions',
     forgetHint:
-      'Removes every saved workspace and sign-in, the stored key and all cached data from this browser.',
-    forgetConfirm:
-      'Forget all workspaces on this device? Every open tab is signed out and you have to sign in again. Nothing changes on GitHub.',
-    forgetFailed:
-      'This tab signed out, but the saved workspaces could not be removed. Close the other tabs and retry, or clear this site’s data in your browser.',
+      'To erase all saved sign-ins and local data, close the app everywhere in this browser before clearing its site data.',
+    browserResetTitle: 'Reset Workaddict in this browser',
+    browserResetIntro: 'This dialog does not erase anything. Follow the steps in order so an older open tab cannot write a saved sign-in back.',
+    browserResetCloseTabs: 'Close every tab, window, and installed app for {{origin}} in this browser profile.',
+    browserResetClear: 'In browser settings, clear site data for that address, including local storage and IndexedDB. This also clears local preferences and data for other apps on that address.',
+    browserResetReopen: 'Reopen Workaddict only after clearing is finished. Sign in again if needed. Your GitHub authorization and study records are unchanged.',
     setPassword: 'Lock with a password',
     setPasswordHint: 'For shared computers: the app then asks for the password on every visit.',
     setPasswordIntro:

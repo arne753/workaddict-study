@@ -219,6 +219,25 @@ describe('vault store: password', () => {
     expect(afterRestart.getSnapshot().askKeepPassword).toBe(false)
   })
 
+  it.each(['adopt', 'setPassword'] as const)('keeps the existing vault and device key when %s cannot persist a replacement', async (action) => {
+    const device = fakeDevice()
+    const tab = device.tab()
+    await tab.create(withAcme())
+    const originalKey = device.storedKey()
+    const originalVault = device.storage.get(VAULT_KEY)
+    const originalData = tab.getSnapshot().data
+    const denied = vi.spyOn(device.storage, 'set').mockReturnValue(device.storage)
+    try {
+      const replacement = action === 'adopt' ? tab.adopt(emptyVault()) : tab.setPassword(PASS)
+      await expect(replacement).rejects.toThrow('could not be written')
+      expect(device.storage.get(VAULT_KEY)).toBe(originalVault)
+      expect(device.storedKey()).toBe(originalKey)
+    } finally { denied.mockRestore() }
+    const reopened = device.tab()
+    await reopened.init()
+    expect(reopened.getSnapshot()).toMatchObject({ status: 'unlocked', protection: 'device', data: originalData })
+  })
+
   it('keeps other tabs unlocked when a password is set', async () => {
     const device = fakeDevice()
     const a = device.tab()
@@ -265,7 +284,8 @@ describe('vault store: password', () => {
     const initializing = receiver.init()
     try {
       await vi.waitFor(() => expect(decrypting).toHaveBeenCalled())
-      await sender[action]()
+      if (action === 'lock') await sender.lock()
+      else device.forgetFromLegacyTab()
       await initializing
       release()
       await settle()
@@ -276,11 +296,9 @@ describe('vault store: password', () => {
   })
 
   it('does not republish a vault when another tab forgets it while an update is sealing', async () => {
-    const device = fakeDevice({ locks: false })
+    const device = fakeDevice()
     const writer = device.tab()
-    const other = device.tab()
     await writer.create(withAcme())
-    await other.init()
     const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
     let release!: () => void
     const held = new Promise<void>((resolve) => { release = resolve })
@@ -291,57 +309,12 @@ describe('vault store: password', () => {
     const update = writer.update(() => emptyVault()).then(() => null, (error: unknown) => error)
     try {
       await vi.waitFor(() => expect(sealing).toHaveBeenCalled())
-      await other.forget()
+      device.forgetFromLegacyTab()
       release()
       expect(await update).toBeInstanceOf(VaultLockedError)
       expect(device.storage.has(VAULT_KEY)).toBe(false)
       expect(writer.getSnapshot()).toMatchObject({ status: 'none', data: null })
     } finally { release(); sealing.mockRestore() }
-  })
-
-  it('does not finish forgetting until a previous-version vault writer releases the lock', async () => {
-    const device = fakeDevice({ channel: false })
-    const resetting = device.tab()
-    await resetting.create(withAcme())
-    await resetting.setPassword(PASS)
-    let writing!: () => void
-    let release!: () => void
-    const started = new Promise<void>((resolve) => { writing = resolve })
-    const held = new Promise<void>((resolve) => { release = resolve })
-    const writer = device.withLock(async () => {
-      const current = device.storage.get(VAULT_KEY)!
-      writing()
-      await held
-      device.storage.set(VAULT_KEY, current)
-    })
-    await started
-    const forgetting = resetting.forget()
-    try {
-      expect(resetting.getSnapshot()).toMatchObject({ status: 'none', data: null })
-      expect(await resetting.unlock(PASS)).toBe(false)
-      expect(device.storage.has(VAULT_KEY)).toBe(true)
-    } finally {
-      release()
-      await Promise.all([writer, forgetting])
-    }
-    expect(device.storage.has(VAULT_KEY)).toBe(false)
-    const reopened = device.tab()
-    await reopened.init()
-    expect(reopened.getSnapshot()).toMatchObject({ status: 'none', data: null })
-  })
-
-  it('reports a refused vault deletion without reopening the local session', async () => {
-    const device = fakeDevice()
-    const resetting = device.tab()
-    await resetting.create(withAcme())
-    const denied = vi.spyOn(device.storage, 'delete').mockReturnValue(false)
-    try {
-      await expect(resetting.forget()).rejects.toThrow('could not be removed')
-      expect(resetting.getSnapshot()).toMatchObject({ status: 'none', data: null })
-      expect(device.storage.has(VAULT_KEY)).toBe(true)
-    } finally { denied.mockRestore() }
-    await resetting.forget()
-    expect(device.storage.has(VAULT_KEY)).toBe(false)
   })
 
   it('shares the unlocked state with a new tab', async () => {
@@ -400,7 +373,7 @@ describe('vault store: password', () => {
     expect(afterRestart.getSnapshot()).toMatchObject({ status: 'unlocked', protection: 'device' })
   })
 
-  it('forget removes everything and tells other tabs', async () => {
+  it('invalidates active vaults when a previous-release tab sends a reset notification', async () => {
     const device = fakeDevice()
     const a = device.tab()
     const b = device.tab()
@@ -408,7 +381,7 @@ describe('vault store: password', () => {
     await settle()
     const events: string[] = []
     b.onEvent((e) => events.push(e))
-    await a.forget()
+    device.forgetFromLegacyTab()
     await settle()
     expect(device.storage.size).toBe(0)
     expect(device.storedKey()).toBeUndefined()

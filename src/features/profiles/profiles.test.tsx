@@ -163,7 +163,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  await getVault().forget()
+  await browserEnv().keys.remove()
   vi.unstubAllGlobals()
   localStorage.clear()
   sessionStorage.clear()
@@ -317,11 +317,16 @@ describe('sign-in', () => {
   it('explains that saved workspaces could not be opened when the device key is gone', async () => {
     const store = newStore()
     await store.create(sample())
+    const savedVault = localStorage.getItem(VAULT_KEY)
     resetVaultForTests(null)
     newStore({ keys: { get: async () => undefined, set: async () => {}, remove: async () => {} } })
     renderApp()
     expect(await screen.findByText(/could not be opened. Please sign in again/)).toBeInTheDocument()
     expect(window.location.hash).toBe('#/login')
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    expect(dialog).toHaveTextContent('This dialog does not erase anything')
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
   })
 })
 
@@ -371,7 +376,11 @@ describe('saved-session cache activation', () => {
       const { result } = renderAuth()
       await waitFor(() => expect(pause.activation).toHaveBeenCalledTimes(1))
       expect(result.current.state.status).toBe('loading')
-      await act(async () => { await result.current.forgetAll() })
+      await act(async () => {
+        localStorage.removeItem(VAULT_KEY)
+        await browserEnv().keys.remove()
+        window.dispatchEvent(new StorageEvent('storage', { key: VAULT_KEY }))
+      })
       await act(async () => { pause.release() })
       expect(result.current.state.status).toBe('loggedOut')
       expect(store.getSnapshot()).toMatchObject({ status: 'none', data: null })
@@ -474,18 +483,24 @@ describe('start page', () => {
     expect(store.getSnapshot().status).toBe('locked')
   })
 
-  it('resets after a forgotten password', async () => {
+  it('provides browser-only reset instructions after a forgotten password', async () => {
     const store = await passwordStore(sample())
     await store.lock()
+    const savedVault = localStorage.getItem(VAULT_KEY)
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Forgot password?' }))
     expect(screen.getByText(/Nothing changes on GitHub/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Reset workspaces' }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset workspaces' }))
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
-    expect(window.location.hash).toBe('#/login')
-    expect(localStorage.getItem(VAULT_KEY)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    const steps = within(dialog).getAllByRole('listitem')
+    expect(steps[0]).toHaveTextContent(`Close every tab, window, and installed app for ${window.location.origin}`)
+    expect(steps[1]).toHaveTextContent('clear site data')
+    expect(steps[2]).toHaveTextContent('Reopen Workaddict only after clearing is finished')
+    expect(within(dialog).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('heading', { name: 'Unlock your workspaces' })).toBeInTheDocument()
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
+    expect(store.getSnapshot().status).toBe('locked')
   })
 
   it('signs in without saving from the unlock screen', async () => {
@@ -499,6 +514,21 @@ describe('start page', () => {
 })
 
 describe('password in settings', () => {
+  it('offers browser reset guidance without clearing an active saved sign-in', async () => {
+    const store = newStore()
+    await store.create(sample())
+    renderApp('/settings')
+    fireEvent.click(await screen.findByText('Saved sign-ins and recovery', { selector: 'summary' }))
+    const savedVault = localStorage.getItem(VAULT_KEY)
+    fireEvent.click(screen.getByRole('button', { name: 'Browser reset instructions' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset Workaddict in this browser' })
+    expect(dialog).toHaveTextContent('This dialog does not erase anything')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(window.location.hash).toBe('#/settings')
+    expect(store.getSnapshot().status).toBe('unlocked')
+    expect(localStorage.getItem(VAULT_KEY)).toBe(savedVault)
+  })
+
   it('sets, changes and removes the password', async () => {
     const store = newStore()
     await store.create(sample())
@@ -983,10 +1013,7 @@ function memoryStorage() {
   return {
     get: (k: string) => map.get(k) ?? null,
     set: (k: string, v: string) => void map.set(k, v),
-    remove: (key: string) => {
-      map.delete(key)
-      return true
-    },
+    remove: (k: string) => void map.delete(k),
   }
 }
 

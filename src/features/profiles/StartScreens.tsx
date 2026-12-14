@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
-import { useConfirm } from '../../components/Modal'
-import { useToast } from '../../components/Toasts'
 import { useI18n } from '../../i18n'
 import { useAuth, type LogoutReason } from '../auth/AuthContext'
+import { BrowserResetDialog } from './BrowserResetDialog'
 import { ImportDialog } from './ImportExport'
 import { fixPathForProfile, useOpenRecentProfile } from './profileNav'
 import { tokenOf, type VaultProfile } from './vault'
@@ -18,27 +17,9 @@ import { useVault } from './vaultStore'
 export function UnlockScreen({ onPlainSignIn }: { onPlainSignIn: () => void }) {
   const { t } = useI18n()
   const { vault } = useVault()
-  const { forgetAll } = useAuth()
-  const navigate = useNavigate()
-  const confirm = useConfirm()
-  const toast = useToast()
   const [forgot, setForgot] = useState(false)
   const [importing, setImporting] = useState(false)
-
-  const reset = async () => {
-    const ok = await confirm({
-      message: t('profiles.resetConfirm'),
-      confirmLabel: t('profiles.reset'),
-    })
-    if (!ok) return
-    // Navigate first: this screen unmounts as soon as the vault is gone.
-    navigate('/login', { replace: true })
-    try {
-      await forgetAll()
-    } catch {
-      toast.error(t('profiles.forgetFailed'))
-    }
-  }
+  const [resetting, setResetting] = useState(false)
 
   return (
     <section className="card login-card stack" aria-labelledby="unlock-title">
@@ -59,7 +40,7 @@ export function UnlockScreen({ onPlainSignIn }: { onPlainSignIn: () => void }) {
         <div className="banner banner-info stack" style={{ gap: 8 }}>
           <span>{t('profiles.forgotText')}</span>
           <div>
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => void reset()}>
+            <button type="button" className="btn btn-sm" onClick={() => setResetting(true)}>
               {t('profiles.reset')}
             </button>
           </div>
@@ -75,6 +56,7 @@ export function UnlockScreen({ onPlainSignIn }: { onPlainSignIn: () => void }) {
         </button>
       </div>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
+      {resetting && <BrowserResetDialog onClose={() => setResetting(false)} />}
     </section>
   )
 }

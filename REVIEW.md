@@ -17,6 +17,8 @@
 
 - Review of `a12bed4` closed the pending key-adoption issue but found a vault commit could outlive a separate tab's reset. That candidate is not a release. The follow-up signs out locally at once, then waits for the existing vault write lock before removing saved credentials and notifying other tabs. It checks persistence before publishing an updated saved profile and reports browser refusal to delete. Tests exercise an older writer holding the shared lock, discarded writes and refused deletion. Already-loaded older browsers do not pick up the fix until reload; the inherited no-Web-Locks fallback is not a cross-tab mutex. Require independent re-review and matching CI and preview for the new head.
 
+- The mixed-version review found that a previous build can begin a password change before taking the shared lock, then recreate the local credential vault after a separate app tab has finished forgetting it. App-level serialization alone at `60610ef` cannot fence code that is already running. The replacement removes the destructive in-app reset from Settings and password recovery and covers the unreadable-device path. The browser-managed procedure stops every tab before erasing site data. Normal saved sign-ins, sign-out and cache-only clearing remain unchanged; old tabs still need to close or reload. Failed password or device-key replacement writes must leave the prior saved vault readable.
+
 ## Tab timer and owner diagnostics release — December 13, 2026
 
 - Title and metadata observers now subscribe to confirmed cache data without replacing the live query functions. The title resets on session changes, and its update loop neither rerenders its parent nor creates a timer request.

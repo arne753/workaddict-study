@@ -426,17 +426,15 @@ const de: Resources = {
     wrongPassword: 'Falsches Passwort',
     forgot: 'Passwort vergessen?',
     forgotText:
-      'Das Passwort lässt sich nicht wiederherstellen. Du kannst die Arbeitsbereiche auf diesem Gerät zurücksetzen und dich neu anmelden. Auf GitHub ändert sich nichts.',
-    reset: 'Arbeitsbereiche zurücksetzen',
-    resetConfirm:
-      'Alle gespeicherten Arbeitsbereiche, Anmeldungen und zwischengespeicherten Daten auf diesem Gerät löschen? Du musst dich neu anmelden. Auf GitHub ändert sich nichts.',
-    forgetAll: 'Alle Arbeitsbereiche auf diesem Gerät vergessen',
+      'Das Passwort lässt sich nicht wiederherstellen. Du kannst diesen Browser zurücksetzen und dich neu anmelden. Auf GitHub ändert sich nichts.',
+    reset: 'Anleitung zum Zurücksetzen im Browser',
     forgetHint:
-      'Entfernt alle gespeicherten Arbeitsbereiche und Anmeldungen, den gespeicherten Schlüssel und alle zwischengespeicherten Daten aus diesem Browser.',
-    forgetConfirm:
-      'Alle Arbeitsbereiche auf diesem Gerät vergessen? Alle offenen Tabs werden abgemeldet und du musst dich neu anmelden. Auf GitHub ändert sich nichts.',
-    forgetFailed:
-      'Dieser Tab wurde abgemeldet, aber die gespeicherten Arbeitsbereiche konnten nicht entfernt werden. Schließe die anderen Tabs und versuche es erneut oder lösche die Websitedaten im Browser.',
+      'Schließe die App überall in diesem Browser, bevor du ihre Websitedaten löschst. So entfernst du alle gespeicherten Anmeldungen und lokalen Daten.',
+    browserResetTitle: 'Workaddict in diesem Browser zurücksetzen',
+    browserResetIntro: 'Dieser Dialog löscht nichts. Halte die Reihenfolge ein, damit ein älterer offener Tab keine Anmeldung erneut speichert.',
+    browserResetCloseTabs: 'Schließe in diesem Browserprofil alle Tabs, Fenster und installierten Apps für {{origin}}.',
+    browserResetClear: 'Lösche in den Browsereinstellungen alle Websitedaten für diese Adresse, einschließlich des lokalen Speichers und IndexedDB. Das löscht auch lokale Einstellungen und Daten anderer Apps unter dieser Adresse.',
+    browserResetReopen: 'Öffne Workaddict erst wieder, wenn das Löschen abgeschlossen ist. Melde dich bei Bedarf neu an. Deine GitHub-Berechtigung und deine Studiendaten bleiben unverändert.',
     setPassword: 'Mit Passwort sperren',
     setPasswordHint:
       'Für gemeinsam genutzte Computer: Die App fragt dann bei jedem Besuch nach dem Passwort.',

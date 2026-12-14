@@ -34,7 +34,6 @@ import {
 } from '../profiles/vault'
 import { getVault, VaultLockedError, type VaultStore } from '../profiles/vaultStore'
 import { VAULT_KEY } from '../profiles/vaultSync'
-import { clearSizeSamples } from '../settings/diagnosticData'
 import { onAuthExpired } from './authEvents'
 import { createDemoAdapter } from './demoData'
 import {
@@ -96,8 +95,6 @@ export interface AuthContextValue {
   /** Locks a password vault in every tab. */
   lock(): Promise<void>
   removeProfile(id: string): Promise<void>
-  /** Removes the vault, the stored key, plaintext and tab sessions and cached data. */
-  forgetAll(): Promise<void>
   /** Saves the current tab-only or legacy session as a profile; deletes the plaintext session. */
   saveCurrentAsProfile(): Promise<void>
 }
@@ -545,17 +542,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [vault, openProfile, signOutTab],
   )
 
-  const forgetAll = useCallback(async () => {
-    clearTabSession()
-    clearLegacySession()
-    clearSizeSamples()
-    signOutTab()
-    try {
-      await vault.forget()
-    } finally {
-      await clearBlobCache()
-    }
-  }, [vault, signOutTab])
 
   const saveCurrentAsProfile = useCallback(async () => {
     const s = stateRef.current
@@ -580,10 +566,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       switchProfile,
       lock,
       removeProfile,
-      forgetAll,
       saveCurrentAsProfile,
     }),
-    [state, login, logout, switchProfile, lock, removeProfile, forgetAll, saveCurrentAsProfile],
+    [state, login, logout, switchProfile, lock, removeProfile, saveCurrentAsProfile],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

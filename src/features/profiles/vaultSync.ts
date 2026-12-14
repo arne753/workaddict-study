@@ -16,14 +16,14 @@ export type VaultMessage =
   | { type: 'key'; key: CryptoKey }
   | { type: 'locked' }
   | { type: 'changed'; rev: number }
-  /** "Forget all workspaces": every tab signs out, including tab-only sessions. */
+  /** A legacy tab's reset notification; receiving tabs invalidate their sessions. */
   | { type: 'forget' }
 
 export interface VaultEnv {
   storage: {
     get(key: string): string | null
     set(key: string, value: string): void
-    remove(key: string): boolean
+    remove(key: string): void
   }
   /** The device key in IndexedDB (`workaddict-keys`). */
   keys: {
@@ -87,10 +87,7 @@ export function browserEnv(): VaultEnv {
     storage: {
       get: (key) => safe(() => localStorage.getItem(key), null),
       set: (key, value) => safe(() => localStorage.setItem(key, value), undefined),
-      remove: (key) => safe(() => {
-        localStorage.removeItem(key)
-        return true
-      }, false),
+      remove: (key) => safe(() => localStorage.removeItem(key), undefined),
     },
     keys: {
       get: async () => {
