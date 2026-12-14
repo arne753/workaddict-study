@@ -224,6 +224,8 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await arrive(returning.page, 'Dashboard', true, warm, false)
     await launcher(returning.page).waitFor()
     await arrive(returning.page, 'Settings', false, warm, false)
+    await returning.page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
+    await launcher(returning.page).waitFor({ state: 'detached' })
     warm.putRaw(viewerPath, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [WEEK]: OPENED.toISOString() } }))
     const remoteBlob = warm.files.get(viewerPath).sha
     await returning.page.clock.setFixedTime(new Date(OPENED.getTime() + 1_000))
