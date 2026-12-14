@@ -85,6 +85,7 @@ export interface GitHubFileStoreOptions {
   repo: string
   branch: string
   cache: BlobCache
+  requireExistingBranch?: boolean
   /** How long a fetched tree snapshot is reused (dedupes the burst of reads in one refresh). */
   treeTtlMs?: number
   /** Most blob requests in flight at once, across all concurrent reads. */
@@ -189,7 +190,7 @@ export class GitHubFileStore implements FileStore {
       return observed
     } catch (e) {
       // An empty repository (409) or a missing branch (404) simply has no files yet.
-      if (isStorageError(e, 'conflict') || isStorageError(e, 'notFound')) return null
+      if (!this.opts.requireExistingBranch && (isStorageError(e, 'conflict') || isStorageError(e, 'notFound'))) return null
       throw e
     }
   }

@@ -175,4 +175,19 @@ describe('authenticated encrypted blob reuse', () => {
     await privateStudyDisk.store(new Map([['valid', { version: 1, savedAt: now, iv: new Uint8Array(12), data: new ArrayBuffer(16) }]]), now)
     expect(await stored()).toEqual([])
   })
+
+  it('reads only requested records when a malformed scope exceeds the bulk-read bound', async () => {
+    const record = { version: 1, savedAt: Date.now(), iv: new Uint8Array(12), data: new ArrayBuffer(16) }
+    await setMany([['scope:requested', record], ...Array.from({ length: MAX_CACHE_BLOBS + 1 }, (_unused, index) =>
+      [`scope:unrequested-${index}`, {}] as const)], store())
+    const bulk = vi.spyOn(IDBObjectStore.prototype, 'getAll')
+    try {
+      const results = await Promise.all(['scope:requested', ...Array.from({ length: 31 }, (_unused, index) => `scope:missing-${index}`)]
+        .map((key) => privateStudyDisk.read(key)))
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect(results[0]).toMatchObject({ version: 1, savedAt: record.savedAt })
+      expect((results[0] as EncryptedStudyRecord).data.byteLength).toBe(16)
+      expect(bulk).not.toHaveBeenCalled()
+    } finally { bulk.mockRestore() }
+  })
 })

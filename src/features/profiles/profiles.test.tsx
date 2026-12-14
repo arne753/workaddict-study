@@ -10,11 +10,12 @@ import { FakeGitHub } from '../../storage/github/fakeGitHub'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { signInAttempt } from '../auth/signInAttempt'
 import { encodeBase64 } from '../../storage/github/base64'
-import { TEST_ITERATIONS } from './testVault'
+import { fakeDevice, TEST_ITERATIONS } from './testVault'
 import { clearTimerProbeCache, probeTimers } from './timerProbe'
 import {
   emptyVault,
   openVault,
+  replaceToken,
   saveProfile,
   sealVault,
   setRejected,
@@ -378,6 +379,57 @@ describe('saved-session cache activation', () => {
       expect(localStorage.getItem(generation)).toBeNull()
     } finally { pause.restore() }
   })
+
+  it.each([false, true])('validates the saved branch before replacing credentials (missing: %s)', async (missing) => {
+    const store = newStore()
+    const branch = 'study-term'
+    const newToken = 'github_pat_replacement'
+    setUsers({ [ACME]: 'anna', [newToken]: 'anna' })
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch }, acmeToken)
+    await store.create(data)
+    const repo = repos[0]!
+    const fetch = repo.fetch
+    const replacementRefs: string[] = []
+    repo.fetch = (input, init) => {
+      const url = new URL(String(input))
+      const fromReplacement = new Headers(init?.headers).get('Authorization') === `Bearer ${newToken}`
+      if (fromReplacement && url.pathname.includes('/git/ref/heads/')) replacementRefs.push(url.pathname)
+      if (url.pathname.endsWith(`/git/ref/heads/${branch}`)) {
+        if (fromReplacement && missing) return Promise.resolve(new Response('{}', { status: 404 }))
+        url.pathname = url.pathname.replace(/study-term$/, 'main')
+      }
+      return fetch(url.href, init)
+    }
+    const { result } = renderAuth()
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId, session: { branch } }))
+    const commits = repo.commits
+    await act(async () => {
+      const replacement = result.current.login({ ...session, token: newToken }, { login: 'anna', replaceProfileId: profileId })
+      if (missing) await expect(replacement).rejects.toMatchObject({ kind: 'notFound' })
+      else await replacement
+    })
+    expect(replacementRefs).toContain(`/repos/${session.repo}/git/ref/heads/${branch}`)
+    expect(replacementRefs).not.toContain(`/repos/${session.repo}/git/ref/heads/main`)
+    expect(repo.commits).toBe(commits)
+    const expectedToken = missing ? ACME : newToken
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId, session: { branch, token: expectedToken } }))
+    const saved = store.getSnapshot().data!
+    expect(tokenOf(saved, saved.profiles[0]!)?.token).toBe(expectedToken)
+  })
+
+  it('retires the old adapter when another tab replaces its token but validation fails', async () => {
+    const device = fakeDevice()
+    const remote = device.tab()
+    const local = device.tab()
+    const [data, profileId] = saveProfile(emptyVault(), { repo: session.repo, branch: session.branch }, acmeToken)
+    await remote.create(data)
+    resetVaultForTests(local)
+    const { result } = renderAuth()
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', profileId }))
+    await act(async () => { await remote.update((previous) => replaceToken(previous, profileId, { ...acmeToken, token: 'github_pat_denied' })) })
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'loggedOut', reason: 'tokenRejected' }))
+    remote.dispose()
+  })
 })
 
 describe('start page', () => {
@@ -691,6 +743,7 @@ describe('replacing a rejected token', () => {
     ;[data] = saveProfile(data, { repo: 'acme/other-data', branch: 'main' }, acmeToken, 1)
     await store.create(setRejected(data, ACME, true))
     setUsers({ github_pat_new: 'anna' })
+    repos[0]!.putRaw('README.md', 'Synthetic initialized repository')
     renderApp()
 
     fireEvent.click(await screen.findByRole('link', { name: /acme\/time-data.*Token rejected/ }))

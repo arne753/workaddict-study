@@ -45,16 +45,34 @@ async function readBatch() {
   try {
     const handle = await db()
     const store = handle.transaction(STORE).objectStore(STORE)
+    const readRequested = () => {
+      for (const { key, resolve, reject } of pending) void requestResult(store.get(key)).then(resolve, reject)
+    }
     const scopes = new Set(pending.map(({ key }) => key.split(':')[0]))
     if (pending.length >= 32 && scopes.size === 1) {
       const prefix = `${pending[0]!.key.split(':')[0]}:`
       const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`)
-      const [keys, records] = await Promise.all([requestResult(store.getAllKeys(range)), requestResult(store.getAll(range))])
-      const byId = new Map(keys.map((key, index) => [key, records[index]]))
-      for (const { key, resolve } of pending) resolve(byId.get(key))
-      return
-    }
-    for (const { key, resolve, reject } of pending) void requestResult(store.get(key)).then(resolve, reject)
+      const requested = new Set<IDBValidKey>(pending.map(({ key }) => key))
+      await new Promise<void>((resolve, reject) => {
+        const lookup = store.getAllKeys(range, MAX_CACHE_BLOBS + 1)
+        lookup.onerror = () => reject(lookup.error)
+        lookup.onsuccess = () => {
+          try {
+            const keys = lookup.result
+            if (keys.length > MAX_CACHE_BLOBS || keys.some((key) => !requested.has(key))) {
+              readRequested()
+              resolve()
+              return
+            }
+            void requestResult(store.getAll(range, MAX_CACHE_BLOBS)).then((records) => {
+              const byId = new Map(keys.map((key, index) => [key, records[index]]))
+              for (const read of pending) read.resolve(byId.get(read.key))
+              resolve()
+            }, reject)
+          } catch (error) { reject(error) }
+        }
+      })
+    } else readRequested()
   } catch (error) {
     for (const read of pending) read.reject(error)
   }

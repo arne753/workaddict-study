@@ -281,6 +281,7 @@ export interface CreateGitHubAdapterOptions {
   owner: string
   repo: string
   branch: string
+  requireExistingBranch?: boolean
   fetchFn?: typeof fetch
   cache?: BlobCache
   treeTtlMs?: number
@@ -327,6 +328,7 @@ export function createGitHubAdapter(opts: CreateGitHubAdapterOptions): RepoAdapt
     owner: opts.owner,
     repo: opts.repo,
     branch: opts.branch,
+    requireExistingBranch: opts.requireExistingBranch,
     cache,
     treeTtlMs: opts.treeTtlMs,
     maxConcurrentReads: opts.maxConcurrentReads,

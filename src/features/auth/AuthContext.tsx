@@ -107,7 +107,7 @@ export const AuthContext = createContext<AuthContextValue | null>(null)
 
 const studyCaches = new WeakMap<StorageAdapter, ReturnType<typeof createPrivateStudyCache>>()
 
-function createAdapter(session: Session): StorageAdapter {
+function createAdapter(session: Session, requireExistingBranch: boolean): StorageAdapter {
   if (session.mode === 'demo') return createDemoAdapter()
   const repo = parseRepo(session.repo)!
   const cache = createPrivateStudyCache()
@@ -115,14 +115,15 @@ function createAdapter(session: Session): StorageAdapter {
     token: session.token,
     ...repo,
     branch: session.branch,
+    requireExistingBranch,
     cache,
   })
   studyCaches.set(adapter, cache)
   return adapter
 }
 
-async function open(session: Session): Promise<ReadyState> {
-  const adapter = createAdapter(session)
+async function open(session: Session, requireExistingBranch = false): Promise<ReadyState> {
+  const adapter = createAdapter(session, requireExistingBranch)
   const [, user] = await Promise.all([adapter.init(), adapter.getCurrentUser()])
   return { status: 'ready', session, adapter, user }
 }
@@ -263,13 +264,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * vault and the error is rethrown (design D9).
    */
   const openProfile = useCallback(
-    async (profile: VaultProfile, current = beginSessionChange()) => {
+    async (profile: VaultProfile, current = beginSessionChange(), requireExistingBranch = false) => {
       const data = vault.getSnapshot().data
       const session = data && profileSession(data, profile)
       if (!session || session.mode !== 'github') throw new Error('Profile not found')
       let next: ReadyState
       try {
-        next = await open(session)
+        next = await open(session, requireExistingBranch)
       } catch (e) {
         if (current() && isStorageError(e, 'auth')) {
           await vault.update((d) => setRejected(d, session.token, true)).catch(() => {})
@@ -413,16 +414,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const data = vault.getSnapshot().data
           const profile = data?.profiles.find((p) => p.id === profileId)
           if (!data || !profile) return signOutTab()
+          const token = tokenOf(data, profile)
+          if (!token || token.rejected) return signOutTab('tokenRejected')
           // Token replaced in another tab: reopen with the new one.
           const session = profileSession(data, profile)
           if (session?.mode === 'github' && s.session.mode === 'github') {
-            if (session.token !== s.session.token || session.branch !== s.session.branch) {
-              void openProfile(profile).catch(() => {})
+            if (session.token !== s.session.token || session.repo !== s.session.repo || session.branch !== s.session.branch) {
+              const current = beginSessionChange()
+              setState({ status: 'loading' })
+              queryClient.clear()
+              void openProfile(profile, current, true).catch((error: unknown) => { if (current()) openFailed(error) })
             }
           }
         }
       }),
-    [vault, openProfile, signOutTab],
+    [vault, beginSessionChange, openProfile, openFailed, queryClient, setState, signOutTab],
   )
 
   const logout = useCallback(
@@ -468,9 +474,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { status } = vault.getSnapshot()
       if (status === 'locked') throw new VaultLockedError()
       const creates = status !== 'unlocked'
-      const next = await open(session)
+      const saved = save.replaceProfileId && vault.getSnapshot().data?.profiles.find(({ id }) => id === save.replaceProfileId)
+      if (save.replaceProfileId && (!saved || saved.repo.toLowerCase() !== session.repo.toLowerCase())) {
+        throw new Error('Saved workspace does not match this repository')
+      }
+      const target = saved ? { ...session, repo: saved.repo, branch: saved.branch } : session
+      const next = await open(target, Boolean(saved))
       if (!current()) return
-      const { apply, result } = profileApply(session, save.login, save.replaceProfileId)
+      const { apply, result } = profileApply(target, save.login, save.replaceProfileId)
       try {
         await saveToVault(apply)
       } catch (e) {
@@ -484,13 +495,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({ ...next, notSaved: true })
         return
       }
-      await completeSavedSession(next, result.profileId, vault, current, () => {
+      const completed = await completeSavedSession(next, result.profileId, vault, current, () => {
         clearTabSession()
         setActiveProfile(result.profileId)
         signInAttempt.clear()
         queryClient.clear()
         setState({ ...next, profileId: result.profileId })
       })
+      if (!completed && current()) throw new VaultLockedError()
     },
     [vault, beginSessionChange, queryClient, setState],
   )

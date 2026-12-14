@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fakeDevice, settle, TEST_ITERATIONS } from './testVault'
 import {
   emptyVault,
@@ -11,7 +11,7 @@ import {
   type VaultData,
 } from './vault'
 import { deriveKey, newKdf } from './vaultCrypto'
-import { LEGACY_MODE_KEY, PASSWORD_ASKED_KEY } from './vaultStore'
+import { LEGACY_MODE_KEY, PASSWORD_ASKED_KEY, VaultLockedError } from './vaultStore'
 import { VAULT_KEY } from './vaultSync'
 
 const PASS = 'correct horse battery'
@@ -229,6 +229,57 @@ describe('vault store: password', () => {
     expect(a.getSnapshot().status).toBe('locked')
     expect(b.getSnapshot().status).toBe('locked')
     expect(events).toContain('locked')
+  })
+
+  it.each(['lock', 'forget'] as const)('rejects a pending cross-tab key adoption after %s', async (action) => {
+    const device = fakeDevice()
+    const sender = device.tab()
+    await sender.create(withAcme())
+    await sender.setPassword(PASS)
+    const encrypted = (await sender.sealStudyCache('synthetic-history', 'synthetic private data'))!
+    const receiver = device.tab()
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const decrypting = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      await held
+      return decrypt(...args)
+    })
+    const initializing = receiver.init()
+    try {
+      await vi.waitFor(() => expect(decrypting).toHaveBeenCalled())
+      await sender[action]()
+      await initializing
+      release()
+      await settle()
+      expect(receiver.getSnapshot()).toMatchObject({ status: action === 'lock' ? 'locked' : 'none', data: null, ready: true })
+      expect(await receiver.openStudyCache('synthetic-history', encrypted)).toBeUndefined()
+    } finally { release(); decrypting.mockRestore() }
+    if (action === 'lock') expect(await receiver.unlock(PASS)).toBe(true)
+  })
+
+  it('does not republish a vault when another tab forgets it while an update is sealing', async () => {
+    const device = fakeDevice()
+    const writer = device.tab()
+    const other = device.tab()
+    await writer.create(withAcme())
+    await other.init()
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const sealing = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => {
+      await held
+      return encrypt(...args)
+    })
+    const update = writer.update(() => emptyVault()).then(() => null, (error: unknown) => error)
+    try {
+      await vi.waitFor(() => expect(sealing).toHaveBeenCalled())
+      await other.forget()
+      release()
+      expect(await update).toBeInstanceOf(VaultLockedError)
+      expect(device.storage.has(VAULT_KEY)).toBe(false)
+      expect(writer.getSnapshot()).toMatchObject({ status: 'none', data: null })
+    } finally { release(); sealing.mockRestore() }
   })
 
   it('shares the unlocked state with a new tab', async () => {
