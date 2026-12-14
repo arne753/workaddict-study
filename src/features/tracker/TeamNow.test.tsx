@@ -115,12 +115,17 @@ describe('team now block', () => {
     expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerEpoch: 1 })
     client.removeQueries({ queryKey: keys.studyTimerSnapshot, exact: true, type: 'inactive' })
     expect(client.getQueryData(keys.studyTimerSnapshot)).toBeUndefined()
+    let confirmHistory: () => void = () => { throw new Error('Fresh history was not requested') }
+    history.mockImplementationOnce(() => new Promise((resolve) => {
+      confirmHistory = () => resolve({ entries: [], timerRevision: idle.timerRevision })
+    }))
     await act(async () => { await client.refetchQueries({ queryKey: keys.timers, exact: true }) })
     expect(client.getQueryData(keys.studyTimerSnapshot)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 2 })
     expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerRevision: idle.timerRevision, timerEpoch: 0 })
-    await act(async () => { await client.refetchQueries({ queryKey: keys.entriesAll, exact: true }) })
+    expect(history).toHaveBeenCalledTimes(2)
     expect(history).toHaveBeenLastCalledWith(true)
-    expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 2 })
+    await act(async () => { confirmHistory() })
+    await waitFor(() => expect(client.getQueryData(keys.entriesAll)).toMatchObject({ timerEpoch: 2 }))
   })
 
   it('explains a paused offline load and resumes when the connection returns', async () => {

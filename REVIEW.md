@@ -2,6 +2,13 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Dutch Weekly Wrapped follow-up
+
+- December 14, 2026: the owner ends the temporary production pause. Scope is overall-only rankings, no personality slide, Dutch app-owned copy and share image, and one award per slide. **Piekdag** replaces active-day count with the highest exact recorded duration on one workspace-local day, including shared ties.
+- WebKit on the standard production build verified the Brussels Monday 07:00 boundary with an already-open Dashboard, no archive leak before release, and the large-to-compact transition, cross-tab update, reload, replay and archive after opening. The intercepted records were synthetic. No real sign-in, production workspace read or write, Worker redeploy, or data migration is part of this release.
+- Independent review caught a stale Tracker range when another tab stopped a timer with Wrapped enabled. Ranged and all-history refreshes now invalidate the stale entry snapshot on a confirmed disappearance or replacement, even if the Wrapped reconciliation query was evicted. Both new FakeGitHub regressions failed before the fix and pass with it.
+- GitHub reported no active `main` branch protection or rulesets at the preflight. This does not waive the repository's reviewed-PR, exact-head CI, matching isolated preview, or main-only Pages release requirements. The prior owner exception for PRs #15–#18 remains limited to those PRs. Record the exact candidate, independent review, hosted preview digest, and public production verification on the follow-up PR.
+
 ## Private startup cache release — December 14, 2026
 
 - [PR #18](https://github.com/arne753/workaddict-study/pull/18) was independently reviewed at `6d233de78efed72371b9d2a37e2781734bd1b157` against `69fa1d0c3236a283f967d11fecb8397fc5beae0d`. The final review reports zero critical/high and one medium finding: an interruption between storing a replacement device key and its ciphertext can strand a vault. Ordinary sign-ins were not changed or reset. Full erasure uses browser site-data reset after closing all tabs, not an in-app promise. This replaces the unsafe mixed-version reset path; an older running tab must still close or reload.

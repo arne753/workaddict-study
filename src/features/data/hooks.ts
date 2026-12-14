@@ -169,11 +169,11 @@ export function useTimers() {
       }
       qc.setQueryData(keys.timerSync, Date.now())
       const current = new Map(timers.map((timer) => [timer.login, timer.id]))
-      const previousTimers = (observed ? previous?.timers : confirmedTimerPolls.get(qc)) ?? []
-      if (!observed) confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
+      const previousTimers = confirmedTimerPolls.get(qc) ?? []
+      confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
       const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (disappeared.length) {
-        if (!weeklyWrappedEnabled) adapter.invalidateEntrySnapshot()
+        adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
       return timers

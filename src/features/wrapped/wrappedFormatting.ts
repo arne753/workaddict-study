@@ -1,13 +1,14 @@
 import { formatHM } from '../../domain/time'
-import type { useI18n } from '../../i18n'
+import { wrappedCopy } from './wrappedCopy'
 
-type Translate = ReturnType<typeof useI18n>['t']
+const percentage = new Intl.NumberFormat('nl-BE', { style: 'percent', maximumFractionDigits: 1 })
+export const wrappedPercent = (fraction: number) => percentage.format(fraction)
 
-export function formattedChange(ms: number, previous: number | null, t: Translate, lang: string) {
-  if (previous === null) return t('wrapped.noBaseline')
-  if (!previous) return ms > 0 ? `+${formatHM(ms)} · ${t('advancedStats.newActivity')}` : t('advancedStats.noActivity')
+export function formattedChange(ms: number, previous: number | null) {
+  if (previous === null) return wrappedCopy.noBaseline
+  if (!previous) return ms > 0 ? `+${formatHM(ms)} · ${wrappedCopy.newActivity}` : wrappedCopy.noActivity
   const delta = ms - previous
   const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
-  const fraction = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(Math.abs(delta / previous))
+  const fraction = wrappedPercent(Math.abs(delta / previous))
   return `${sign}${formatHM(Math.abs(delta))} · ${sign}${fraction}`
 }

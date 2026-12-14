@@ -6,7 +6,6 @@ export interface WrappedPosterData {
   duration: string
   durationLabel: string
   stats: readonly { label: string; value: string }[]
-  personality: string | null
   awards: readonly string[]
   awardsLabel: string
 }
@@ -84,28 +83,23 @@ export async function makeWrappedPoster(data: WrappedPosterData) {
     context.fillText(value, across, top + 65)
   })
 
-  if (data.personality) {
-    context.fillStyle = '#ffdf8a'
-    fit(context, `✷  ${data.personality}`, 936, 60, 810)
-    context.fillText(`✷  ${data.personality}`, 72, 1427)
-  }
   if (data.awards.length) {
-    context.fillStyle = '#e3d4ff'
+    context.fillStyle = '#ffdf8a'
     fit(context, data.awardsLabel, 936, 30, 650)
-    context.fillText(data.awardsLabel, 74, 1510)
+    context.fillText(data.awardsLabel, 74, 1440)
     const list = data.awards.slice(0, 8).map((award, index) => `${index % 2 === 0 ? '' : ' · '}${award}`)
     for (let index = 0; index < list.length; index += 2) {
       const line = `${list[index]}${list[index + 1] ?? ''}`
       context.fillStyle = '#fff'
       fit(context, line, 936, 40, 700)
-      context.fillText(line, 74, 1575 + index / 2 * 68)
+      context.fillText(line, 74, 1505 + index / 2 * 68)
     }
   }
   context.fillStyle = '#ffdf8a'
   context.fillRect(74, 1853, 110, 7)
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((result) =>
     result ? resolve(result) : reject(Error('Poster unavailable')), 'image/png'))
-  return new File([blob], 'workaddict-wrapped.png', { type: 'image/png' })
+  return new File([blob], 'workaddict-studieweek.png', { type: 'image/png' })
 }
 
 export function downloadWrappedPoster(file: File) {
