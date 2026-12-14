@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Isolated messaging prototype — 2026-12-14
+
+- Add one-to-one messages, unread badges, timestamped replies, and seven-day expiry to the synthetic Dashboard only. The existing timer, ranking, projects, and production login stay unchanged.
+
 ## Weekly Wrapped awards and trophies — 2026-12-14
 
 - Refresh the 12 Weekly Wrapped awards, pick one eligible winner per category, and show earned trophies under Dashboard usernames after the winner opens the latest recap. Includes already-synced openings; no separate claim or data migration.

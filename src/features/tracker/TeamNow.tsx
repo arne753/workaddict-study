@@ -1,5 +1,5 @@
 import { format } from '../../domain/zoned'
-import { memo, useMemo, useState, type FormEvent } from 'react'
+import { memo, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
@@ -51,13 +51,21 @@ import DashboardWrapped from '../wrapped/DashboardWrapped'
 import { WrappedTrophies } from '../wrapped/WrappedTrophies'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
+import { messagingPreviewMode } from '../messaging/client'
+import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
 import './teamNow.css'
 
 export function DashboardPage() {
+  const { session } = useSessionData()
+  if (session?.mode === 'demo' && messagingPreviewMode) {
+    return <MessagePreview simulated={messagingPreviewMode === 'simulated'}>
+      {(messages) => <TeamNow showPageHeader messages={messages} />}
+    </MessagePreview>
+  }
   return <TeamNow showPageHeader />
 }
 
-export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }) {
+export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?: boolean; messages?: MessageControls }) {
   const { t, dateTime } = useI18n()
   const zone = useZone()
   const { user, adapter } = useSessionData()
@@ -194,6 +202,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
               project={lookups.project}
               trophies={trophies?.get(row.member.login.toLowerCase())}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
+              message={messages?.member(row.member.login)}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
@@ -232,6 +241,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
           <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
         </div>
         <div className="row dashboard-actions">
+          {messages?.header}
           <Link className="btn" to="/">{t('study.openTracker')}</Link>
           {rangePicker}
         </div>
@@ -256,6 +266,7 @@ function TeamNowRow({
   project,
   trophies,
   trophyZone,
+  message,
   onStop,
   onDiscard,
 }: {
@@ -269,6 +280,7 @@ function TeamNowRow({
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
   trophies?: readonly WrappedAward[]
   trophyZone: string
+  message?: ReactNode
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
@@ -285,6 +297,7 @@ function TeamNowRow({
             <div className="row">
               <span className="team-login">{member.login}</span>
               {own && <span className="small muted">{t('study.you')}</span>}
+              {message}
             </div>
             {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} />}
           </div>

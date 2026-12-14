@@ -26,6 +26,9 @@ function cspPlugin(csp: string): Plugin {
 function studyCsp(mode: string, isBuild: boolean): string {
   const env = loadEnv(mode, '.', 'VITE_')
   const app = githubAppConfig(env)
+  if (mode === 'study-messaging-test' && APP_ENV_KEYS.some((key) => env[key]?.trim())) {
+    throw new Error('The isolated messaging backend preview must not contain GitHub App settings.')
+  }
   if (isBuild && APP_ENV_KEYS.some((key) => env[key]?.trim()) && !app.loginHelperUrl.startsWith('https://')) {
     throw new Error('Configure all three public GitHub App variables with an HTTPS Worker origin (no path), or leave all three empty.')
   }

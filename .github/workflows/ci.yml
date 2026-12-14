@@ -32,6 +32,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
+      - run: npm exec -- tsc --project messaging-test/tsconfig.json
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Verify browsers and package the isolated synthetic preview
         env:

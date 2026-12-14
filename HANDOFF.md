@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Direct messaging prototype — December 14, 2026
+
+- The Dashboard header badge and member-row buttons open a lazy messaging drawer only in synthetic demo builds. The hosted Worker preview uses a dedicated test database and synthetic keys; the separate, network-blocked Pages preview simulates messages locally. No production rollout or GitHub credential exchange is included.
+- Owner walkthrough, credentials location, cost estimate, and teardown are in `DEPLOYMENT.md`. Verified results and remaining live checks are in `REVIEW.md`.
+
 ## Wrapped trophies — December 14, 2026
 
 - The latest published week drives Dashboard trophies regardless of the period filter. Trophies use existing view markers and reset at Monday 07:00 workspace time; archive openings do not unlock the current week. Older recaps remain playable with the current award rules.

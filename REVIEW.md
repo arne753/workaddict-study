@@ -2,6 +2,11 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Isolated messaging prototype — December 14, 2026
+
+- Independently verified on the dedicated Cloudflare test Worker and D1: two synthetic accounts, persisted delivery and reply, deduplicated retry, recipient-only unread acknowledgment, credential requirement, spoof rejection, and no participant or tenant crossover. The hosted API hides the expired fixture and sends `no-store`. The hourly trigger is deployed; physical cleanup and reply-pointer removal were verified locally against the migration, not by observing the hosted cron.
+- Chromium exercised both preview paths and the simulated drawer at desktop and mobile widths in light and dark. The independent authorization review found no direct cross-tenant read or spoofing path; its revocation, cutoff, read-race, and ingress findings were addressed. Owner acceptance remains pending. This is not GitHub App acceptance or authorization to deploy to production.
+
 ## Weekly Wrapped awards and trophies
 
 - The adapter derives trophy eligibility from the verified roster and shared timer and history snapshots, and reads only those winners' current-week marker presence. No peer trophies are shown when membership cannot be verified; history revisions fence out superseded award results. The projection never returns opening timestamps or the administrative overview.

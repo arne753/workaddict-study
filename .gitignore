@@ -21,3 +21,8 @@ mcp/LICENSE
 # Login helper local secrets (wrangler dev)
 login-helper/.dev.vars
 login-helper/.wrangler
+messaging-test/.wrangler/
+messaging-test/.local/
+messaging-test/wrangler.hosted.toml
+dist-messaging-test/
+dist-preview/
