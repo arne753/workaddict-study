@@ -364,8 +364,8 @@ export class RepoAdapter implements StorageAdapter {
     if (!collaborators) throw new StorageError('unknown', 'Workspace collaborator list unavailable')
     const zone = await this.wrappedWorkspaceZone(files)
     const roster = new Map<string, Member>()
-    for (const { admin: _admin, ...member } of collaborators) {
-      if (isLogin(member.login)) roster.set(member.login.toLowerCase(), member)
+    for (const { login, avatarUrl, name } of collaborators) {
+      if (isLogin(login)) roster.set(login.toLowerCase(), { login, avatarUrl, ...(name ? { name } : {}) })
     }
     if (!roster.has(me.login.toLowerCase()) && isLogin(me.login)) roster.set(me.login.toLowerCase(), me)
     const members = await Promise.all([...roster.values()].sort((first, second) => first.login.localeCompare(second.login))
