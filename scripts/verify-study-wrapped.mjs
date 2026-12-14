@@ -4,7 +4,9 @@ import { join } from 'node:path'
 
 const MONDAY = new Date('2026-12-14T15:00:00Z')
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
-const TITLE = 'Workaddict Wrapped'
+const TITLE = 'Jouw studieweek'
+const ARCHIVE = 'Weekarchief'
+const NEXT = 'Volgende'
 
 function prepare(fixture) {
   const api = fixture(MONDAY)
@@ -43,7 +45,8 @@ function prepare(fixture) {
   return api
 }
 
-const freshButton = (page) => page.getByRole('button', { name: /Your Weekly Wrapped is here!/ })
+const freshButton = (page) => page.getByRole('button', { name: /Je weekoverzicht staat klaar/ })
+const replayButton = (page) => page.getByRole('button', { name: 'Bekijk je weekoverzicht', exact: true })
 const storyFor = (page) => page.getByRole('dialog', { name: TITLE, exact: true })
 
 async function openAndMeasure(trigger) {
@@ -89,30 +92,23 @@ async function onlySyntheticScreenshots({ fixture, visit, origin, mobile, screen
       const story = storyFor(page)
       await story.waitFor()
       await page.locator('.wrapped-dialog[data-recap-ready="true"]').waitFor()
-      await story.getByRole('button', { name: 'Recap archive' }).click()
-      assert.equal(await story.getByRole('region', { name: 'Recap archive' }).evaluate((archive) => archive.scrollWidth <= archive.clientWidth + 1), true)
+      await story.getByRole('button', { name: ARCHIVE }).click()
+      assert.equal(await story.getByRole('region', { name: ARCHIVE }).evaluate((archive) => archive.scrollWidth <= archive.clientWidth + 1), true)
       await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-archive.png`), animations: 'disabled' })
-      await story.getByRole('button', { name: 'Recap archive' }).click()
+      await story.getByRole('button', { name: ARCHIVE }).click()
       const seen = new Set()
-      for (let index = 0; index < 14; index += 1) {
+      const count = Number(await story.getByRole('progressbar').getAttribute('aria-valuemax'))
+      for (let index = 0; index < count; index += 1) {
         const slide = await story.getAttribute('data-scene')
         assert.ok(!seen.has(slide), 'Capture each actual story scene once')
         seen.add(slide)
         await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-${slide}.png`), animations: 'disabled' })
-        if (slide === 'ranking') {
-          const scope = story.getByRole('combobox', { name: 'Ranking scope' })
-          if (await scope.locator('option').count() > 1) {
-            await scope.selectOption({ index: 1 })
-            await story.screenshot({ path: join(screenshotDir, `wrapped-${label}-group-ranking.png`), animations: 'disabled' })
-            await scope.selectOption('')
-          }
-        }
         if (slide === 'summary') break
-        await story.getByRole('button', { name: 'Next', exact: true }).click()
+        await story.getByRole('button', { name: NEXT, exact: true }).click()
       }
-      assert.ok(seen.has('awards') && seen.has('summary'), 'The demo renders an awards scene and a summary')
+      assert.ok(seen.has('award-peakDay') && seen.has('summary'), 'The demo renders a Piekdag award scene and a summary')
       if (label === 'desktop') {
-        const down = story.getByRole('button', { name: 'Download image' })
+        const down = story.getByRole('button', { name: 'Afbeelding downloaden' })
         const pending = page.waitForEvent('download')
         await down.click()
         const file = await (await pending).path()
@@ -134,105 +130,88 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
       Object.defineProperty(navigator, 'share', { configurable: true, value: async (data) => {
         const [file] = data.files
         const bytes = new DataView(await file.arrayBuffer())
-        window.wrappedShare = { keys: Object.keys(data).sort(), type: file.type,
+        window.wrappedShare = { keys: Object.keys(data).sort(), title: data.title, name: file.name, type: file.type,
           files: data.files.length, width: bytes.getUint32(16), height: bytes.getUint32(20) }
       } })
     })
     await page.addInitScript((instant) => { Date.now = () => instant }, MONDAY.getTime())
     await arrive(page, 'Dashboard', true, api, false)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
-    assert.match(await freshButton(page).innerText(), /New/)
+    assert.match(await freshButton(page).innerText(), /Nieuw/)
+    assert.equal(await freshButton(page).getAttribute('lang'), 'nl')
+    assert.equal(await replayButton(page).count(), 0)
     const first = api.calls.length
     const cached = await openAndMeasure(freshButton(page))
     assert.deepEqual(api.calls.slice(first), [], 'Opening a cached recap does not fetch story data')
     const story = storyFor(page)
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'), 'Use the workspace Monday, not the device Monday')
     assert.equal(Number(await story.getAttribute('data-week-end')), Date.parse('2026-12-13T23:00:00Z'))
-    assert.match(await story.getByRole('heading', { level: 2 }).innerText(), /student-1/)
-    assert.match(await story.innerText(), /Week 50 · 2026.*Dec 7, 2026.*Dec 13, 2026/is)
+    assert.equal(await story.getAttribute('lang'), 'nl')
+    assert.equal(await story.getByRole('heading', { level: 2 }).innerText(), 'Dit was jouw week, student-1')
+    assert.match(await story.innerText(), /Week 50 · 2026.*7 dec\.? 2026.*13 dec\.? 2026/is)
+    assert.equal(await story.locator('.wrapped-stage > div').evaluate((scene) => getComputedStyle(scene).animationName), 'none')
     await page.keyboard.press('ArrowRight')
     assert.equal(await story.getAttribute('data-scene'), 'total')
-    assert.match(await story.innerText(), /9:00/)
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await story.getAttribute('data-scene'), 'comparison')
-    await story.getByRole('button', { name: 'Next', exact: true }).click()
-    assert.match(await story.innerText(), /Archived Signals/)
-    for (let index = 0; index < 12 && await story.getAttribute('data-scene') !== 'summary'; index += 1) {
-      await story.getByRole('button', { name: 'Next', exact: true }).click()
-      if (await story.getAttribute('data-scene') === 'ranking') {
-        const group = story.getByRole('combobox', { name: 'Ranking scope' })
-        assert.equal(await group.locator('option').count(), 3)
-        const rankRequests = api.calls.length
-        await group.selectOption('engineering')
-        await story.getByText(/Previously #2 · now #1/).waitFor()
-        const timeline = story.getByRole('list', { name: 'Past weeks in which you ranked' })
-        assert.match(await timeline.locator('li').nth(-2).innerText(), /#2/)
-        await group.selectOption('science')
-        await story.getByText(/Previously #1 · now #2/).waitFor()
-        assert.match(await timeline.locator('li').nth(-2).innerText(), /#1/)
-        assert.match(await story.innerText(), /current membership/)
-        assert.ok(!api.calls.slice(rankRequests).some((call) => /\/git\/(?:blobs|trees)\//.test(call)), 'Switching ranking scopes makes no history requests')
-      }
-      if (await story.getAttribute('data-scene') === 'awards') {
-        assert.match(await story.innerText(), /0:00 → 10:00 · New activity/)
-      }
+    assert.match(await story.innerText(), /9:00.*Geregistreerde studietijd/s)
+    await page.keyboard.press('ArrowLeft')
+    const awards = {
+      grinder: 'De urenmaker', comeback: 'Grootste sprong', peakDay: 'Piekdag', earlyBird: 'Vroege vogel',
+      nightOwl: 'Nachtuil', allRounder: 'Meeste afwisseling', specialist: 'De specialist', recordBreaker: 'Recordbreker',
     }
-    await story.getByRole('button', { name: 'Share recap' }).click()
+    const scenes = ['welcome', 'total', 'comparison', 'subjects', 'rhythm', 'records', 'ranking', 'rival',
+      ...Object.keys(awards).map((award) => `award-${award}`), 'team', 'summary']
+    const progress = story.getByRole('progressbar', { name: 'Voortgang van je weekoverzicht' })
+    assert.equal(Number(await progress.getAttribute('aria-valuemax')), scenes.length)
+    assert.equal(await progress.locator('span').count(), scenes.length)
+    for (const [index, scene] of scenes.entries()) {
+      assert.equal(await story.getAttribute('data-scene'), scene)
+      assert.equal(await progress.getAttribute('aria-valuetext'), `${index + 1} van ${scenes.length}`)
+      if (scene === 'subjects') assert.match(await story.innerText(), /Archived Signals/)
+      if (scene === 'ranking') {
+        assert.equal(await story.getByRole('heading', { level: 2 }).innerText(), 'Jouw plek deze week')
+        assert.equal(await story.locator('.wrapped-position').innerText(), '#2')
+        assert.equal(await story.getByRole('combobox').count(), 0)
+        assert.match(await story.innerText(), /alle actieve deelnemers in de werkruimte/)
+        await story.getByRole('list', { name: 'Je plaatsen in eerdere weken' }).waitFor()
+      }
+      if (scene.startsWith('award-')) {
+        const award = scene.slice('award-'.length)
+        assert.equal(await story.locator('[data-award]').count(), 1)
+        assert.equal(await story.locator('[data-award]').getAttribute('data-award'), award)
+        assert.equal(await story.getByRole('heading', { level: 2 }).innerText(), awards[award])
+        assert.equal(await story.locator('.wrapped-award-winner').count(), 1)
+        assert.match(await story.locator('.wrapped-award-stat').innerText(), /\d/)
+        if (award === 'peakDay') {
+          assert.match(await story.locator('.wrapped-award-winner').innerText(), /student-1.*jij/s)
+          assert.equal(await story.locator('.wrapped-award-stat').innerText(), '5:00')
+          assert.match(await story.innerText(), /studietijd op één dag.*maandag 7 december/s)
+          assert.match(await story.innerText(), /Gedeelde eerste plaats · Gedeeld met student-3/)
+        }
+      }
+      if (scene !== 'summary') await story.getByRole('button', { name: NEXT, exact: true }).click()
+    }
+    await story.getByRole('button', { name: 'Weekoverzicht delen' }).click()
     await page.waitForFunction(() => window.wrappedShare)
     assert.deepEqual(await page.evaluate(() => window.wrappedShare), { keys: ['files', 'title'], files: 1,
+      title: TITLE, name: 'workaddict-studieweek.png',
       type: 'image/png', width: 1080, height: 1920 })
-    await story.getByRole('button', { name: 'Recap archive' }).click()
-    await story.getByRole('button', { name: 'Older week' }).click()
+    await story.getByRole('button', { name: ARCHIVE }).click()
+    await story.getByRole('button', { name: 'Oudere week' }).click()
     assert.match(await story.innerText(), /Week 49 · 2026/i)
+    assert.equal(await story.getAttribute('data-scene'), 'welcome')
+    await story.getByRole('button', { name: NEXT, exact: true }).click()
+    assert.notEqual(await story.getAttribute('data-scene'), 'welcome')
     await page.keyboard.press('Escape')
     await story.waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('wrapped-entry')), true)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
     assert.ok(api.calls.slice(first).every((call) => call.startsWith('GET ')), 'Wrapped has no timer mutations')
     await page.reload()
-    await page.getByRole('button', { name: 'Your Weekly Recap', exact: true }).waitFor()
+    await replayButton(page).waitFor()
     console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, workspaceRequests: 0 }))
   } finally { await context.close() }
 
-  const release = Date.parse('2026-12-14T06:00:00Z')
-  const scheduledApi = prepare(fixture)
-  const scheduled = await visit(scheduledApi, 'student-1', { reducedMotion: 'reduce' })
-  try {
-    await scheduled.page.addInitScript((instant) => {
-      let now = instant
-      Date.now = () => now
-      window.setWrappedTestTime = (time) => { now = time }
-    }, release - 1_000)
-    await arrive(scheduled.page, 'Dashboard', true, scheduledApi, false)
-    await openAndMeasure(freshButton(scheduled.page))
-    const story = storyFor(scheduled.page)
-    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
-    await story.getByRole('button', { name: 'Recap archive' }).click()
-    const archive = story.getByRole('region', { name: 'Recap archive' })
-    const releasedDates = /Dec 7, 2026.+Dec 13, 2026/
-    assert.ok((await archive.getByRole('option').allTextContents()).every((option) => !releasedDates.test(option)),
-      'Before 07:00 even the archive must not offer the new week')
-    await scheduled.page.keyboard.press('Escape')
-    await story.waitFor({ state: 'hidden' })
-    const replay = scheduled.page.getByRole('button', { name: 'Your Weekly Recap', exact: true })
-    await replay.waitFor()
-    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release - 1)
-    assert.equal(await replay.isVisible(), true, 'Keep the earlier recap until exactly 07:00')
-    await scheduled.page.evaluate((instant) => window.setWrappedTestTime(instant), release)
-    await freshButton(scheduled.page).waitFor()
-    await openAndMeasure(freshButton(scheduled.page))
-    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
-    await story.getByRole('button', { name: 'Recap archive' }).click()
-    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
-    await scheduled.page.keyboard.press('Escape')
-    await story.waitFor({ state: 'hidden' })
-    await replay.waitFor()
-    await scheduled.page.evaluate((instant) => {
-      window.setWrappedTestTime(instant)
-      window.dispatchEvent(new Event('pageshow'))
-    }, Date.parse('2026-12-21T06:05:00Z'))
-    await freshButton(scheduled.page).waitFor()
-  } finally { await scheduled.context.close() }
+  await verifyStudyWrappedRelease({ fixture, visit, arrive })
 
   const late = prepare(fixture)
   const delayedBlob = late.files.get('entries/student-12/2026-12.json').sha
@@ -302,5 +281,65 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
   } finally { await remote.context.close() }
 
   if (screenshotDir) await onlySyntheticScreenshots({ fixture, visit, origin, mobile, screenshotDir })
-  console.log('Weekly Wrapped: Monday release, shared history, archive, navigation and seen-state checks passed.')
+  console.log('Weekly Wrapped: Dutch story, overall rankings, individual awards, shared history, navigation and share image passed.')
+}
+
+export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
+  const release = Date.parse('2026-12-14T06:00:00Z')
+  const api = prepare(fixture)
+  const { page, context } = await visit(api, 'student-1', { reducedMotion: 'reduce' })
+  const installClock = (tab, time) => tab.addInitScript((instant) => {
+    const key = 'wrapped-test-instant'
+    let now = Number(sessionStorage.getItem(key) ?? instant)
+    Date.now = () => now
+    window.setWrappedTestTime = (value) => { now = value; sessionStorage.setItem(key, String(value)) }
+  }, time)
+  try {
+    await installClock(page, release - 1_000)
+    await arrive(page, 'Dashboard', true, api, false)
+    const story = storyFor(page)
+    const archive = story.getByRole('region', { name: ARCHIVE })
+    const releasedDates = /7 dec\.? 2026.+13 dec\.? 2026/
+    await openAndMeasure(freshButton(page))
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-11-29T23:00:00Z'))
+    await story.getByRole('button', { name: ARCHIVE }).click()
+    assert.ok((await archive.getByRole('option').allTextContents()).every((option) => !releasedDates.test(option)),
+      'Before 07:00 even the archive must not offer the new week')
+    await page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    await replayButton(page).waitFor()
+    await page.evaluate((instant) => window.setWrappedTestTime(instant), release - 1)
+    assert.equal(await replayButton(page).isVisible(), true, 'Keep the earlier recap until exactly 07:00')
+    await page.evaluate((instant) => window.setWrappedTestTime(instant), release)
+    await freshButton(page).waitFor()
+    assert.equal(await freshButton(page).evaluate((entry) => entry.classList.contains('wrapped-entry-new')), true)
+
+    const anotherTab = await context.newPage()
+    await installClock(anotherTab, release)
+    await arrive(anotherTab, 'Dashboard', true, api, false)
+    await freshButton(anotherTab).waitFor()
+    await openAndMeasure(freshButton(page))
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
+    await replayButton(anotherTab).waitFor()
+    await anotherTab.close()
+    await story.getByRole('button', { name: ARCHIVE }).click()
+    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
+    await page.keyboard.press('Escape')
+    await story.waitFor({ state: 'hidden' })
+    await replayButton(page).waitFor()
+    assert.equal(await replayButton(page).evaluate((entry) => entry.classList.contains('wrapped-entry-replay')), true)
+    await page.reload()
+    await replayButton(page).waitFor()
+    assert.equal(await freshButton(page).count(), 0)
+    await replayButton(page).click()
+    await story.getByRole('button', { name: ARCHIVE }).click()
+    assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
+    await story.getByRole('button', { name: 'Sluiten', exact: true }).click()
+    await page.evaluate((instant) => {
+      window.setWrappedTestTime(instant)
+      window.dispatchEvent(new Event('pageshow'))
+    }, Date.parse('2026-12-21T06:05:00Z'))
+    await freshButton(page).waitFor()
+  } finally { await context.close() }
+  console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence and archive passed.')
 }

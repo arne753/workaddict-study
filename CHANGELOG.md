@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Weekly Wrapped in Dutch — 2026-12-14
+
+- Re-enable Weekly Wrapped in production on the existing Monday 07:00 workspace-local schedule. The large Dashboard entry remains until that account opens the recap; the compact entry then offers replay and the archive.
+- Use Dutch throughout the recap and downloadable image, show only the overall workspace ranking, and remove the study-personality slide.
+- Give each weekly award its own slide with one featured winner and a clear tie notice. Replace the award for most study days with **Piekdag**, the most recorded study time on one workspace-local day.
+
 ## Secure startup and history reuse — 2026-12-14
 
 - After verifying a saved workspace and its Git tree, reuse eligible encrypted immutable study history from the same account, repository and branch. Keep current timers and writable data on their existing authenticated paths.

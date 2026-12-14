@@ -40,7 +40,7 @@ jobs:
           VITE_LOGIN_HELPER_URL: ''
         run: |
           npm run build
-          STUDY_BROWSER=webkit STUDY_BENCH_WRAPPED_HIDDEN=1 node scripts/benchmark-study.mjs
+          STUDY_BROWSER=webkit STUDY_BENCH_WRAPPED_RELEASE=1 node scripts/benchmark-study.mjs
           npm run build -- --mode study-preview
           npm run test:browser
           cp -r dist dist-preview

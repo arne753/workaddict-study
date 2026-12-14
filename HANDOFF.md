@@ -1,9 +1,15 @@
 # Workaddict Study handoff
 
+## Dutch Weekly Wrapped follow-up — December 14, 2026
+
+- This follow-up lifts the previous production pause. The standard Pages build and isolated synthetic preview enable Dutch Wrapped, with the latest completed week released at Monday 07:00 in the workspace time zone. Before then, the button and archive show only previously published weeks.
+- Opening the recap replaces the large announcement with the compact replay and archive entry. The existing browser-local seen state remains scoped to account, repository, branch and week; it persists on reload and syncs across open tabs on the same origin. It does not sync across devices or require a workspace write.
+- Wrapped now shows overall rankings and individual award slides, including **Piekdag** for the most recorded study time on a local day. The personality slide is removed. Statistics, owner diagnostics, vault and workspace storage are unchanged. See [review and release evidence](REVIEW.md#dutch-weekly-wrapped-follow-up).
+
 ## Secure history cache release — December 14, 2026
 
 - [PR #18](https://github.com/arne753/workaddict-study/pull/18) is live at `1.0.0-study.628bd51c`. Independent review found no remaining critical/high issues at `6d233de`, matching [CI](https://github.com/arne753/workaddict-study/actions/runs/49248453076) and the [isolated preview](https://5ca102f7.workaddict-study-preview.pages.dev/). [Pages](https://github.com/arne753/workaddict-study/actions/runs/49249537679) and public smoke verified the deployed SHA, with no production workspace access or real OAuth.
-- Advanced Statistics and the own-tab timer are live; diagnostics require current repository administrator access. Weekly Wrapped remains off in production, including direct routes, and retains the Monday 07:00 workspace-local release in preview. Reload an already-open older tab to load the new safeguards. Production cannot turn Wrapped on by reaching the release time.
+- Advanced Statistics and the own-tab timer are live; diagnostics require current repository administrator access. Weekly Wrapped was still off in this release. Reload an already-open older tab to load the latest safeguards and features.
 
 - Cache activation follows the existing authenticated adapter initialization and requires an unlocked saved profile with the verified GitHub login, private repository permissions, branch and matching credential. Persist only encrypted archive blobs referenced by the latest authorized Git tree; no cache writes back to study data. Architecture, performance and release evidence are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 - Saving a tab can promote its bounded eligible in-memory history to encrypted storage after profile authorization. The restart harness verifies actual ciphertext persistence before closing the preparatory browser and counts oversized-file fallback separately. The routine Chromium case reused all 288 eligible archive files; the 50,000-entry case reused all 255 eligible files and fetched the 45 larger files normally.

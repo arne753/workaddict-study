@@ -1,10 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Spinner } from '../../components/bits'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { nextStudyWeekRelease, publishedStudyWeek } from '../../domain/wrappedWeek'
-import { useI18n } from '../../i18n'
 import { useSessionData } from '../auth/AuthContext'
 import { hasSeenWrapped, noteSeenWrapped, wrappedSeenKey } from './seen'
+import { wrappedCopy as copy } from './wrappedCopy'
 import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
@@ -37,7 +37,6 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
   timers: readonly RunningTimer[] | undefined; verified: boolean; waiting: boolean
 }) {
-  const { t } = useI18n()
   const { session, user } = useSessionData()
   const now = useReleaseClock(zone)
   const week = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
@@ -48,7 +47,13 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   const [seen, setSeen] = useState<string>()
-  const unread = seen !== version && !hasSeenWrapped(preference, week.key)
+  const subscribeSeen = useCallback((listener: () => void) => {
+    const changed = (event: StorageEvent) => { if (event.key === preference || event.key === null) listener() }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [preference])
+  const storedSeen = useSyncExternalStore(subscribeSeen, () => hasSeenWrapped(preference, week.key))
+  const unread = seen !== version && !storedSeen
   const close = useCallback(() => setDialog(undefined), [setDialog])
   const opened = useCallback((key: string) => {
     noteSeenWrapped(preference, key)
@@ -65,16 +70,16 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   }
   return <>
     <button className={`wrapped-entry${unread ? ' wrapped-entry-new' : ' wrapped-entry-replay'}`} type="button"
-      aria-haspopup="dialog" aria-busy={opening} onClick={(event) => { event.currentTarget.focus(); open() }}>
+      lang="nl" aria-haspopup="dialog" aria-busy={opening} onClick={(event) => { event.currentTarget.focus(); open() }}>
       <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
       <span className="wrapped-entry-copy">
-        <strong>{t(unread ? 'wrapped.available' : 'wrapped.revisit')}</strong>
-        {unread && <span>{t('wrapped.availableHint')}</span>}
+        <strong>{unread ? copy.available : copy.revisit}</strong>
+        {unread && <span>{copy.availableHint}</span>}
       </span>
-      {unread && <span className="wrapped-entry-tag">{t('wrapped.new')}</span>}
+      {unread && <span className="wrapped-entry-tag">{copy.new}</span>}
     </button>
-    {opening && <Spinner label={t('wrapped.opening')} />}
-    {failed && <p className="small muted" role="status">{t('wrapped.openingFailed')}</p>}
+    {opening && <div lang="nl"><Spinner label={copy.opening} /></div>}
+    {failed && <p lang="nl" className="small muted" role="status">{copy.openingFailed}</p>}
     {dialog?.preference === preference && <dialog.Story login={user.login} workspace={workspace} entries={entries} timers={timers}
       now={dialog.at} zone={zone} verified={verified} waiting={waiting} onClose={close} onOpen={opened} />}
   </>
