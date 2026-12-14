@@ -138,6 +138,7 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await arrive(page, 'Dashboard', true, api, false)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
     const banner = freshButton(page)
+    await banner.waitFor()
     assert.equal(await banner.getByText('NIEUW', { exact: true }).isVisible(), true)
     assert.equal(await banner.getByText('Jouw Weekly Wrapped is er!', { exact: true }).isVisible(), true)
     assert.equal(await banner.getByText('Ontdek jouw studieweek, klassement en wekelijkse awards.', { exact: true }).isVisible(), true)
