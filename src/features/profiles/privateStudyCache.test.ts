@@ -178,8 +178,8 @@ describe('authenticated encrypted blob reuse', () => {
 
   it('reads only requested records when a malformed scope exceeds the bulk-read bound', async () => {
     const record = { version: 1, savedAt: Date.now(), iv: new Uint8Array(12), data: new ArrayBuffer(16) }
-    await setMany([['scope:requested', record], ...Array.from({ length: MAX_CACHE_BLOBS + 1 }, (_unused, index) =>
-      [`scope:unrequested-${index}`, {}] as const)], store())
+    const malformed = Array.from({ length: MAX_CACHE_BLOBS + 1 }, (_unused, index): [string, object] => [`scope:unrequested-${index}`, {}])
+    await setMany([['scope:requested', record], ...malformed], store())
     const bulk = vi.spyOn(IDBObjectStore.prototype, 'getAll')
     try {
       const results = await Promise.all(['scope:requested', ...Array.from({ length: 31 }, (_unused, index) => `scope:missing-${index}`)]
