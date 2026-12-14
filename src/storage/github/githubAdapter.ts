@@ -105,19 +105,22 @@ export class GitHubIdentity implements Identity {
     return this.user
   }
 
-  async listCollaborators(all = false): Promise<Collaborator[] | null> {
+  async listCollaborators({ all = false, writable = false }: { all?: boolean; writable?: boolean } = {}): Promise<Collaborator[] | null> {
     try {
       const collaborators: Collaborator[] = []
       for (let page = 1; ; page += 1) {
         const users = await this.client.getConditional<GitHubCollaborator[]>(
           `${this.base}/collaborators?per_page=100${page === 1 ? '' : `&page=${page}`}`,
         )
-        for (const user of users) collaborators.push({
-          login: user.login,
-          avatarUrl: user.avatar_url,
-          ...(user.name ? { name: user.name } : {}),
-          admin: isAdminOf(user.login, user.permissions, user.role_name),
-        })
+        for (const user of users) {
+          if (writable && user.permissions?.push !== true) continue
+          collaborators.push({
+            login: user.login,
+            avatarUrl: user.avatar_url,
+            ...(user.name ? { name: user.name } : {}),
+            admin: isAdminOf(user.login, user.permissions, user.role_name),
+          })
+        }
         if (!all || users.length < 100) return collaborators
       }
     } catch (e) {

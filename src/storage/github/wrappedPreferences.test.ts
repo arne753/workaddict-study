@@ -85,6 +85,9 @@ it('checks current repository administration before every overview and limits re
   github.putRaw(preference, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened, [previous]: null } }))
   github.putRaw('preferences/carol.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: 'unreadable' }))
   github.putRaw('preferences/former-member.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened } }))
+  github.users['read-only-token'] = 'observer'
+  github.readOnlyMembers.add('observer')
+  github.putRaw('preferences/observer.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened } }))
   expect(await adapter('leader-token').getAccess()).toMatchObject({ owner: false, role: 'leader' })
   for (const token of ['worker-token', 'leader-token']) {
     github.log = []
@@ -97,7 +100,9 @@ it('checks current repository administration before every overview and limits re
     { member: { login: 'bob', name: 'Bob Example', avatarUrl: 'https://avatars/bob' }, views: { [latest]: opened, [previous]: null } },
     { member: { login: 'carol', avatarUrl: 'https://avatars/carol' }, views: null },
   ] })
-  expect(github.count(`GET /repos/team/data/git/blobs/${github.files.get('preferences/former-member.json')!.sha}`)).toBe(0)
+  for (const login of ['former-member', 'observer']) {
+    expect(github.count(`GET /repos/team/data/git/blobs/${github.files.get(`preferences/${login}.json`)!.sha}`)).toBe(0)
+  }
   github.admins.delete('alice')
   github.log = []
   await expect(owner.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })

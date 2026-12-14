@@ -13,6 +13,7 @@ export class FakeGitHub {
   accounts: Record<string, 'User' | 'Organization'> = {}
   collaboratorsForbidden = false
   push = true
+  readOnlyMembers = new Set<string>()
   privateRepo = true
   repoSizeKb: number | undefined
   /** Logins with admin permission on the repository (owners). */
@@ -91,7 +92,7 @@ export class FakeGitHub {
         default_branch: 'main',
         private: this.privateRepo,
         ...(this.repoSizeKb === undefined ? {} : { size: this.repoSizeKb }),
-        permissions: { push: this.push, pull: true, admin: this.admins.has(login) },
+        permissions: { push: this.push && !this.readOnlyMembers.has(login), pull: true, admin: this.admins.has(login) },
       })
     }
     if (!path.startsWith(base)) return res(404, { message: 'Not Found' })
@@ -107,7 +108,7 @@ export class FakeGitHub {
           login: l,
           avatar_url: `https://avatars/${l}`,
           name: this.names[l],
-          permissions: { push: true, pull: true, admin: this.admins.has(l) },
+          permissions: { push: this.push && !this.readOnlyMembers.has(l), pull: true, admin: this.admins.has(l) },
           role_name: this.admins.has(l) ? 'admin' : 'write',
         })),
       )

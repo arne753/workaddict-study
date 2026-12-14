@@ -66,7 +66,7 @@ export function WrappedAnalytics({ onAccessLost }: { onAccessLost: () => void })
           <div><dt>View rate</dt><dd>{report.total ? percent.format(report.rate) : '—'}</dd></div>
         </dl>
         <progress aria-label="View rate" max={Math.max(1, report.total)} value={report.viewed} />
-        <p className="small muted">Counts use the current workspace roster. “Not recorded” does not mean the recap was not opened.</p>
+        <p className="small muted">Counts use current members with write access, as required to sign in. “Not recorded” does not mean the recap was not opened.</p>
         {report.legacy > 0 && <p className="small muted">Legacy markers included in the view rate: {number.format(report.legacy)}. Older versions only recorded that the dialog opened; recap loading was not verified.</p>}
         {report.unavailable > 0 && <p className="small muted">Unavailable records: {number.format(report.unavailable)}. The view rate uses recorded openings only.</p>}
         <div className="wrapped-analytics-table">

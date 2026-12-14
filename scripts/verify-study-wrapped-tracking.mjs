@@ -48,6 +48,8 @@ async function closeStory(page) {
 export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive, until }) {
   const api = makeFixture(FakeGitHub)
   const viewerPath = 'preferences/student-1.json'
+  api.users['local-benchmark-observer'] = 'observer'
+  api.readOnlyMembers.add('observer')
   api.putRaw(viewerPath, JSON.stringify({ favoriteProjectIds: ['physics'], unknown: { retain: true } }, null, 2) + '\n')
   api.putRaw('preferences/student-2.json', JSON.stringify({ favoriteProjectIds: [] }, null, 2) + '\n')
   const initialBytes = Buffer.byteLength(api.files.get(viewerPath).text)

@@ -221,7 +221,7 @@ export interface Identity {
   verifyWorkspace?(fresh?: boolean): Promise<void>
   getCurrentUser(): Promise<Member>
   /** Team members, or null if they cannot be listed with the current credentials. */
-  listCollaborators(all?: boolean): Promise<Collaborator[] | null>
+  listCollaborators(options?: { all?: boolean; writable?: boolean }): Promise<Collaborator[] | null>
   /** Whether the current user has admin permission on the data repository. */
   isAdmin(fresh?: boolean): Promise<boolean>
 }

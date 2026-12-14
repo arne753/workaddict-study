@@ -359,7 +359,8 @@ export class RepoAdapter implements StorageAdapter {
   async getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot> {
     if (!await this.identity.isAdmin(true)) throw new StorageError('forbidden')
     const [me, collaborators, files] = await Promise.all([
-      this.getCurrentUser(), this.identity.listCollaborators(true), this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true),
+      this.getCurrentUser(), this.identity.listCollaborators({ all: true, writable: true }),
+      this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true),
     ])
     if (!collaborators) throw new StorageError('unknown', 'Workspace collaborator list unavailable')
     const zone = await this.wrappedWorkspaceZone(files)
