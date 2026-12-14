@@ -149,31 +149,45 @@ it('revalidates only the preference read against the current branch while the no
   expect(github.messages.filter((message) => message === writeMessage)).toHaveLength(1)
 })
 
-it('projects only requested winners for the published week from the shared branch snapshot without writes', async () => {
+it('projects only eligible Dashboard winners for the published week from shared snapshots without writes', async () => {
   const { github, adapter } = fixture()
   const worker = adapter()
   const carol = 'preferences/carol.json'
   const alice = 'preferences/alice.json'
+  const record = (login: string, start: string, end: string) => ({
+    id: `${login}-${start}`, login, projectId: 'physics', start, end, description: '', tagIds: [], createdAt: start, updatedAt: end,
+  })
+  github.putRaw('entries/alice/2026-11.json', JSON.stringify([record('alice', '2026-11-16T08:00:00Z', '2026-11-16T09:00:00Z')]))
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([
+    record('carol', '2026-12-03T05:00:00Z', '2026-12-03T07:00:00Z'), record('carol', '2026-12-10T05:00:00Z', '2026-12-10T09:00:00Z'),
+  ]))
+  github.putRaw('entries/former/2026-12.json', JSON.stringify([record('former', '2026-12-12T10:00:00Z', '2026-12-12T20:00:00Z')]))
   github.putRaw(carol, JSON.stringify({ favoriteProjectIds: ['physics'], wrappedViews: { [previous]: null } }))
   github.putRaw(alice, JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  github.putRaw('preferences/former.json', JSON.stringify({ wrappedViews: { [latest]: later } }))
   await worker.init()
   await worker.getWorkspace()
-  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toBeNull()
+  await expect(worker.getWrappedTrophies()).resolves.toBeNull()
+  await worker.listMembers()
+  await worker.listStudyTimers()
   await worker.listStudyHistory()
   github.log = []
-  await expect(worker.getWrappedTrophyViews(['Carol'])).resolves.toEqual({ weekId: latest, viewed: [] })
+  await expect(worker.getWrappedTrophies()).resolves.toEqual({ weekId: latest, awards: [], viewed: [] })
   expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
   github.log = []
   vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-14T05:59:59Z'))
-  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: previous, viewed: ['carol'] })
+  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ weekId: previous, viewed: ['carol'] })
   expect(github.log).toEqual([])
 
   vi.mocked(Date.now).mockReturnValue(Date.parse(later) + 1)
   github.putRaw(carol, JSON.stringify({ wrappedViews: { [latest]: null, [previous]: 'malformed historical marker' } }))
-  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: latest, viewed: [] })
+  await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ weekId: latest, viewed: [] })
   await worker.listStudyHistory(true)
   github.log = []
-  await expect(worker.getWrappedTrophyViews(['carol'])).resolves.toEqual({ weekId: latest, viewed: ['carol'] })
+  const trophies = await worker.getWrappedTrophies()
+  expect(trophies).toMatchObject({ weekId: latest, viewed: ['carol'] })
+  expect(trophies?.awards.map(({ winner }) => winner.login)).toEqual(expect.arrayContaining(['carol']))
+  expect(trophies?.awards.every(({ winner }) => winner.login === 'carol')).toBe(true)
   expect(github.log).toEqual([`GET /repos/team/data/git/blobs/${github.files.get(carol)!.sha}`])
   await expect(worker.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
   expect(github.messages).toEqual([])

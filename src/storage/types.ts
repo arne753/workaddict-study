@@ -10,6 +10,7 @@ import type {
   Workspace,
 } from '../domain/types'
 import type { WrappedViews } from '../domain/wrappedWeek'
+import type { WrappedAward } from '../domain/weeklyWrapped'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
@@ -120,7 +121,7 @@ export interface StorageAdapter {
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
-  getWrappedTrophyViews(logins: readonly string[]): Promise<{ weekId: string; viewed: readonly string[] } | null>
+  getWrappedTrophies(): Promise<{ weekId: string; awards: readonly WrappedAward[]; viewed: readonly string[] } | null>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.

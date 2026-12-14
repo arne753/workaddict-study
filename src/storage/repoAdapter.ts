@@ -30,6 +30,8 @@ import type {
   ProjectDeletionPreview,
   ReassignOptions,
   StorageAdapter,
+  StudyHistorySnapshot,
+  StudyTimerSnapshot,
   TeamRoles,
   TimerFields,
   TimerPatch,
@@ -156,7 +158,9 @@ export class RepoAdapter implements StorageAdapter {
   private readonly problems = new Map<string, DataProblem>()
   private readonly decoded = new Map<string, { version: string; pending: Promise<unknown> }>()
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
-  private studyHistoryFiles?: Map<string, string>
+  private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string> }
+  private studyTimerSnapshot?: StudyTimerSnapshot
+  private studyMemberLogins?: ReadonlySet<string>
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
@@ -383,14 +387,22 @@ export class RepoAdapter implements StorageAdapter {
       }))
     return { zone, members }
   }
-  async getWrappedTrophyViews(logins: readonly string[]) {
-    const files = this.studyHistoryFiles
-    if (!files || !logins.length) return null
-    if (logins.length > 12 || logins.some((login) => !isLogin(login))) throw new StorageError('invalid', 'Invalid trophy winners')
+  async getWrappedTrophies() {
+    const history = this.studyHistorySnapshot
+    const timers = this.studyTimerSnapshot
+    const roster = this.studyMemberLogins
+    if (!history || !timers || !roster || history.timerRevision !== timers.timerRevision ||
+        [...this.problems.keys()].some((path) => path === PATHS.workspace || isEntryPath(path) || isTimerPath(path))) return null
+    const { entries, files } = history
     const zone = await this.wrappedWorkspaceZone(files)
-    const weekId = wrappedWeekId(publishedStudyWeek(Date.now(), zone))
-    const members = [...new Set(logins.map((login) => login.toLowerCase()))]
-    const viewed = await Promise.all(members.map(async (login) => {
+    const now = Date.now()
+    const week = publishedStudyWeek(now, zone)
+    const weekId = wrappedWeekId(week)
+    const { weeklyWrappedAwards } = await import('../domain/weeklyWrapped')
+    const awards = weeklyWrappedAwards({ entries, timers: timers.timers, week, zone, now, verified: true })
+      .filter(({ winner }) => roster.has(winner.login.toLowerCase()))
+    const winners = [...new Set(awards.map(({ winner }) => winner.login.toLowerCase()))]
+    const viewed = await Promise.all(winners.map(async (login) => {
       const path = PATHS.preferences(login)
       if (!files.has(path)) return null
       try {
@@ -401,7 +413,12 @@ export class RepoAdapter implements StorageAdapter {
         return null
       }
     }))
-    return { weekId, viewed: viewed.filter((login) => login !== null) }
+    const opened = new Set(viewed.filter((login) => login !== null))
+    const ownLogin = this.me?.login.toLowerCase()
+    return { weekId, awards: awards.filter(({ winner }) => {
+      const login = winner.login.toLowerCase()
+      return login === ownLogin || opened.has(login)
+    }), viewed: [...opened] }
   }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {
@@ -432,7 +449,9 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async listMembers(): Promise<Member[]> {
-    return (await this.team()).members
+    const { members } = await this.team()
+    this.studyMemberLogins = new Set(members.flatMap(({ login }) => isLogin(login) ? [login.toLowerCase()] : []))
+    return members
   }
 
   /**
@@ -542,8 +561,9 @@ export class RepoAdapter implements StorageAdapter {
   async listStudyHistory(fresh = false) {
     const files = await this.store.listFiles(fresh)
     const entries = await this.entriesAt(files)
-    this.studyHistoryFiles = files
-    return { entries, timerRevision: timerRevision(files) }
+    const revision = timerRevision(files)
+    this.studyHistorySnapshot = { files, entries, timerRevision: revision }
+    return { entries, timerRevision: revision }
   }
 
   private async entriesAt(files: Map<string, string>): Promise<TimeEntry[]> {
@@ -743,7 +763,9 @@ export class RepoAdapter implements StorageAdapter {
 
   async listStudyTimers() {
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
-    return { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+    const snapshot = { timers: await this.timersAt(files), timerRevision: timerRevision(files) }
+    this.studyTimerSnapshot = snapshot
+    return snapshot
   }
 
   private async timersAt(files: Map<string, string>) {

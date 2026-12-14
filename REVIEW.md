@@ -4,7 +4,7 @@
 
 ## Weekly Wrapped awards and trophies
 
-- A worker can read the current published week's marker presence only, and the Dashboard asks only for winning peers using the existing history snapshot and blob cache. Historical opening timestamps and administrator access stay under the existing diagnostics guard.
+- The adapter derives trophy eligibility from the shared Dashboard roster, timer, and history snapshots and reads only those winners' current-week marker presence. A worker sees their own results and unlocked peer trophies, never opening timestamps or the administrative overview.
 - Focused synthetic checks cover the 12 categories, ties, legacy markers, archive isolation, period independence, and the Monday reset. The release PR records exact-head CI, independent review, preview, and Pages verification.
 
 ## Weekly Wrapped Dashboard banner

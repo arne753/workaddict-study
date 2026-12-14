@@ -54,16 +54,18 @@ function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calen
   const byLogin = new Map<string, StudySession[]>()
   const completed = new Map<string, { count: number; ms: number; longest: number }>()
   for (const session of sessions) {
-    const list = byLogin.get(session.login)
-    if (list) list.push(session)
-    else byLogin.set(session.login, [session])
-    if (!session.running && session.end > week.start && session.end <= week.end) {
+    if (!session.running && session.end >= week.start && session.end < week.end) {
       const duration = session.end - session.start
       const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0 }
       total.count++
       total.ms += duration
       total.longest = Math.max(total.longest, duration)
       completed.set(session.login, total)
+    }
+    if (session.end > week.start) {
+      const list = byLogin.get(session.login)
+      if (list) list.push(session)
+      else byLogin.set(session.login, [session])
     }
   }
   return { days: calendar, completed, team: measureStudy(sessions, week, calendar, zone, { hourly: false }),
@@ -79,7 +81,8 @@ function historicalWeek(entries: readonly TimeEntry[], week: WrappedWeek, zone: 
   const cached = cache.get(key)
   if (cached) return cached
   const days = studyDays(week, zone)
-  const report = measureWeek(windowSessions(studySnapshot(entries).sessions, week), week, days, zone)
+  const sessions = studySnapshot(entries).sessions.filter((session) => session.start < week.end && session.end >= week.start)
+  const report = measureWeek(sessions, week, days, zone)
   if (cache.size >= 12) cache.delete(cache.keys().next().value!)
   cache.set(key, report)
   return report
@@ -240,7 +243,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
       ? Number(BigInt(winner.actual!) * BigInt(best.count ?? best.total!) - BigInt(best.actual!) * BigInt(winner.count ?? winner.total!))
       : winner.score - best.score
     const tieBreak = () => (id === 'focusser' ? winner.count! - best.count! : id === 'specialist' ? winner.actual! - best.actual! : 0)
-      || current.people.get(winner.login)!.ms - current.people.get(best.login)!.ms
+      || (current.people.get(winner.login)?.ms ?? 0) - (current.people.get(best.login)?.ms ?? 0)
       || best.login.localeCompare(winner.login, 'en')
     if (delta > 0 || (delta === 0 && tieBreak() > 0)) scores.set(id, winner)
   }
@@ -277,19 +280,18 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     add('nightOwl', { login, score: timeFrom(hours, 20, 24) })
     add('weekendWarrior', { login, score: weekend })
     add('podiumKing', { login, score: firstPlaces.get(login) ?? 0 })
-    const completed = current.completed.get(login)
-    if (completed) {
-      add('marathon', { login, score: completed.longest })
-      if (completed.count >= 5 && activity.ms >= 10 * HOUR_MS) {
-        add('focusser', { login, score: completed.ms / completed.count, actual: completed.ms, count: completed.count })
-      }
-    }
     if (top && activity.ms >= SPECIALIST_MINIMUM) {
       add('specialist', { login, score: top.ms / activity.ms, actual: top.ms, total: activity.ms, projectId: top.id })
     }
     const previousBest = records.get(login)
     if (previousBest) {
       add('recordBreaker', { login, score: activity.ms - previousBest, actual: activity.ms, previous: previousBest })
+    }
+  }
+  for (const [login, completed] of current.completed) {
+    add('marathon', { login, score: completed.longest })
+    if (completed.count >= 5 && (current.people.get(login)?.ms ?? 0) >= 10 * HOUR_MS) {
+      add('focusser', { login, score: completed.ms / completed.count, actual: completed.ms, count: completed.count })
     }
   }
   for (const rank of rankedMembers(current.team.members)) {

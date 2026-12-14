@@ -211,6 +211,15 @@ describe('weekly awards', () => {
     expect(winner(recap({ entries, now: next, week: completedStudyWeek(next, UTC) }), 'marathon'))
       .toMatchObject({ login: 'crossed-out', score: 9 * HOUR_MS })
   })
+  it('counts a session completed at Brussels Monday midnight in the new half-open week', () => {
+    const entries = [study('earlier', ANCHOR, .5), study('midnight', '2026-12-13T18:00:00Z', 5),
+      study('old-week', '2026-12-10T08:00:00Z', 2), study('new-week', '2026-12-14T08:00:00Z', 3)]
+    const previous = recap({ entries, zone: BRUSSELS, week: publishedStudyWeek(NOW, BRUSSELS) })
+    const next = NOW + 7 * 24 * HOUR_MS
+    const current = recap({ entries, now: next, zone: BRUSSELS, week: publishedStudyWeek(next, BRUSSELS) })
+    expect(winner(previous, 'marathon')?.login).toBe('old-week')
+    expect(winner(current, 'marathon')).toMatchObject({ login: 'midnight', score: 5 * HOUR_MS })
+  })
   it('resolves exact ties deterministically without changing shared standings or inventing second place', () => {
     const entries = [study('earlier', ANCHOR, .5), study('zeta', december(7, 6), 4), study('alpha', december(7, 6), 4),
       study('third', december(8, 6), 3)]
