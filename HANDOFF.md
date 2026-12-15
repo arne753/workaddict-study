@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Messaging recovery — December 15, 2026
+
+- The deployed Worker failed during session exchange because Cloudflare does not accept `redirect: 'error'` for outgoing fetches. The hotfix uses `manual` and rejects every non-success response without following redirects. Existing saved sessions need no change.
+- After rollout, use the existing signed-in Dashboard and retry the inbox once. Confirm the eligible-member icons return. A sandbox rejection probe and synthetic browser checks cannot confirm live authenticated delivery.
+
 ## GitHub App messaging release candidate — December 15, 2026
 
 - The separate service exchanges the existing GitHub App user token for a one-minute messaging lease after checking the App installation, private repository, and writable collaborator roster. The delivery database contains numeric GitHub account IDs, not GitHub or messaging credentials. The normal Pages build stays disabled without its production Worker setting.
