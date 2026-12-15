@@ -2,6 +2,10 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Faster messaging sync — December 15, 2026
+
+- Approximate daily Worker traffic for nine users: ~20,000 requests for five hours on the Dashboard, half an hour in the inbox and half an hour in a thread per user; ~85,000 for eight continuous hours in threads. Includes lease exchange, typical preflights and a send/read allowance. Four-second threads and 20-second companion inbox checks avoid exceeding 100,000 requests under that heavy scenario. Other Workers share the limit; D1 use also depends on thread history and message volume. No paid services enabled.
+
 ## Messaging conversation recovery — December 15, 2026
 
 - The owner confirmed the inbox and individual icons worked but opening a thread did not. The original production handler returned 400 to a fixture whose Dashboard peer login used GitHub's mixed-case spelling. The same D1 binding and query succeeded for a lowercase peer. Verified both applied migrations, required columns and indexes, and the query plan on production and sandbox using schema metadata and `EXPLAIN` only.

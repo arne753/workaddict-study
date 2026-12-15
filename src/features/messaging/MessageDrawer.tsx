@@ -6,14 +6,14 @@ import type { Member } from '../../domain/types'
 import { useI18n } from '../../i18n'
 import { advanceSimulation, isMessageAccessError, MessageError, newSend, syntheticAccounts, type Inbox, type Message,
   type MessagingClient, type SendMessage, type SyntheticAccount } from './client'
-import { useMessagePoll } from './polling'
+import { messagingPollMs, useMessagePoll } from './polling'
 
 type DrawerProps = {
   live: boolean; simulated: boolean; account: SyntheticAccount; changeAccount: (account: SyntheticAccount) => void
   connected: boolean; connect: (key: string) => void; client: MessagingClient | null
   inbox?: Inbox; error?: string; accessDenied?: boolean; peer: string | null; pick: (peer: string | null) => void
   close: () => void; refresh: () => void; revision: number; scope: number; members: readonly Member[]
-  denyAccess: () => void
+  denyAccess: () => void; acknowledgeRead: (peer: string, count: number) => void
 }
 
 export default function MessageDrawer(props: DrawerProps) {
@@ -80,7 +80,7 @@ type Conversation = { messages?: Message[]; draft: string; reply: string | null;
 const emptyThread: Conversation = { draft: '', reply: null }
 const badge = (count: number) => count > 99 ? '99+' : count
 
-function Conversations({ client, inbox, peer, pick, error, refresh, revision, simulated, members, denyAccess }:
+function Conversations({ client, inbox, peer, pick, error, refresh, revision, simulated, members, denyAccess, acknowledgeRead }:
   DrawerProps & { client: MessagingClient; inbox: Inbox }) {
   const [threads, setThreads] = useState<Record<string, Conversation>>({})
   const positions = useRef(new Map<string, number>())
@@ -93,7 +93,7 @@ function Conversations({ client, inbox, peer, pick, error, refresh, revision, si
       ...previous, [login]: update(Object.hasOwn(previous, login) ? previous[login]! : emptyThread),
     }))
     return <Thread key={login} client={client} login={inbox.login} peer={member(login)} member={member}
-      back={() => pick(null)} denyAccess={denyAccess} refreshInbox={refresh} revision={simulated ? revision : 0}
+      back={() => pick(null)} denyAccess={denyAccess} refreshInbox={refresh} revision={simulated ? revision : 0} acknowledgeRead={acknowledgeRead}
       state={Object.hasOwn(threads, login) ? threads[login]! : emptyThread} patch={patch} positions={positions} generations={generations} />
   }
   return <section className="messages-list messages-enter" aria-label="Conversations">
@@ -103,7 +103,7 @@ function Conversations({ client, inbox, peer, pick, error, refresh, revision, si
     {!inbox.peers.length && <p className="messages-empty">No other members can receive messages yet.</p>}
     {inbox.peers.map((item) => {
       const person = member(item.login)
-      const count = error ? 0 : item.unread
+      const count = item.unread
       return <button key={item.login} className="btn messages-peer" type="button" data-unread={count > 0 || undefined}
         aria-label={count ? `${memberName(person)}, ${count} unread` : undefined}
         onClick={() => pick(item.login)}>
@@ -115,9 +115,9 @@ function Conversations({ client, inbox, peer, pick, error, refresh, revision, si
   </section>
 }
 
-function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, revision, state, patch, positions, generations }: {
+function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, revision, state, patch, positions, generations, acknowledgeRead }: {
   client: MessagingClient; login: string; peer: Member; member: (login: string) => Member; back: () => void
-  denyAccess: () => void; refreshInbox: () => void; revision: number
+  denyAccess: () => void; refreshInbox: () => void; revision: number; acknowledgeRead: (peer: string, count: number) => void
   state: Conversation; patch: (update: (last: Conversation) => Conversation) => void
   positions: RefObject<Map<string, number>>; generations: RefObject<Map<string, number>>
 }) {
@@ -150,8 +150,10 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
           const acknowledged = new Set(unread)
           patch((last) => ({ ...last, messages: last.messages?.map((message) =>
             acknowledged.has(message.id) ? { ...message, unread: 0 } : message) }))
-          refreshInbox()
+          acknowledgeRead(peer.login, unread.length)
         }
+      } else if (unread.some((id) => !messages?.some((message) => message.id === id))) {
+        refreshInbox()
       }
     } catch (failure) {
       if (!signal.aborted) {
@@ -161,9 +163,9 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
         if (failure instanceof MessageError && [401, 403].includes(failure.status)) denyAccess()
         else if (denied) refreshInbox()
       }
-      return failure instanceof MessageError && failure.status === 429 ? failure.retryAfterMs : undefined
+      throw failure
     }
-  }, 15_000, true, revision + retry)
+  }, messagingPollMs.thread, true, revision + retry, client)
 
   const now = client.now()
   const active = messages?.filter((message) => message.expiresAt > now) ?? []
@@ -199,6 +201,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
       const saved = await client.send(attempt.input)
       advanceWrite()
       patch((last) => ({ ...last, messages: [...(last.messages ?? []).filter((item) => item.id !== saved.id), saved], delivery: undefined }))
+      refreshInbox()
     } catch (failure) {
       if (isMessageAccessError(failure)) {
         patch(() => ({ ...emptyThread, error: 'This conversation is no longer available.' }))
@@ -206,7 +209,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
         else refreshInbox()
       } else {
         const status = failure instanceof MessageError ? failure.status : undefined
-        const retryAt = status === 429 && failure instanceof MessageError ? client.now() + failure.retryAfterMs : undefined
+        const retryAt = failure instanceof MessageError && failure.retryAfterMs ? client.now() + failure.retryAfterMs : undefined
         patch((last) => last.messages?.some(({ id }) => id === attempt.input.id) ? last : ({ ...last,
           delivery: { ...attempt, retryAt, canRetry: status !== 413 && status !== 400 && status !== 409,
           error: status === 413 ? 'Message is too large.' : status === 429 ? 'Too many requests. Try again shortly.' : 'Message not sent.',
