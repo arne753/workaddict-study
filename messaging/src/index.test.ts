@@ -199,6 +199,7 @@ describe('GitHub App messaging service', () => {
       peers: [{ login: 'alice', unread: 0 }, { login: 'other', unread: 0 }],
     })
 
+    current += 1
     const reply = { ...send('ALICE', 'Synthetic reply'), replyTo: message.id }
     expect((await request('thread', worker, reply)).status).toBe(200)
     expect(await (await request('thread?peer=MiXeD-Bob', owner)).json()).toMatchObject({
