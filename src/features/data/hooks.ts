@@ -115,6 +115,10 @@ const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
     const cached = cache.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
     const fresh = !!observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
     const history = await adapter.listStudyHistory(fresh)
+    if (cached?.displayNameRevision !== undefined && cached.displayNameRevision !== history.displayNameRevision) {
+      void cache.invalidateQueries({ queryKey: keys.members })
+      void cache.invalidateQueries({ queryKey: keys.roles })
+    }
     return { ...history, timerEpoch: observed?.timerEpoch ?? 0 }
   },
 })
@@ -132,7 +136,7 @@ export function useAllEntries({ enabled = true, live = false }: { enabled?: bool
     retry: live ? false : undefined,
   })
   return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch,
-    historyRevision: query.data?.historyRevision }
+    historyRevision: query.data?.historyRevision, preferenceRevision: query.data?.preferenceRevision }
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */
@@ -591,10 +595,11 @@ export function useSetMarkAiEntries(feedback?: MutationFeedback<void>) {
  * The current user's role and permissions. Until it is loaded, the user is treated as a worker
  * (least privilege); the storage layer enforces the same checks on every write.
  */
-export function useAccess() {
+export function useAccess({ enabled = true }: { enabled?: boolean } = {}) {
   const { adapter, user } = useSessionData()
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, error } = useQuery({
     queryKey: keys.access,
+    enabled,
     queryFn: () => adapter.getAccess(),
     refetchInterval: HISTORY_POLL_MS,
     refetchIntervalInBackground: false,
@@ -602,8 +607,8 @@ export function useAccess() {
   })
   return useMemo(() => {
     const access: Access = data ?? { login: user.login, role: 'worker', owner: false }
-    return { ...access, isPending, isError, can: (action: Action) => can(access, action) }
-  }, [data, isPending, isError, user.login])
+    return { ...access, isPending, isError, error, can: (action: Action) => can(access, action) }
+  }, [data, isPending, isError, error, user.login])
 }
 
 export function useTeamRoles(opts?: { enabled?: boolean }) {

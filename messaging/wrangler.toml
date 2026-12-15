@@ -1,0 +1,28 @@
+name = "workaddict-study-messaging"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = false
+
+[triggers]
+crons = ["17 * * * *"]
+
+[vars]
+APP_ORIGIN = "https://arne753.github.io"
+SERVICE_ORIGIN = "https://workaddict-study-messaging.arne753.workers.dev"
+GITHUB_APP_SLUG = "workaddict-study-by-arne753"
+MESSAGING_ENABLED = "false"
+WORKSPACES = '[]'
+
+[[ratelimits]]
+name = "INGRESS"
+namespace_id = "17172040"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "AUTH_INGRESS"
+namespace_id = "17172041"
+simple = { limit = 24, period = 60 }

@@ -1,5 +1,21 @@
 # Workaddict Study handoff
 
+## GitHub App messaging release candidate — December 15, 2026
+
+- The separate service exchanges the existing GitHub App user token for a one-minute messaging lease after checking the App installation, private repository, and writable collaborator roster. The delivery database contains numeric GitHub account IDs, not GitHub or messaging credentials. The normal Pages build stays disabled without its production Worker setting.
+- The dedicated sandbox Worker and D1 are deployed. The owner authorized automated production-path integration for this release only; real two-account acceptance remains unverified.
+- See `DEPLOYMENT.md` for the release gates, independent messaging kill switch, and manual follow-up. Neither a synthetic preview nor a management credential proves a GitHub App sign-in.
+
+## Messaging refinement — December 14, 2026
+
+- Continue owner evaluation using the two isolated links in `DEPLOYMENT.md`. Messaging stays disabled in the production build. One optional branch-scoped preference file holds display names, separate from favorites and Wrapped views; no study data migration is needed.
+- Trophy verification still reconciles timer/history revisions, but the Dashboard retains the confirmed same-week result while it waits. The award query only changes when scoring, roster, or viewed-state inputs change.
+
+## Direct messaging prototype — December 14, 2026
+
+- The Dashboard header badge and member-row buttons open a lazy messaging drawer only in synthetic demo builds. The hosted Worker preview uses a dedicated test database and synthetic keys; the separate, network-blocked Pages preview simulates messages locally. No production rollout or GitHub credential exchange is included.
+- Owner walkthrough, credentials location, cost estimate, and teardown are in `DEPLOYMENT.md`. Verified results and remaining live checks are in `REVIEW.md`.
+
 ## Wrapped trophies — December 14, 2026
 
 - The latest published week drives Dashboard trophies regardless of the period filter. Trophies use existing view markers and reset at Monday 07:00 workspace time; archive openings do not unlock the current week. Older recaps remain playable with the current award rules.

@@ -8,6 +8,60 @@ const TITLE = 'Jouw studieweek'
 const ARCHIVE = 'Weekarchief'
 const NEXT = 'Volgende'
 
+export async function verifyStudyTrophyStability({ fixture, visit, arrive }) {
+  const api = prepare(fixture)
+  for (const login of ['student-1', 'student-3']) {
+    api.putRaw(`preferences/${login}.json`, JSON.stringify({ wrappedViews: { '2026-W50': MONDAY.toISOString() } }))
+  }
+  const path = 'timers/student-1.json'
+  api.putRaw(path, JSON.stringify({ id: 'synthetic-own-timer', login: 'student-1', start: '2026-12-14T14:30:00Z',
+    projectId: 'synthetic-subject', description: 'Original synthetic description', tagIds: [] }))
+  const { page, context } = await visit(api, 'student-1', { reducedMotion: 'reduce' })
+  try {
+    await page.clock.install({ time: MONDAY })
+    await arrive(page, 'Dashboard', true, api, false)
+    await page.locator('.wrapped-trophy').first().waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('.team-person-cell')]
+      .filter((row) => row.querySelector('.wrapped-trophy')).length >= 2)
+    await page.evaluate(() => {
+      const read = () => [...document.querySelectorAll('.team-person-cell')].map((row) => ({
+        login: row.querySelector('.team-login')?.textContent,
+        trophies: [...row.querySelectorAll('.wrapped-trophy')].map((award) => award.textContent),
+      })).filter(({ trophies }) => trophies.length)
+      const start = JSON.stringify(read())
+      const state = { losses: 0, visible: JSON.parse(start), wasMissing: false }
+      new MutationObserver(() => {
+        const missing = JSON.stringify(read()) !== start
+        if (missing && !state.wasMissing) state.losses++
+        state.wasMissing = missing
+      }).observe(document.querySelector('.team-table'), { childList: true, subtree: true })
+      window.trophyStability = state
+    })
+    const requestsBefore = api.calls.length
+    for (const note of ['First refined description', 'Second refined description']) {
+      await page.getByRole('button', { name: 'Edit description', exact: true }).click()
+      const edit = page.getByRole('textbox', { name: 'Edit description' })
+      await edit.fill(note)
+      await edit.press('Enter')
+      await edit.press('Tab')
+      await edit.waitFor({ state: 'hidden' })
+      await page.locator('.team-table').getByText(note, { exact: true }).waitFor()
+      assert.equal(api.json(path).description, note)
+      await page.clock.fastForward(8_500)
+      await page.waitForTimeout(600)
+    }
+    const { losses, visible } = await page.evaluate(() => window.trophyStability)
+    console.log(JSON.stringify({ label: 'Dashboard description and trophy revalidation', edits: 2, losses,
+      trophyRows: visible.length, requests: api.calls.length - requestsBefore }))
+    assert.equal(losses, 0, 'Confirmed trophies may not disappear during description saves or the next remote timer refresh')
+    api.privateRepo = false
+    await page.clock.fastForward(65_000)
+    await page.locator('.wrapped-trophy').first().waitFor({ state: 'hidden' })
+    await page.locator('.team-table').getByText('Second refined description', { exact: true }).waitFor()
+    assert.equal(await page.locator('.wrapped-trophy').count(), 0, 'Trophies must clear when the access check rejects the workspace')
+  } finally { await context.close() }
+}
+
 function prepare(fixture) {
   const api = fixture(MONDAY)
   const ws = api.json('workspace.json')

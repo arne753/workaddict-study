@@ -4,14 +4,14 @@
 // Trusted Types: no string may reach an HTML/script sink, and no policy may be created.
 // `frame-ancestors` is absent because browsers ignore it in a <meta> CSP and GitHub Pages cannot
 // send headers; framing is refused in the app instead (src/app/FrameGuard.tsx).
-export function buildCsp(helperOrigin: string | null): string {
+export function buildCsp(helperOrigin: string | null, messagingOrigin: string | null = null): string {
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data: blob: https://avatars.githubusercontent.com",
     "font-src 'self' data:",
-    ['connect-src https://api.github.com', helperOrigin, 'https://*.clockify.me']
+    ['connect-src https://api.github.com', helperOrigin, messagingOrigin, 'https://*.clockify.me']
       .filter(Boolean)
       .join(' '),
     "object-src 'none'",

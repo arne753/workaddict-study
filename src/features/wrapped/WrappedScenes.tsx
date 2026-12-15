@@ -36,7 +36,9 @@ function Bars({ rows }: { rows: { label: string; value: string; share: number; c
   </li>)}</ul>
 }
 
-function AwardScene({ award, login, zone, project }: { award: WrappedAward; login: string; zone: string; project: ProjectLookUp }) {
+function AwardScene({ award, login, zone, project, display }: {
+  award: WrappedAward; login: string; zone: string; project: ProjectLookUp; display: (login: string) => string
+}) {
   const { winner } = award
   const own = winner.login === login
   const { name, rule, stat } = wrappedAwardCopy[award.id]
@@ -49,7 +51,7 @@ function AwardScene({ award, login, zone, project }: { award: WrappedAward; logi
     <h2>{name}</h2>
     <div className="wrapped-award-result">
       <span className="wrapped-award-medal" aria-hidden="true">✷</span>
-      <p className="wrapped-award-winner">{winner.login}{own && <small>{copy.you}</small>}</p>
+      <p className="wrapped-award-winner" title={`@${winner.login}`}>{display(winner.login)}{own && <small>{copy.you}</small>}</p>
       <p className="wrapped-award-stat">{score}</p>
       <p>{stat}{detail && <> · {detail}</>}</p>
     </div>
@@ -57,8 +59,9 @@ function AwardScene({ award, login, zone, project }: { award: WrappedAward; logi
   </div>
 }
 
-export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
+export function WrappedScenes({ slide, recap, login, zone, dates, project, display }: {
   slide: Exclude<WrappedSlide, 'welcome' | 'summary'>; recap: WeeklyWrapped; login: string; zone: string; dates: string; project: ProjectLookUp
+  display: (login: string) => string
 }) {
   const { personal, team } = recap
   const prior = personal.previous
@@ -147,8 +150,8 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
       {personal.gap !== null && <>
         <p className="wrapped-position">{formatHM(personal.gap)}</p>
         <p>{personal.gap ? copy.rivalGap : copy.rivalTie}</p>
-        <ul className="wrapped-leaderboard"><li><span>{login} · {copy.you}</span><b>{formatHM(personal.ms)}</b></li>
-          {personal.rivals.map((person) => <li key={person.login}><span>{person.login}</span><b>{formatHM(person.ms)}</b></li>)}
+      <ul className="wrapped-leaderboard"><li><span title={`@${login}`}>{display(login)} · {copy.you}</span><b>{formatHM(personal.ms)}</b></li>
+        {personal.rivals.map((person) => <li key={person.login}><span title={`@${person.login}`}>{display(person.login)}</span><b>{formatHM(person.ms)}</b></li>)}
         </ul>
       </>}
     </div>
@@ -167,14 +170,14 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project }: {
           {team.projects[0] && <div><dt>{copy.topProject}</dt><dd>{project(team.projects[0].id).name}</dd></div>}
         </dl>
         {leaders.length > 0 && <ol className="wrapped-leaderboard" aria-label={copy.leaderboard}>
-          {leaders.slice(0, 6).map((person) => <li key={person.login}><span>#{person.rank} · {person.login}</span><b>{formatHM(person.ms)}</b></li>)}
+        {leaders.slice(0, 6).map((person) => <li key={person.login}><span title={`@${person.login}`}>#{person.rank} · {display(person.login)}</span><b>{formatHM(person.ms)}</b></li>)}
           {leaders.length > 6 && <li>{copy.moreLeaders(leaders.length - 6)}</li>}
         </ol>}
       </div>
     }
     default: {
       const award = recap.awards.find(({ id }) => awardScene(id) === slide)
-      return verified && award ? <AwardScene award={award} login={login} zone={zone} project={project} /> : null
+      return verified && award ? <AwardScene award={award} login={login} zone={zone} project={project} display={display} /> : null
     }
   }
 }

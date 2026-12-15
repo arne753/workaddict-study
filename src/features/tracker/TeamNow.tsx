@@ -1,5 +1,5 @@
 import { format } from '../../domain/zoned'
-import { memo, useMemo, useState, type FormEvent } from 'react'
+import { memo, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
@@ -51,13 +51,31 @@ import DashboardWrapped from '../wrapped/DashboardWrapped'
 import { WrappedTrophies } from '../wrapped/WrappedTrophies'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
+import { MESSAGING_APP_ORIGIN } from '../../config/messaging'
+import { tokenKind } from '../auth/session'
+import { messagingPreviewMode, sessionMessagingClient } from '../messaging/client'
+import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
+import { memberName } from '../../domain/displayName'
 import './teamNow.css'
 
 export function DashboardPage() {
+  const { session, user } = useSessionData()
+  const access = useAccess({ enabled: false })
+  const liveClient = useMemo(() => session?.mode === 'github' && tokenKind(session.token) === 'app' &&
+    window.location.origin === MESSAGING_APP_ORIGIN ? sessionMessagingClient(session, user.login) : null, [session, user.login])
+  const denied = isStorageError(access.error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(access.error.kind)
+  if (liveClient && !denied) return <MessagePreview liveClient={liveClient} simulated={false}>
+    {(messages) => <TeamNow showPageHeader messages={messages} />}
+  </MessagePreview>
+  if (session?.mode === 'demo' && messagingPreviewMode) {
+    return <MessagePreview simulated={messagingPreviewMode === 'simulated'}>
+      {(messages) => <TeamNow showPageHeader messages={messages} />}
+    </MessagePreview>
+  }
   return <TeamNow showPageHeader />
 }
 
-export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }) {
+export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?: boolean; messages?: MessageControls }) {
   const { t, dateTime } = useI18n()
   const zone = useZone()
   const { user, adapter } = useSessionData()
@@ -84,7 +102,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
   useDashboardDiagnostics(adapter, showPageHeader)
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
-    roster.set(user.login, user)
+    if (!roster.has(user.login)) roster.set(user.login, user)
     return [...roster.values()]
   }, [lookups.members, user])
   const rows = useMemo(
@@ -194,6 +212,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
               project={lookups.project}
               trophies={trophies?.get(row.member.login.toLowerCase())}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
+              message={messages?.member(row.member.login, memberName(row.member))}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
@@ -232,6 +251,7 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
           <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
         </div>
         <div className="row dashboard-actions">
+          {messages?.header}
           <Link className="btn" to="/">{t('study.openTracker')}</Link>
           {rangePicker}
         </div>
@@ -239,7 +259,10 @@ export function TeamNow({ showPageHeader = false }: { showPageHeader?: boolean }
     )}
     {weeklyWrappedEnabled && showPageHeader && lookups.workspace
       ? <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready}
-          blocked={Boolean(error) || paused} paused={paused}>{renderTable}</DashboardWrapped>
+          blocked={Boolean(error) || paused} paused={paused}
+          unauthorized={[access.error, timers.error, history.error, lookups.error].some((failure) =>
+            isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
+          {renderTable}</DashboardWrapped>
       : renderTable()}
     </>
   )
@@ -256,6 +279,7 @@ function TeamNowRow({
   project,
   trophies,
   trophyZone,
+  message,
   onStop,
   onDiscard,
 }: {
@@ -269,6 +293,7 @@ function TeamNowRow({
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
   trophies?: readonly WrappedAward[]
   trophyZone: string
+  message?: ReactNode
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
@@ -283,10 +308,11 @@ function TeamNowRow({
           <Avatar member={member} />
           <div className="team-person-name">
             <div className="row">
-              <span className="team-login">{member.login}</span>
+            <span className="team-login" title={`@${member.login}`}>{memberName(member)}</span>
               {own && <span className="small muted">{t('study.you')}</span>}
+              {message}
             </div>
-            {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} />}
+          {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
           </div>
         </div>
       </th>
@@ -314,7 +340,8 @@ function TeamNowRow({
         <span aria-label={t('study.periodDuration', { time: formatHM(row.periodMs) })}>
           {formatHM(row.periodMs)}
         </span>
-        <ProjectBreakdownBar login={member.login} durations={row.projectMs} total={row.periodMs} maximum={maxDuration} project={project} />
+        <ProjectBreakdownBar login={member.login} label={memberName(member)} durations={row.projectMs}
+          total={row.periodMs} maximum={maxDuration} project={project} />
       </td>
       {showActions && (
         <td role="cell" className="team-action-cell">

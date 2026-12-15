@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Avatar, Spinner } from '../components/bits'
+import { memberName } from '../domain/displayName'
 import { Icon, type IconName } from '../components/Icon'
 import { TipButton } from '../components/InfoTip'
 import { useConfirm } from '../components/Modal'
@@ -15,7 +16,7 @@ import { useStoppedByNotice } from '../features/tracker/useStoppedByNotice'
 import { useTimerActions } from '../features/tracker/useTimerActions'
 import { preloadWorkspacePage } from './workspacePages'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
-import { useAccess } from '../features/data/hooks'
+import { useAccess, useMembers } from '../features/data/hooks'
 import { useSyncDiagnostics } from '../features/settings/syncDiagnostics'
 import { RoleBadge } from '../features/workgroups/RoleBadge'
 import { fixPathForProfile } from '../features/profiles/profileNav'
@@ -111,6 +112,7 @@ function UserMenu() {
   const { logout, lock, switchProfile, removeProfile } = useAuth()
   const { user, session, profileId } = useSessionData()
   const access = useAccess()
+  const person = useMembers({ enabled: false }).data?.find(({ login }) => login === user.login) ?? user
   const { status, data, protection } = useVault()
   const navigate = useNavigate()
   const toast = useToast()
@@ -174,7 +176,7 @@ function UserMenu() {
       {open && (
         <div className="menu" role="menu">
           <div className="menu-label">
-            <strong>{user.login}</strong> <RoleBadge role={access.role} owner={access.owner} />
+            <strong title={`@${user.login}`}>{memberName(person)}</strong> <RoleBadge role={access.role} owner={access.owner} />
             <br />
             {session.mode === 'github' ? session.repo : 'demo'}
           </div>

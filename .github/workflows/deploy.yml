@@ -40,6 +40,7 @@ jobs:
           VITE_GITHUB_APP_CLIENT_ID: ${{ vars.VITE_GITHUB_APP_CLIENT_ID }}
           VITE_GITHUB_APP_SLUG: ${{ vars.VITE_GITHUB_APP_SLUG }}
           VITE_LOGIN_HELPER_URL: ${{ vars.VITE_LOGIN_HELPER_URL }}
+          VITE_MESSAGING_ORIGIN: ${{ vars.VITE_MESSAGING_ORIGIN }}
         run: |
           export APP_VERSION="1.0.0-study.${GITHUB_SHA:0:8}"
           npm run build

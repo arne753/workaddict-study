@@ -236,5 +236,18 @@
 }
 .dashboard-head { flex-wrap: wrap; }
 .dashboard-actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
+.messages-button { position: relative; }
+.messages-badge {
+  position: absolute;
+  inset: -6px -6px auto auto;
+  border-radius: 999px;
+  padding: 1px 5px;
+  border: 1px solid var(--surface);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: .66rem;
+  font-weight: 750;
+}
+.team-person-name .messages-member { min-width: 28px; min-height: 28px; padding: 4px; }
 .team-rank { color: var(--text-muted); min-width: 2.15ch; font-size: .8rem; font-weight: 650; }
 .study-team-row:first-child .team-rank { color: var(--accent); }

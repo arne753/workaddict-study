@@ -7,7 +7,7 @@ import { verifyStudyBrowser } from './verify-study-browser.mjs'
 import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
-import { verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
+import { verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
 import { verifyWrappedTracking } from './verify-study-wrapped-tracking.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
 import { verifyStudyRestart } from './verify-study-restart.mjs'
@@ -216,7 +216,10 @@ try {
     await verifyStudyCacheIsolation({ FakeGitHub, visit, origin, dashboardDate })
   } else if (process.env.STUDY_BENCH_RESTART === '1') {
     await runRestart(samples, process.env.STUDY_BENCH_EXPECT_CACHE === '1')
+  } else if (process.env.STUDY_BENCH_TROPHY_STABILITY === '1') {
+    await verifyStudyTrophyStability({ fixture, visit, arrive: arrived })
   } else if (process.env.STUDY_BENCH_WRAPPED_RELEASE === '1') {
+    await verifyStudyTrophyStability({ fixture, visit, arrive: arrived })
     await verifyStudyWrappedRelease({ fixture, visit, arrive: arrived })
     await verifyWrappedTracking({ FakeGitHub, visit, origin, arrive: arrived, until })
   } else if (verifyBrowser) {

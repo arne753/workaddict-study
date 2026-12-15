@@ -29,6 +29,39 @@ function fixture(repository = 'data') {
 beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.parse(later)) })
 afterEach(() => vi.restoreAllMocks())
 
+it('guards display names and preserves stable identities and concurrent preference edits', async () => {
+  const { github, adapter } = fixture()
+  const worker = adapter()
+  const leader = adapter('leader-token')
+  const owner = adapter('owner-token')
+  const displayNames = 'preferences/workspace/display-names.json'
+  const original = { favoriteProjectIds: ['physics'], wrappedViews: { [latest]: opened }, unknown: { keep: true } }
+  github.putRaw(preference, JSON.stringify(original))
+  github.putRaw(displayNames, JSON.stringify({ names: {}, unknown: { keep: true } }))
+  const before = github.files.get('roles.json')?.sha
+  await expect(worker.setDisplayName('Wrong target', 'alice')).rejects.toMatchObject({ kind: 'forbidden' })
+  await expect(leader.setDisplayName('Wrong target', 'bob')).rejects.toMatchObject({ kind: 'forbidden' })
+  await expect(owner.setDisplayName('Unknown target', 'not-a-member')).rejects.toMatchObject({ kind: 'forbidden' })
+  await expect(worker.setDisplayName('Ａ‐ＬＩＣＥ')).rejects.toMatchObject({ kind: 'invalid' })
+  await expect(worker.setDisplayName('B\u202eob')).rejects.toMatchObject({ kind: 'invalid' })
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw(displayNames, JSON.stringify({ names: { carol: 'Carol Example' }, unknown: { keep: true }, fromOtherDevice: 1 }))
+  }
+  await expect(worker.setDisplayName('  Bob   Example  ')).resolves.toBe('Bob Example')
+  expect(github.json(displayNames)).toEqual({ names: { carol: 'Carol Example', bob: 'Bob Example' }, unknown: { keep: true }, fromOtherDevice: 1 })
+  expect((await owner.listMembers()).find(({ login }) => login === 'bob')).toMatchObject({ login: 'bob', displayName: 'Bob Example' })
+  await expect(leader.setDisplayName('Bób Example')).rejects.toMatchObject({ kind: 'invalid' })
+  await expect(owner.setDisplayName('My Name')).resolves.toBe('My Name')
+  await expect(owner.setDisplayName('Robert', 'BOB')).resolves.toBe('Robert')
+  await expect(owner.setDisplayName(null, 'bob')).resolves.toBeNull()
+  expect(github.json(displayNames)).toMatchObject({ names: { carol: 'Carol Example', alice: 'My Name' }, fromOtherDevice: 1 })
+  expect(github.json(displayNames)).not.toHaveProperty('names.bob')
+  expect(github.json(preference)).toEqual(original)
+  expect(github.files.get('roles.json')?.sha).toBe(before)
+  expect((await fixture('other').adapter().listMembers()).find(({ login }) => login === 'bob')?.displayName).toBeUndefined()
+})
+
 it('keeps the first recorded timestamp and unknown historical times across devices and replays', async () => {
   const { github, adapter } = fixture()
   const worker = adapter()

@@ -3,6 +3,7 @@ import { Spinner } from '../../components/bits'
 import { Modal } from '../../components/Modal'
 import { overlapMs, runningEntries, sessionKey } from '../../domain/intervals'
 import { durationMs, formatHM } from '../../domain/time'
+import { memberName } from '../../domain/displayName'
 import type { TimeEntry } from '../../domain/types'
 import { dateKey, format, fromDateKey } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
@@ -215,7 +216,8 @@ export default function CalendarPage() {
     const length = formatHM(end - start)
     const when = (instant: string) =>
       clockChange ? `${dateTime(instant)} ${format(instant, 'OOOO', {}, zone)}` : dateTime(instant)
-    const label = `${name} · ${description} · ${entry.login} · ${when(entry.start)} – ${isRunning ? t('study.running') : when(entry.end)} · ${formatHM(durationMs(entry.start, entry.end))}`
+    const person = memberName(lookups.member(entry.login))
+    const label = `${name} · ${description} · ${person} · ${when(entry.start)} – ${isRunning ? t('study.running') : when(entry.end)} · ${formatHM(durationMs(entry.start, entry.end))}`
     return (
       <button
         className={`calendar-entry ${position ? 'calendar-session' : ''}`}
@@ -233,7 +235,7 @@ export default function CalendarPage() {
         {(!position || ((end - start) / 3_600_000) * ZOOM_LEVELS[zoom]! >= 44) && (
           <span className="calendar-entry-description">{description}</span>
         )}
-        {(!position || !member) && <span className="calendar-session-member">{entry.login}</span>}
+        {(!position || !member) && <span className="calendar-session-member" title={`@${entry.login}`}>{person}</span>}
       </button>
     )
   }
@@ -292,7 +294,7 @@ export default function CalendarPage() {
               <option value="">{t('study.allMembers')}</option>
               {members.map((login) => (
                 <option key={login} value={login}>
-                  {login === user.login ? t('study.myCalendar') : login}
+                {login === user.login ? t('study.myCalendar') : memberName(lookups.member(login))}
                 </option>
               ))}
             </select>
@@ -379,7 +381,7 @@ export default function CalendarPage() {
                 {selected.description || t('common.noDescription')}
               </p>
               <p className="muted small">
-                {selected.login} · {dateTime(selected.start)} –{' '}
+                <span title={`@${selected.login}`}>{memberName(lookups.member(selected.login))}</span> · {dateTime(selected.start)} –{' '}
                 {liveKeys.has(selectedKey) ? t('study.running') : dateTime(selected.end)} ·{' '}
                 {formatHM(durationMs(selected.start, selected.end))}
               </p>

@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { TipButton } from '../../components/InfoTip'
 import { HOUR_MS, sessionMeasures, studyHistogram, type StudyActivity, type StudyDay, type StudyWindow } from '../../domain/studyAnalytics'
 import { cumulativeStudy, type StudyResolution } from '../../domain/studyComparisons'
+import { memberName } from '../../domain/displayName'
 import { formatHM } from '../../domain/time'
 import { format } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
+import { useMembers } from '../data/hooks'
 import { useWeekdays } from './useWeekdays'
 
 const MEMBER_COLORS = ['#008777', '#bd4a8f', '#cb6300', '#3785c3']
@@ -24,6 +27,8 @@ export function CumulativeChart({ current, previous, members, unit, zone, resolu
   current: PeriodSeries; previous?: PeriodSeries; members: readonly string[]; unit: string; zone: string; resolution: StudyResolution
 }) {
   const { t, locale } = useI18n()
+  const roster = useMembers({ enabled: false }).data
+  const label = (login: string) => memberName(roster?.find((person) => person.login === login) ?? { login })
   const [picked, setPicked] = useState<string[]>([])
   const [total, setTotal] = useState(true)
   const [prior, setPrior] = useState(true)
@@ -58,15 +63,15 @@ export function CumulativeChart({ current, previous, members, unit, zone, resolu
         {previous && <button type="button" className="btn btn-sm" aria-pressed={prior} onClick={() => setPrior(!prior)}>
           <span className="dot" style={{ background: 'var(--text-muted)' }} />{t('advancedStats.previousPeriod')}
         </button>}
-        {selected.map((login, index) => <button key={login} type="button" className="btn btn-sm" aria-pressed
+        {selected.map((login, index) => <TipButton key={login} className="btn btn-sm" aria-pressed tip={`@${login}`} aria-label={`${label(login)} ×`}
           onClick={() => setPicked(selected.filter((member) => member !== login))}>
-          <span className="dot" style={{ background: MEMBER_COLORS[index] }} />{login} ×
-        </button>)}
+          <span className="dot" style={{ background: MEMBER_COLORS[index] }} />{label(login)} ×
+        </TipButton>)}
         {members.length > 1 && <select className="input study-member-series" value="" aria-label={t('advancedStats.memberLine')}
           disabled={selected.length === MEMBER_LIMIT || selected.length === members.length}
           onChange={(event) => { if (event.target.value) setPicked([...selected, event.target.value]) }}>
           <option value="">{t('advancedStats.memberLine')}</option>
-          {members.filter((login) => !selected.includes(login)).map((login) => <option key={login}>{login}</option>)}
+          {members.filter((login) => !selected.includes(login)).map((login) => <option key={login} value={login} title={`@${login}`}>{label(login)}</option>)}
         </select>}
       </div>
       {points.length && displayed ? <div className="study-cumulative-chart">
@@ -82,7 +87,7 @@ export function CumulativeChart({ current, previous, members, unit, zone, resolu
               strokeWidth={3} dot={points.length === 1} isAnimationActive={false} />}
             {previous && prior && <Line name={t('advancedStats.previousPeriod')} type="linear" dataKey="previous" stroke="var(--text-muted)"
               strokeWidth={2} strokeDasharray="5 4" dot={points.length === 1} isAnimationActive={false} />}
-            {selected.map((login, index) => <Line key={login} name={login} type="linear" dataKey={`member:${login}`} stroke={MEMBER_COLORS[index]}
+            {selected.map((login, index) => <Line key={login} name={label(login)} type="linear" dataKey={`member:${login}`} stroke={MEMBER_COLORS[index]}
               strokeWidth={2} dot={points.length === 1} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>

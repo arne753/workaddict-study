@@ -5,6 +5,7 @@ import pkg from './package.json' with { type: 'json' }
 import { SEO_PAGE_FILES } from './src/app/seoPages.ts'
 import { buildCsp } from './src/config/csp.ts'
 import { APP_ENV_KEYS, githubAppConfig } from './src/config/githubApp.ts'
+import { configuredMessagingOrigin } from './src/config/messaging.ts'
 
 // The config runs in Node; the app's tsconfig has no Node types, so declare the one global used.
 declare const process: { env: Record<string, string | undefined> }
@@ -26,10 +27,17 @@ function cspPlugin(csp: string): Plugin {
 function studyCsp(mode: string, isBuild: boolean): string {
   const env = loadEnv(mode, '.', 'VITE_')
   const app = githubAppConfig(env)
+  const messaging = configuredMessagingOrigin(mode, env.VITE_MESSAGING_ORIGIN)
+  if (env.VITE_MESSAGING_ORIGIN && (!messaging || !app.loginHelperUrl.startsWith('https://'))) {
+    throw new Error('Messaging requires the exact release or acceptance Worker origin and the GitHub App settings.')
+  }
+  if (mode === 'study-messaging-test' && APP_ENV_KEYS.some((key) => env[key]?.trim())) {
+    throw new Error('The isolated messaging backend preview must not contain GitHub App settings.')
+  }
   if (isBuild && APP_ENV_KEYS.some((key) => env[key]?.trim()) && !app.loginHelperUrl.startsWith('https://')) {
     throw new Error('Configure all three public GitHub App variables with an HTTPS Worker origin (no path), or leave all three empty.')
   }
-  return buildCsp(app.loginHelperUrl || null)
+  return buildCsp(app.loginHelperUrl || null, messaging)
 }
 
 export default defineConfig(({ mode, command }) => ({

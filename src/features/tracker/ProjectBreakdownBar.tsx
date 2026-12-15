@@ -8,8 +8,9 @@ const exactTime = (ms: number) => formatClock(ms).padStart(8, '0')
 
 type ProjectTime = { id: string | null; ms: number; project?: Project }
 
-function BreakdownTooltip({ login, total, parts, listId }: {
+function BreakdownTooltip({ login, label, total, parts, listId }: {
   login: string
+  label: string
   total: number
   parts: ProjectTime[]
   listId: string
@@ -21,7 +22,7 @@ function BreakdownTooltip({ login, total, parts, listId }: {
   return (
     <>
       <div className="breakdown-heading">
-        <strong>{login}</strong>
+        <strong title={`@${login}`}>{label}</strong>
         <span>{t('study.breakdownTotal', { time: exactTime(total) })}</span>
       </div>
       {parts.length === 0 ? <div>{t('study.breakdownEmpty')}</div> : (
@@ -40,8 +41,9 @@ function BreakdownTooltip({ login, total, parts, listId }: {
   )
 }
 
-export const ProjectBreakdownBar = memo(function ProjectBreakdownBar({ login, total, maximum, durations, project }: {
+export const ProjectBreakdownBar = memo(function ProjectBreakdownBar({ login, label = login, total, maximum, durations, project }: {
   login: string
+  label?: string
   total: number
   maximum: number
   durations: ReadonlyMap<string | null, number>
@@ -51,12 +53,12 @@ export const ProjectBreakdownBar = memo(function ProjectBreakdownBar({ login, to
   const parts = useMemo(() => [...durations].map(([id, ms]) => ({ id, ms, project: project(id) })), [durations, project])
   const listId = useId()
   const { open, setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(
-    <BreakdownTooltip login={login} total={total} parts={parts} listId={listId} />,
+    <BreakdownTooltip login={login} label={label} total={total} parts={parts} listId={listId} />,
     { touch: 'tap', interactive: true, tipClassName: 'breakdown-tip' })
   return (
     <>
       <button type="button" className="team-project-bar" ref={setTrigger}
-        aria-label={t('study.breakdownLabel', { login })} aria-describedby={props['aria-describedby']} aria-expanded={open}
+        aria-label={t('study.breakdownLabel', { login: label })} aria-describedby={props['aria-describedby']} aria-expanded={open}
         onPointerEnter={props.onPointerEnter} onPointerLeave={props.onPointerLeave} onPointerDown={props.onPointerDown}
         onFocus={props.onFocus} onBlur={props.onBlur} onClick={onTriggerClick}
         onKeyDown={(event) => {

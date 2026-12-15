@@ -76,6 +76,7 @@ export interface Member {
   login: string
   avatarUrl: string | null
   name?: string
+  displayName?: string
 }
 
 export const ROLES = ['leader', 'editor', 'worker'] as const

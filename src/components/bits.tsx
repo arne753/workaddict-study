@@ -73,7 +73,7 @@ export function MemberLabel({ member }: { member: Member }) {
   return (
     <span className="row" style={{ gap: 6 }}>
       <Avatar member={member} />
-      <span>{member.login}</span>
+      <span title={`@${member.login}`}>{member.displayName ?? member.login}</span>
     </span>
   )
 }

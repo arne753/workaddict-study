@@ -1,5 +1,19 @@
 # Study edition changelog
 
+## GitHub App messaging release candidate — 2026-12-15
+
+- Connect the approved messaging drawer to the signed-in GitHub App identity through a separate Worker and D1. The release uses owner-authorized automated integration plus hosted sandbox cleanup and production configuration; synthetic keys never authenticate to this service. Real two-account acceptance remains unverified.
+
+## Messaging and Dashboard refinement — 2026-12-14
+
+- Add sender-specific unread badges, scoped conversation drafts, multiline keyboard composition, and compact messaging in the isolated previews. Long messages are bounded by a 16 KiB request limit; retention stays at seven days.
+- Add editable workspace display names under Settings and owner controls in People without changing GitHub IDs, records, or permissions.
+- Keep confirmed Weekly Wrapped trophies visible during ordinary Dashboard refreshes and avoid recomputing awards for timer description-only changes.
+
+## Isolated messaging prototype — 2026-12-14
+
+- Add one-to-one messages, unread badges, timestamped replies, and seven-day expiry to the synthetic Dashboard only. The existing timer, ranking, projects, and production login stay unchanged.
+
 ## Weekly Wrapped awards and trophies — 2026-12-14
 
 - Refresh the 12 Weekly Wrapped awards, pick one eligible winner per category, and show earned trophies under Dashboard usernames after the winner opens the latest recap. Includes already-synced openings; no separate claim or data migration.
