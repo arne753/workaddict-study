@@ -4,9 +4,9 @@
 
 ## GitHub App messaging release candidate — December 15, 2026
 
-- Verified the sandbox repository is private before provisioning its separate Free-tier Worker and D1. The hosted sandbox accepts preflights only from the registered Pages origin and rejects anonymous requests and synthetic keys. No production service or study data was accessed or changed.
-- Independent review flagged renewal against deleted refs, missing service and database binding checks, GitHub secondary rate-limit responses, and missing secret-file guards. The candidate requires the exact ref, binds leases and D1 to the Worker origin, handles throttling separately from denial, and ignores local secret files. The cleanup regression covers a missing origin and database marker together.
-- This candidate still needs two interactive GitHub App sign-ins in the private sandbox (owner and invited Worker), the resulting acceptance and overhead measurements, and exact-head CI and preview evidence in PR #25. The owner's earlier acceptance and the synthetic previews do not satisfy this release gate.
+- Verified the sandbox repository is private before provisioning its separate Free-tier Worker and D1. Sandbox Worker version `c9936939-11df-4a50-844a-80cb2b588638` has the reviewed cleanup guard. The hosted sandbox accepts preflights only from the registered Pages origin and rejects anonymous requests and synthetic keys. No production service or study data was accessed or changed.
+- The independent reviewer confirmed closure of the exact-ref renewal, service/D1 binding, secondary-rate-limit, and local secret-file findings. The cleanup guard skips D1 entirely when its expected origin is unset. The focused run passed 17 tests; app and both Worker type-checks passed, and lint reported no errors.
+- The isolated build passed Chromium checks in desktop and mobile layouts, light and dark. This candidate still needs two interactive GitHub App sign-ins in the private sandbox (owner and invited Worker), the resulting acceptance and overhead measurements, and exact-head CI and preview evidence in PR #25. The owner's earlier acceptance and the synthetic previews do not satisfy this release gate.
 
 ## Messaging refinement — December 14, 2026
 
