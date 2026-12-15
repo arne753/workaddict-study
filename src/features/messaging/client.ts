@@ -24,10 +24,11 @@ export interface MessagingClient {
   send(input: SendMessage): Promise<Message>
   markRead(peer: string, ids: string[], signal?: AbortSignal): Promise<void>
   now(): number
+  pollDelay?(interval: number): number
 }
 
 export class MessageError extends Error {
-  constructor(readonly status: number, readonly retryAfterMs = 60_000) { super('Messaging request failed') }
+  constructor(readonly status: number, readonly retryAfterMs = status === 429 ? 60_000 : undefined) { super('Messaging request failed') }
 }
 
 export const isMessageAccessError = (error: unknown) =>
@@ -42,20 +43,42 @@ async function requestJson<Result>(base: string, path: string, credential: strin
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) {
-    const seconds = Number(response.headers.get('Retry-After'))
-    throw new MessageError(response.status, seconds > 0 ? Math.max(1000, seconds * 1000) : undefined)
+    const header = response.headers.get('Retry-After')?.trim()
+    const wait = header && /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header ?? '') - Date.now()
+    throw new MessageError(response.status, Number.isFinite(wait) ? Math.max(1000, wait) : undefined)
   }
   return response.json() as Promise<Result>
 }
 
 type Transport = <Result>(path: string, body?: unknown, signal?: AbortSignal) => Promise<Result>
-function clientFrom(request: Transport): MessagingClient {
+function clientFrom(transport: Transport): MessagingClient {
+  const cooldowns = new Map<'read' | 'send', { status: number; until: number }>()
+  let reducedReadsUntil = 0
+  const request: Transport = async (path, body, signal) => {
+    signal?.throwIfAborted()
+    const bucket = path === 'thread' && body !== undefined ? 'send' : 'read'
+    const remaining = cooldowns.get(bucket)
+    const now = performance.now()
+    if (remaining && remaining.until > now) throw new MessageError(remaining.status, remaining.until - now)
+    try { return await transport(path, body, signal) }
+    catch (error) {
+      if (bucket === 'read' && error instanceof MessageError && error.status === 429) {
+        reducedReadsUntil = performance.now() + 10 * 60_000
+      }
+      if (error instanceof MessageError && error.retryAfterMs) {
+        const until = performance.now() + error.retryAfterMs
+        if (until > (cooldowns.get(bucket)?.until ?? 0)) cooldowns.set(bucket, { status: error.status, until })
+      }
+      throw error
+    }
+  }
   return {
     inbox: (signal) => request('inbox', undefined, signal),
     thread: async (peer, signal) => (await request<{ messages: Message[] }>(`thread?peer=${encodeURIComponent(peer)}`, undefined, signal)).messages,
     send: (body) => request('thread', body),
     markRead: async (peer, ids, signal) => { await request('read', { peer, ids }, signal) },
     now: Date.now,
+    pollDelay: (interval) => performance.now() < reducedReadsUntil ? interval * 2.5 : interval,
   }
 }
 
@@ -72,8 +95,11 @@ export function sessionMessagingClient(session: { token: string; repo: string; b
   type Lease = { session: string; expiresAt: number }
   let lease: Lease | undefined
   let issuing: Promise<Lease> | undefined
+  let throttled: { status: number; until: number } | undefined
   function acquire() {
-    if (lease && lease.expiresAt > performance.now() + 3000) return Promise.resolve(lease)
+    const now = performance.now()
+    if (lease && lease.expiresAt > now) return Promise.resolve(lease)
+    if (throttled && throttled.until > now) return Promise.reject(new MessageError(throttled.status, throttled.until - now))
     issuing ??= (async () => {
       const start = performance.now()
       const { token, repo, branch } = session
@@ -82,11 +108,17 @@ export function sessionMessagingClient(session: { token: string; repo: string; b
           !Number.isSafeInteger(result.expiresInMs) || result.expiresInMs <= 0 || result.expiresInMs > 60_000) throw new MessageError(401)
       lease = { session: result.session, expiresAt: start + result.expiresInMs }
       return lease
-    })().finally(() => { issuing = undefined })
+    })().catch((error: unknown) => {
+      if (error instanceof MessageError && error.retryAfterMs) {
+        throttled = { status: error.status, until: performance.now() + error.retryAfterMs }
+      }
+      throw error
+    }).finally(() => { issuing = undefined })
     return issuing
   }
 
   return clientFrom(async (path, body, signal) => {
+    signal?.throwIfAborted()
     const current = await acquire()
     signal?.throwIfAborted()
     try { return await requestJson(base, path, current.session, body, signal) }

@@ -1,5 +1,9 @@
 # Workaddict Study handoff
 
+## Faster messaging sync — December 15, 2026
+
+- Pages-only change: 20-second Dashboard/companion inbox, 10-second open inbox, and 4-second thread polling. Opening, switching, and returning refresh without overlapping polls. The production Worker, schema, retention, login and independent disable switch are unchanged.
+
 ## Messaging conversation recovery — December 15, 2026
 
 - The Dashboard can pass a mixed-case GitHub login to the messaging Worker. The original validator returned HTTP 400 before querying D1. Validate GitHub login spelling and normalize its case before checking self and looking up the peer in the signed workspace roster. The Send guard is unchanged; no schema or session changes are needed.
