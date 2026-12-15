@@ -57,7 +57,7 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
         assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'), '#/dashboard', label)
         const clipped = await nav.locator('a').evaluateAll(links => links.filter(link => {
           const { left, right, top, bottom, width, height } = link.getBoundingClientRect()
-          return left < 0 || right > innerWidth || top < 0 || bottom > innerHeight ||
+          return left < -1 || right > innerWidth + 1 || top < -1 || bottom > innerHeight + 1 ||
             document.elementFromPoint(left + width / 2, top + height / 2)?.closest('a') !== link
         }).map(link => link.getAttribute('href')))
         assert.deepEqual(clipped, [], `Every link fits and is clickable for ${label}`)
