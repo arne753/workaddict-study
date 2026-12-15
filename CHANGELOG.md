@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Dashboard navigation — 2026-12-15
+
+- Use bottom navigation before the desktop header becomes crowded at narrow or zoomed-in widths, so Dashboard and the other workspace links stay reachable while a timer is running.
+
 ## Faster messaging sync — 2026-12-15
 
 - Refresh messaging every 20 seconds on the Dashboard, 10 seconds in the inbox and 4 seconds in an open conversation. Pause hidden tabs, reuse the current lease, slow down on throttling, and reconcile unread badges immediately after a read is acknowledged.

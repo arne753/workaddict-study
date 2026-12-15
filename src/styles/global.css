@@ -514,6 +514,7 @@ textarea {
   text-decoration: none;
 }
 .nav {
+  flex: none;
   display: flex;
   gap: 2px;
 }
@@ -568,7 +569,8 @@ textarea {
 }
 
 .header-timer {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -587,6 +589,10 @@ textarea {
 .header-timer .clock {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.header-timer .clock,
+.header-timer .stop-btn {
+  flex: none;
 }
 .stop-btn {
   display: inline-grid;
@@ -2220,8 +2226,6 @@ a.btn {
   }
 }
 
-/* Widths measured for the German labels, the longest: the full nav plus a running timer
-   needs ~960px, ~1150px with the timer description. */
 @media (max-width: 1200px) {
   .header-timer .desc {
     display: none;
@@ -2234,19 +2238,13 @@ a.btn {
   }
 }
 
-@media (max-width: 1000px) {
-  .header {
-    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
-    gap: 10px;
-  }
+/* Leave room for all German nav labels, a running timer and the workspace controls. */
+@media (max-width: 86rem) {
   .header .nav {
     display: none;
   }
   .main {
-    padding: 16px max(14px, env(safe-area-inset-right))
-      calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 24px)
-      max(14px, env(safe-area-inset-left));
-    gap: 16px;
+    padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 24px);
   }
   .bottom-nav {
     position: fixed;
@@ -2283,6 +2281,18 @@ a.btn {
     right: 12px;
     left: 12px;
     max-width: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .header {
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+  .main {
+    padding-top: 16px;
+    padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+    gap: 16px;
   }
   .input,
   .select,

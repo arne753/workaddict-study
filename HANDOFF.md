@@ -1,5 +1,9 @@
 # Workaddict Study handoff
 
+## Dashboard navigation — December 15, 2026
+
+- Pages-only CSS fix: the header switches to bottom navigation earlier and lets the timer description shrink on desktop. Dashboard remains the first link for every workspace role. No route, Dashboard data, timer behavior, credentials or stored data changed.
+
 ## Faster messaging sync — December 15, 2026
 
 - Pages-only change: 20-second Dashboard/companion inbox, 10-second open inbox, and 4-second thread polling. Opening, switching, and returning refresh without overlapping polls. The production Worker, schema, retention, login and independent disable switch are unchanged.
