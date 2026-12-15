@@ -2,7 +2,7 @@
 
 ## Dashboard navigation — December 15, 2026
 
-- Pages-only CSS fix: the header switches to bottom navigation earlier and lets the timer description shrink on desktop. Dashboard remains the first link for every workspace role. No route, Dashboard data, timer behavior, credentials or stored data changed.
+- Pages-only CSS fix: the header switches to bottom navigation earlier, reduces desktop spacing near the breakpoint and lets the timer description shrink. Dashboard remains the first link for every workspace role. No route, Dashboard data, timer behavior, credentials or stored data changed.
 
 ## Faster messaging sync — December 15, 2026
 

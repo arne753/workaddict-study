@@ -46,7 +46,7 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
       const expected = ['#/dashboard', '#/', '#/calendar', '#/stats',
         ...(manager ? ['#/projects', '#/people'] : []), '#/settings']
 
-      for (const width of [1600, 1440, 1377, 1376, 1201, 1001, 768, 390, 320]) {
+      for (const width of [1600, 1537, 1536, 1440, 1377, 1376, 1201, 1001, 768, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 256 : 800 })
         const nav = navigation(page)
         const label = `${login} at ${width} CSS px`

@@ -2238,6 +2238,16 @@ a.btn {
   }
 }
 
+@media (min-width: 86rem) and (max-width: 96rem) {
+  .header {
+    column-gap: 8px;
+  }
+  .header .nav a {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
 /* Leave room for all German nav labels, a running timer and the workspace controls. */
 @media (max-width: 86rem) {
   .header .nav {
