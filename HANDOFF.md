@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Messaging conversation recovery — December 15, 2026
+
+- The Dashboard can pass a mixed-case GitHub login to the messaging Worker. The original validator returned HTTP 400 before querying D1. Validate GitHub login spelling and normalize its case before checking self and looking up the peer in the signed workspace roster. The Send guard is unchanged; no schema or session changes are needed.
+- After rollout, open an affected conversation from the existing Dashboard. Empty threads should show “No recent messages” and enable Send when text is entered. Real two-account production delivery still requires a user check.
+
 ## Messaging recovery — December 15, 2026
 
 - The deployed Worker failed during session exchange because Cloudflare does not accept `redirect: 'error'` for outgoing fetches. The hotfix uses `manual` and rejects every non-success response without following redirects. Existing saved sessions need no change.

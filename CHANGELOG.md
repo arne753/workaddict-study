@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Messaging conversation recovery — 2026-12-15
+
+- Accept GitHub's displayed login casing when opening, sending to, or marking a verified member's conversation as read. Workspace and participant checks still use stable GitHub IDs.
+
 ## Messaging recovery — 2026-12-15
 
 - Fix a Cloudflare Worker runtime error that prevented GitHub App sessions from opening the messaging inbox. GitHub redirects still fail closed. Keep the inbox retry action compact.

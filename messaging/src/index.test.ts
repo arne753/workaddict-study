@@ -175,6 +175,38 @@ describe('GitHub App messaging service', () => {
     expect(db.prepare('SELECT count(*) AS total FROM messages').get()?.total).toBe(0)
   })
 
+  it('accepts GitHub display casing for an eligible peer without trusting it as an identity', async () => {
+    bob = viewer(102, 'MiXeD-Bob')
+    const owner = await lease(aliceKey)
+    const worker = await lease(bobKey)
+    const empty = await request('thread?peer=MiXeD-Bob', owner)
+    expect(empty.status).toBe(200)
+    expect(await empty.json()).toEqual({ messages: [] })
+    expect((await request('thread?peer=ALICE', owner)).status).toBe(400)
+    expect((await request('thread?peer=GuEsT', owner)).status).toBe(404)
+    expect((await request('thread?peer=%E2%84%AA', owner)).status).toBe(400)
+
+    const message = send('MiXeD-Bob')
+    const sent = await request('thread', owner, message)
+    expect(sent.status).toBe(200)
+    expect(await sent.json()).toMatchObject({ sender: 'alice', recipient: 'mixed-bob' })
+    expect(await (await request('thread?peer=ALICE', worker)).json()).toMatchObject({ messages: [{ id: message.id, unread: 1 }] })
+    expect(await (await request('inbox', worker)).json()).toMatchObject({
+      peers: [{ login: 'alice', unread: 1 }, { login: 'other', unread: 0 }],
+    })
+    expect((await request('read', worker, { peer: 'ALICE', ids: [message.id] })).ok).toBe(true)
+    expect(await (await request('inbox', worker)).json()).toMatchObject({
+      peers: [{ login: 'alice', unread: 0 }, { login: 'other', unread: 0 }],
+    })
+
+    current += 1
+    const reply = { ...send('ALICE', 'Synthetic reply'), replyTo: message.id }
+    expect((await request('thread', worker, reply)).status).toBe(200)
+    expect(await (await request('thread?peer=MiXeD-Bob', owner)).json()).toMatchObject({
+      messages: [{ id: message.id, unread: 0 }, { id: reply.id, replyTo: message.id, unread: 1 }],
+    })
+  })
+
   it('rejects tampered, expired and disabled leases; rechecks revocation and preserves stable GitHub IDs on rename', async () => {
     const owner = await lease(aliceKey)
     const worker = await lease(bobKey)

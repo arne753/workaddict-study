@@ -22,6 +22,7 @@ type Message = {
 const retention = 7 * 24 * 60 * 60 * 1000
 const retryWindow = 15 * 60 * 1000
 export const loginPattern = /^[a-z0-9][a-z0-9-]{0,38}$/
+const githubPeerPattern = new RegExp(loginPattern.source, 'i')
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export const api = '/api/messages'
 const payloadLimit = 16_384
@@ -191,11 +192,14 @@ async function route(request: Request, { DB: db, INGRESS }: Env, authenticate: (
   if (body === 'too_large') return reject(413, 'payload_too_large')
   if (!reading && !body) return reject(400, 'invalid_message')
   const requestedPeer = reading ? url.searchParams.get('peer') : body?.peer
-  if (typeof requestedPeer !== 'string' || !loginPattern.test(requestedPeer) || requestedPeer === publicLogin(member, member.login)) {
+  const peerPattern = 'accounts' in member ? githubPeerPattern : loginPattern
+  if (typeof requestedPeer !== 'string' || !peerPattern.test(requestedPeer)) {
     return reject(400, 'invalid_peer')
   }
+  const peerLogin = requestedPeer.toLowerCase()
+  if (peerLogin === publicLogin(member, member.login)) return reject(400, 'invalid_peer')
   const { workspace, login } = member
-  const peer = 'accounts' in member ? member.accounts.find((account) => account.login === requestedPeer)?.id : requestedPeer
+  const peer = 'accounts' in member ? member.accounts.find((account) => account.login === peerLogin)?.id : peerLogin
   if (!peer || ('hash' in member && !await db.prepare('SELECT 1 FROM members WHERE workspace = ? AND login = ? AND enabled = 1')
     .bind(workspace, peer).first())) return reject(404, 'not_found')
   if (body) return sending ? send(db, member, peer, body, testClock ?? Date.now(), testClock) : markRead(db, member, peer, body, testClock)
