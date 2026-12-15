@@ -2,7 +2,7 @@
 
 ## GitHub App messaging release candidate — 2026-12-15
 
-- Connect the approved messaging drawer to the signed-in GitHub App identity through a separate Worker and D1. The release is gated on private-sandbox acceptance and production configuration; synthetic keys never authenticate to this service.
+- Connect the approved messaging drawer to the signed-in GitHub App identity through a separate Worker and D1. The release uses owner-authorized automated integration plus hosted sandbox cleanup and production configuration; synthetic keys never authenticate to this service. Real two-account acceptance remains unverified.
 
 ## Messaging and Dashboard refinement — 2026-12-14
 

@@ -3,8 +3,8 @@
 ## GitHub App messaging release candidate — December 15, 2026
 
 - The separate service exchanges the existing GitHub App user token for a one-minute messaging lease after checking the App installation, private repository, and writable collaborator roster. The delivery database contains numeric GitHub account IDs, not GitHub or messaging credentials. The normal Pages build stays disabled without its production Worker setting.
-- The dedicated sandbox Worker and D1 are deployed. The candidate has not been activated in production; real two-account acceptance and exact-head PR evidence are still required.
-- See `DEPLOYMENT.md` for the two real-sandbox sign-ins, verification and activation/rollback gates. Do not treat synthetic previews, mock tests or a management credential as real two-account acceptance.
+- The dedicated sandbox Worker and D1 are deployed. The owner authorized automated production-path integration for this release only; real two-account acceptance remains unverified.
+- See `DEPLOYMENT.md` for the release gates, independent messaging kill switch, and manual follow-up. Neither a synthetic preview nor a management credential proves a GitHub App sign-in.
 
 ## Messaging refinement — December 14, 2026
 

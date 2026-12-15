@@ -8,14 +8,17 @@ import { cleanupService, handle, type Env } from './index'
 
 const origin = 'https://app.example'
 const repo = 'study/sandbox'
+const secondRepo = 'study/other-sandbox'
 const branch = 'main'
 const fakeToken = (digit: string) => `ghu_${digit.repeat(36)}`
 const aliceKey = fakeToken('1')
 const bobKey = fakeToken('2')
 const otherKey = fakeToken('3')
+const guestKey = fakeToken('4')
 const viewer = (id: number, login: string, push = true) => ({ id, login, type: 'User', permissions: { push } })
 const alice = viewer(101, 'alice')
 const other = viewer(103, 'other')
+const guest = viewer(104, 'guest', false)
 let bob = viewer(102, 'bob')
 let db: DatabaseSync
 let env: Env
@@ -39,19 +42,23 @@ const github = vi.fn<typeof fetch>(async (url, init) => {
   const parsed = new URL(String(url))
   expect(parsed.origin).toBe('https://api.github.com')
   expect(init?.redirect).toBe('error')
+  expect(init?.cache).toBe('no-store')
   const token = new Headers(init?.headers).get('Authorization')
-  const actor = token === `Bearer ${aliceKey}` ? alice : token === `Bearer ${bobKey}` ? bob : token === `Bearer ${otherKey}` ? other : null
+  const actors = new Map([[aliceKey, alice], [bobKey, bob], [otherKey, other], [guestKey, guest]])
+  const actor = token?.startsWith('Bearer ') ? actors.get(token.slice(7)) : undefined
   if (!actor) return new Response(null, { status: 401 })
   if (parsed.pathname === '/user/installations') return Response.json({ installations: [
     { app_slug: slug, account: { login: 'study' }, repository_selection: 'selected', suspended_at: null },
   ] })
   if (parsed.pathname === '/user') return Response.json(actor)
-  if (parsed.pathname === `/repos/${repo}`) return Response.json({ id: 501, full_name: repo, private: privateRepo,
-    permissions: { push: !revoked || actor.id !== bob.id } })
-  if (parsed.pathname.startsWith(`/repos/${repo}/git/ref/heads/`)) return branchPresent
+  const target = [repo, secondRepo].find((name) => parsed.pathname === `/repos/${name}` || parsed.pathname.startsWith(`/repos/${name}/`))
+  if (!target) throw new Error('Unexpected GitHub endpoint')
+  if (parsed.pathname === `/repos/${target}`) return Response.json({ id: target === repo ? 501 : 502, full_name: target, private: privateRepo,
+    permissions: { push: actor.permissions.push } })
+  if (parsed.pathname.startsWith(`/repos/${target}/git/ref/heads/`)) return branchPresent
     ? Response.json({ ref: `refs/heads/${parsed.pathname.split('/heads/')[1]}`, object: { type: 'commit' } })
     : new Response(null, { status: 404 })
-  if (parsed.pathname.endsWith('/collaborators')) return Response.json([alice, ...(revoked ? [] : [bob]), other, viewer(104, 'guest', false)])
+  if (parsed.pathname === `/repos/${target}/collaborators`) return Response.json([alice, ...(revoked ? [] : [bob]), other, guest])
   throw new Error('Unexpected GitHub endpoint')
 })
 
@@ -64,9 +71,9 @@ function request(path: string, credential?: string, data?: unknown, requestOrigi
   }), env, github, () => current)
 }
 
-function exchange(secret: string, ref = branch) { return request('session', secret, { repo, branch: ref }) }
-async function lease(secret: string, ref = branch): Promise<string> {
-  const response = await exchange(secret, ref)
+function exchange(secret: string, ref = branch, target = repo) { return request('session', secret, { repo: target, branch: ref }) }
+async function lease(secret: string, ref = branch, target = repo): Promise<string> {
+  const response = await exchange(secret, ref, target)
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('no-store')
   return (await response.json()).session
@@ -76,13 +83,19 @@ const send = (peer: string, text = 'Synthetic note\n\n' + 'Long synthetic paragr
 
 beforeEach(() => {
   db = new DatabaseSync(':memory:')
+  db.function('unixepoch', (precision) => {
+    expect(precision).toBe('subsec')
+    return (current + 0.25) / 1000
+  })
   db.exec(readFileSync(new URL('../migrations/0001_messages.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/0002_binding.sql', import.meta.url), 'utf8'))
   db.exec("INSERT INTO messaging_binding VALUES (1, 'https://service.example')")
   const allowed = { limit: async () => ({ success: true }) }
   env = { DB: { prepare }, APP_ORIGIN: origin, SERVICE_ORIGIN: 'https://service.example', MESSAGING_ENABLED: 'true',
     GITHUB_APP_SLUG: 'workaddict-study', AUTH_INGRESS: allowed, INGRESS: allowed,
-    SESSION_SIGNING_KEY: 'a'.repeat(64), WORKSPACES: JSON.stringify([{ repo, branch, id: 501 }, { repo, branch: 'other-branch', id: 501 }]) }
+    SESSION_SIGNING_KEY: 'a'.repeat(64), WORKSPACES: JSON.stringify([
+      { repo, branch, id: 501 }, { repo, branch: 'other-branch', id: 501 }, { repo: secondRepo, branch, id: 502 },
+    ]) }
   current = Date.now()
   privateRepo = true
   slug = 'workaddict-study'
@@ -105,6 +118,8 @@ describe('GitHub App messaging service', () => {
     expect((await exchange(aliceKey, 'no-such-workspace')).status).toBe(403)
     expect((await request('session', aliceKey, { repo, branch, sender: 'bob' })).status).toBe(400)
     expect(github).not.toHaveBeenCalled()
+    expect((await exchange(fakeToken('9'))).status).toBe(401)
+    expect((await exchange(guestKey)).status).toBe(403)
     slug = 'not-the-study-app'
     expect((await exchange(aliceKey)).status).toBe(403)
     slug = 'workaddict-study'
@@ -115,33 +130,47 @@ describe('GitHub App messaging service', () => {
     expect((await exchange(aliceKey)).status).toBe(403)
   })
 
-  it('authenticates two accounts, deduplicates sends, isolates branches, and only lets the recipient clear unread', async () => {
+  it('authenticates two accounts, deduplicates sends, isolates repositories and branches, and protects receipts', async () => {
     const owner = await lease(aliceKey)
     const worker = await lease(bobKey)
     const outsider = await lease(otherKey)
-    const secondWorkspace = await lease(aliceKey, 'other-branch')
-    expect(github).toHaveBeenCalledTimes(20)
+    const otherBranch = await lease(aliceKey, 'other-branch')
+    const otherRepository = await lease(bobKey, branch, secondRepo)
+    expect(github).toHaveBeenCalledTimes(25)
     const message = send('bob')
     expect((await request('thread', owner, { ...message, sender: 'other' })).status).toBe(400)
     expect((await request('thread', owner, send('guest'))).status).toBe(404)
     expect(await (await request('thread', owner, message)).json()).toMatchObject({ sender: 'alice', recipient: 'bob', body: message.text })
     expect((await request('thread', owner, message)).status).toBe(200)
-    expect(await (await request('thread?peer=bob', secondWorkspace)).json()).toEqual({ messages: [] })
+    expect(await (await request('thread?peer=bob', otherBranch)).json()).toEqual({ messages: [] })
+    expect(await (await request('thread?peer=alice', otherRepository)).json()).toEqual({ messages: [] })
     expect(await (await request('thread?peer=bob', outsider)).json()).toEqual({ messages: [] })
+    const reply = { ...send('alice', 'Synthetic reply'), replyTo: message.id }
+    expect((await request('thread', outsider, reply)).status).toBe(409)
+    expect((await request('thread', otherRepository, reply)).status).toBe(409)
     expect(await (await request('thread?peer=alice', worker)).json()).toMatchObject({ messages: [{ id: message.id, unread: 1 }] })
     expect(await (await request('inbox', worker)).json()).toMatchObject({ login: 'bob', peers: [{ login: 'alice', unread: 1 }, { login: 'other', unread: 0 }] })
     await request('read', outsider, { peer: 'alice', ids: [message.id] })
+    await request('read', otherRepository, { peer: 'alice', ids: [message.id] })
     expect(await (await request('thread?peer=alice', worker)).json()).toMatchObject({ messages: [{ unread: 1 }] })
     await request('read', worker, { peer: 'alice', ids: [message.id] })
     expect(await (await request('thread?peer=alice', worker)).json()).toMatchObject({ messages: [{ unread: 0 }] })
-    const reply = { ...send('alice', 'Synthetic reply'), replyTo: message.id }
     expect((await request('thread', worker, reply)).status).toBe(200)
-    expect(github).toHaveBeenCalledTimes(20)
+    expect(await (await request('thread?peer=bob', owner)).json()).toMatchObject({
+      messages: expect.arrayContaining([expect.objectContaining({ id: reply.id, sender: 'bob', unread: 1 })]),
+    })
+    expect(github).toHaveBeenCalledTimes(25)
     expect(JSON.stringify(sqlArgs)).not.toContain('ghu_')
     expect(JSON.stringify(sqlArgs)).not.toContain('study-msg-v1')
     const stored = db.prepare('SELECT sender, recipient FROM messages ORDER BY sender').all()
     expect(stored).toEqual([{ sender: '101', recipient: '102' }, { sender: '102', recipient: '101' }])
     const expiry = Number(db.prepare('SELECT MAX(expires_at) AS expires_at FROM messages').get()?.expires_at)
+    current += 7 * 86_400_000 - 1
+    expect(expiry).toBe(current + 1)
+    const renewedWorker = await lease(bobKey)
+    expect((await (await request('thread?peer=alice', renewedWorker)).json()).messages).toHaveLength(2)
+    current += 1
+    expect(await (await request('thread?peer=alice', renewedWorker)).json()).toEqual({ messages: [] })
     await cleanupService(env, expiry)
     expect(db.prepare('SELECT count(*) AS total FROM messages').get()?.total).toBe(0)
   })
