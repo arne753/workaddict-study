@@ -51,13 +51,22 @@ import DashboardWrapped from '../wrapped/DashboardWrapped'
 import { WrappedTrophies } from '../wrapped/WrappedTrophies'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
-import { messagingPreviewMode } from '../messaging/client'
+import { MESSAGING_APP_ORIGIN } from '../../config/messaging'
+import { tokenKind } from '../auth/session'
+import { messagingPreviewMode, sessionMessagingClient } from '../messaging/client'
 import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
 import { memberName } from '../../domain/displayName'
 import './teamNow.css'
 
 export function DashboardPage() {
-  const { session } = useSessionData()
+  const { session, user } = useSessionData()
+  const access = useAccess({ enabled: false })
+  const liveClient = useMemo(() => session?.mode === 'github' && tokenKind(session.token) === 'app' &&
+    window.location.origin === MESSAGING_APP_ORIGIN ? sessionMessagingClient(session, user.login) : null, [session, user.login])
+  const denied = isStorageError(access.error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(access.error.kind)
+  if (liveClient && !denied) return <MessagePreview liveClient={liveClient} simulated={false}>
+    {(messages) => <TeamNow showPageHeader messages={messages} />}
+  </MessagePreview>
   if (session?.mode === 'demo' && messagingPreviewMode) {
     return <MessagePreview simulated={messagingPreviewMode === 'simulated'}>
       {(messages) => <TeamNow showPageHeader messages={messages} />}

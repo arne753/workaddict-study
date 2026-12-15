@@ -2,6 +2,12 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## GitHub App messaging release candidate — December 15, 2026
+
+- Verified the sandbox repository is private before provisioning its separate Free-tier Worker and D1. The hosted sandbox accepts preflights only from the registered Pages origin and rejects anonymous requests and synthetic keys. No production service or study data was accessed or changed.
+- Independent review flagged renewal against deleted refs, missing service and database binding checks, GitHub secondary rate-limit responses, and missing secret-file guards. The candidate requires the exact ref, binds leases and D1 to the Worker origin, handles throttling separately from denial, and ignores local secret files. The cleanup regression covers a missing origin and database marker together.
+- This candidate still needs two interactive GitHub App sign-ins in the private sandbox (owner and invited Worker), the resulting acceptance and overhead measurements, and exact-head CI and preview evidence in PR #25. The owner's earlier acceptance and the synthetic previews do not satisfy this release gate.
+
 ## Messaging refinement — December 14, 2026
 
 - The targeted synthetic browser case measures four trophy drops on the baseline and zero on the candidate across two Dashboard description saves and the following timer refreshes. Both used five GitHub requests. Raw timer blob revision changes had temporarily removed the verified result; the Dashboard now retains the confirmed same-account, workspace, roster and week result while still reconciling timer/history proof. Award scoring no longer keys off description-only blob revisions.

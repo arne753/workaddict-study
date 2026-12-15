@@ -9,7 +9,7 @@ import { advanceSimulation, isMessageAccessError, MessageError, newSend, synthet
 import { useMessagePoll } from './polling'
 
 type DrawerProps = {
-  simulated: boolean; account: SyntheticAccount; changeAccount: (account: SyntheticAccount) => void
+  live: boolean; simulated: boolean; account: SyntheticAccount; changeAccount: (account: SyntheticAccount) => void
   connected: boolean; connect: (key: string) => void; client: MessagingClient | null
   inbox?: Inbox; error?: string; accessDenied?: boolean; peer: string | null; pick: (peer: string | null) => void
   close: () => void; refresh: () => void; revision: number; scope: number; members: readonly Member[]
@@ -17,7 +17,7 @@ type DrawerProps = {
 }
 
 export default function MessageDrawer(props: DrawerProps) {
-  const { simulated, account, changeAccount, connected, connect, client, inbox, error, accessDenied, close, refresh, scope } = props
+  const { live, simulated, account, changeAccount, connected, connect, client, inbox, error, accessDenied, close, refresh, scope } = props
   const title = useId()
   const drawer = useRef<HTMLDialogElement>(null)
   const [advanceError, setAdvanceError] = useState(false)
@@ -46,11 +46,11 @@ export default function MessageDrawer(props: DrawerProps) {
         }}>Advance 7 days</button>
       </div>
       {advanceError && <p role="alert">Could not advance the preview clock.</p>}
-    </div> : connected && <div className="messages-test small row messages-test-controls">
+    </div> : !live && connected && <div className="messages-test small row messages-test-controls">
       <span>{inbox ? `Testing as ${inbox.login}` : 'Synthetic test account'}</span>
       <button className="btn btn-ghost btn-sm" type="button" onClick={() => connect('')}>Disconnect</button>
     </div>}
-    {!client ? <Connect connect={connect} /> : !inbox ? <div className="messages-list messages-empty" role={error ? 'alert' : 'status'}>
+    {!client && !live ? <Connect connect={connect} /> : !client || !inbox ? <div className="messages-list messages-empty" role={error ? 'alert' : 'status'}>
       <p>{error ?? 'Checking messages…'}</p>
       {error && !accessDenied && <button className="btn" type="button" onClick={refresh}>Try again</button>}
     </div> : <Conversations key={`${scope}:${inbox.login}`} {...props} client={client} inbox={inbox} />}
@@ -58,7 +58,7 @@ export default function MessageDrawer(props: DrawerProps) {
       <span>Messages expire after 7 days.</span>
       <details className="messages-privacy"><summary aria-label="Message privacy" title="Message privacy">ⓘ</summary>
         <p>{simulated ? 'Synthetic preview only. Use made-up text; messages are stored in this browser and are not private.'
-          : 'Only participants can read messages in the app. Infrastructure administrators can access stored messages. Messages are not end-to-end encrypted. Use made-up text in this preview.'}</p>
+          : `Only participants can read messages in the app. Infrastructure administrators can access stored messages. Messages are not end-to-end encrypted.${live ? '' : ' Use made-up text in this preview.'}`}</p>
       </details>
     </footer>
   </dialog>

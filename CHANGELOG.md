@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## GitHub App messaging release candidate — 2026-12-15
+
+- Connect the approved messaging drawer to the signed-in GitHub App identity through a separate Worker and D1. The release is gated on private-sandbox acceptance and production configuration; synthetic keys never authenticate to this service.
+
 ## Messaging and Dashboard refinement — 2026-12-14
 
 - Add sender-specific unread badges, scoped conversation drafts, multiline keyboard composition, and compact messaging in the isolated previews. Long messages are bounded by a 16 KiB request limit; retention stays at seven days.

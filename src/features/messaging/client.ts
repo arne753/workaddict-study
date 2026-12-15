@@ -1,5 +1,8 @@
+import { configuredMessagingOrigin } from '../../config/messaging'
+
 export const messagingPreviewMode = import.meta.env.MODE === 'study-preview' ? 'simulated'
   : import.meta.env.MODE === 'study-messaging-test' ? 'backend' : null
+export const messagingOrigin = configuredMessagingOrigin(import.meta.env.MODE, import.meta.env.VITE_MESSAGING_ORIGIN)
 
 const retention = 7 * 24 * 60 * 60 * 1000
 const storageKey = 'workaddict.syntheticMessaging.v1'
@@ -30,22 +33,23 @@ export class MessageError extends Error {
 export const isMessageAccessError = (error: unknown) =>
   error instanceof MessageError && [401, 403, 404].includes(error.status)
 
-export function backendClient(testKey: string): MessagingClient {
-  async function request<Result>(path: string, body?: unknown, signal?: AbortSignal): Promise<Result> {
-    if (messagingPreviewMode !== 'backend' || !/^wdm_test_[0-9a-f]{64}$/.test(testKey)) throw new MessageError(401)
-    const timeout = AbortSignal.timeout(10_000)
-    const response = await fetch(`/api/messages/${path}`, {
-      method: body === undefined ? 'GET' : 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { Authorization: `Bearer ${testKey}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (!response.ok) {
-      const seconds = Number(response.headers.get('Retry-After'))
-      throw new MessageError(response.status, seconds > 0 ? Math.max(1000, seconds * 1000) : undefined)
-    }
-    return response.json() as Promise<Result>
+async function requestJson<Result>(base: string, path: string, credential: string, body?: unknown, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(10_000)
+  const response = await fetch(`${base}/api/messages/${path}`, {
+    method: body === undefined ? 'GET' : 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { Authorization: `Bearer ${credential}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const seconds = Number(response.headers.get('Retry-After'))
+    throw new MessageError(response.status, seconds > 0 ? Math.max(1000, seconds * 1000) : undefined)
   }
+  return response.json() as Promise<Result>
+}
+
+type Transport = <Result>(path: string, body?: unknown, signal?: AbortSignal) => Promise<Result>
+function clientFrom(request: Transport): MessagingClient {
   return {
     inbox: (signal) => request('inbox', undefined, signal),
     thread: async (peer, signal) => (await request<{ messages: Message[] }>(`thread?peer=${encodeURIComponent(peer)}`, undefined, signal)).messages,
@@ -53,6 +57,47 @@ export function backendClient(testKey: string): MessagingClient {
     markRead: async (peer, ids, signal) => { await request('read', { peer, ids }, signal) },
     now: Date.now,
   }
+}
+
+export function backendClient(testKey: string): MessagingClient {
+  return clientFrom(async (path, body, signal) => {
+    if (messagingPreviewMode !== 'backend' || !/^wdm_test_[0-9a-f]{64}$/.test(testKey)) throw new MessageError(401)
+    return requestJson('', path, testKey, body, signal)
+  })
+}
+
+export function sessionMessagingClient(session: { token: string; repo: string; branch: string }, login: string): MessagingClient | null {
+  if (!messagingOrigin) return null
+  const base = messagingOrigin
+  type Lease = { session: string; expiresAt: number }
+  let lease: Lease | undefined
+  let issuing: Promise<Lease> | undefined
+  function acquire() {
+    if (lease && lease.expiresAt > performance.now() + 3000) return Promise.resolve(lease)
+    issuing ??= (async () => {
+      const start = performance.now()
+      const { token, repo, branch } = session
+      const result = await requestJson<{ session: string; login: string; expiresInMs: number }>(base, 'session', token, { repo, branch })
+      if (result.login !== login.toLowerCase() || !/^study-msg-v1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]{43}$/.test(result.session) ||
+          !Number.isSafeInteger(result.expiresInMs) || result.expiresInMs <= 0 || result.expiresInMs > 60_000) throw new MessageError(401)
+      lease = { session: result.session, expiresAt: start + result.expiresInMs }
+      return lease
+    })().finally(() => { issuing = undefined })
+    return issuing
+  }
+
+  return clientFrom(async (path, body, signal) => {
+    const current = await acquire()
+    signal?.throwIfAborted()
+    try { return await requestJson(base, path, current.session, body, signal) }
+    catch (error) {
+      if (!(error instanceof MessageError) || error.status !== 401) throw error
+      signal?.throwIfAborted()
+      if (lease === current) lease = undefined
+      const renewed = await acquire()
+      return requestJson(base, path, renewed.session, body, signal)
+    }
+  })
 }
 
 type SimulatedMessage = Message & { read: boolean }

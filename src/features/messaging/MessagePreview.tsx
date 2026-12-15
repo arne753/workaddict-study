@@ -2,16 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useState, 
 import { Icon } from '../../components/Icon'
 import { TipButton } from '../../components/InfoTip'
 import { useMembers } from '../data/hooks'
-import { backendClient, isMessageAccessError, MessageError, messagingPreviewMode, type Inbox, type MessagingClient, type SyntheticAccount,
+import { backendClient, isMessageAccessError, MessageError, messagingOrigin, messagingPreviewMode, type Inbox, type MessagingClient, type SyntheticAccount,
   simulatedClient, subscribeToSimulation } from './client'
 import { useMessagePoll } from './polling'
 import './messages.css'
 
-const MessageDrawer = messagingPreviewMode ? lazy(() => import('./MessageDrawer')) : null
+const MessageDrawer = messagingPreviewMode || messagingOrigin ? lazy(() => import('./MessageDrawer')) : null
 
 export type MessageControls = { header: ReactNode; member: (login: string, name: string) => ReactNode }
-export function MessagePreview({ simulated, children }: {
-  simulated: boolean; children: (controls: MessageControls) => ReactNode
+export function MessagePreview({ simulated, liveClient, children }: {
+  simulated: boolean; liveClient?: MessagingClient; children: (controls: MessageControls) => ReactNode
 }) {
   const [account, setAccount] = useState<SyntheticAccount>('you')
   const [key, setKey] = useState('')
@@ -19,12 +19,15 @@ export function MessagePreview({ simulated, children }: {
   const [revision, refresh] = useReducer((current: number) => current + 1, 0)
   const [scope, nextScope] = useReducer((current: number) => current + 1, 0)
   const { data: members } = useMembers()
-  const client = useMemo(() => simulated ? simulatedClient(account) : key ? backendClient(key) : null, [account, key, simulated])
+  const client = useMemo(() => liveClient ?? (simulated ? simulatedClient(account) : key ? backendClient(key) : null),
+    [account, key, simulated, liveClient])
   const [snapshot, setSnapshot] = useState<{ client: MessagingClient; inbox?: Inbox; error?: string; accessDenied?: boolean }>()
   const current = snapshot?.client === client ? snapshot : undefined
   const inbox = current?.inbox
   const verifiedCounts = !current?.error
-  const dashboardRoster = inbox?.dashboardRoster === 'study-demo'
+  const dashboardRoster = Boolean(liveClient) || inbox?.dashboardRoster === 'study-demo'
+  const denied = liveClient ? 'Messaging access is unavailable in this workspace.'
+    : 'Test access is no longer available. Disconnect and try another key.'
   const close = useCallback(() => setTarget(null), [])
   const changeAccount = (next: SyntheticAccount) => {
     setAccount(next)
@@ -41,7 +44,7 @@ export function MessagePreview({ simulated, children }: {
   useEffect(() => simulated ? subscribeToSimulation(refresh) : undefined, [simulated])
   function denyAccess() {
     if (client) setSnapshot((previous) => previous?.client === client
-      ? { client, accessDenied: true, error: 'Test access is no longer available. Disconnect and try another key.' } : previous)
+      ? { client, accessDenied: true, error: denied } : previous)
   }
   useMessagePoll(async (signal) => {
     if (!client) return
@@ -53,7 +56,7 @@ export function MessagePreview({ simulated, children }: {
         const accessDenied = isMessageAccessError(error)
         setSnapshot((previous) => ({ client, accessDenied,
           inbox: !accessDenied && previous?.client === client ? previous.inbox : undefined,
-          error: accessDenied ? 'Test access is no longer available. Disconnect and try another key.' : 'Messages are temporarily unavailable.',
+          error: accessDenied ? denied : 'Messages are temporarily unavailable.',
         }))
       }
       return error instanceof MessageError && error.status === 429 ? error.retryAfterMs : undefined
@@ -82,7 +85,7 @@ export function MessagePreview({ simulated, children }: {
       },
     })}
     {target && MessageDrawer && <Suspense fallback={<div className="visually-hidden" role="status">Opening messages…</div>}>
-      <MessageDrawer simulated={simulated} account={account} changeAccount={changeAccount}
+      <MessageDrawer live={Boolean(liveClient)} simulated={simulated} account={account} changeAccount={changeAccount}
         connected={Boolean(key)} connect={connect} client={client} inbox={inbox} error={current?.error} accessDenied={current?.accessDenied}
         peer={target.peer} pick={(peer) => setTarget({ peer })} close={close} refresh={refresh} revision={revision}
         scope={scope} members={dashboardRoster ? members ?? [] : []} denyAccess={denyAccess} />

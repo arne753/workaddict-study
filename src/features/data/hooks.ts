@@ -595,10 +595,11 @@ export function useSetMarkAiEntries(feedback?: MutationFeedback<void>) {
  * The current user's role and permissions. Until it is loaded, the user is treated as a worker
  * (least privilege); the storage layer enforces the same checks on every write.
  */
-export function useAccess() {
+export function useAccess({ enabled = true }: { enabled?: boolean } = {}) {
   const { adapter, user } = useSessionData()
   const { data, isPending, isError, error } = useQuery({
     queryKey: keys.access,
+    enabled,
     queryFn: () => adapter.getAccess(),
     refetchInterval: HISTORY_POLL_MS,
     refetchIntervalInBackground: false,

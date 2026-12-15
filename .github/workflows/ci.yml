@@ -33,12 +33,14 @@ jobs:
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
       - run: npm exec -- tsc --project messaging-test/tsconfig.json
+      - run: npm exec -- tsc --project messaging/tsconfig.json
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Verify browsers and package the isolated synthetic preview
         env:
           VITE_GITHUB_APP_CLIENT_ID: ''
           VITE_GITHUB_APP_SLUG: ''
           VITE_LOGIN_HELPER_URL: ''
+          VITE_MESSAGING_ORIGIN: ''
         run: |
           npm run build
           STUDY_BROWSER=webkit STUDY_BENCH_WRAPPED_RELEASE=1 node scripts/benchmark-study.mjs
