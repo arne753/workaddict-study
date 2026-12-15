@@ -2,6 +2,11 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Messaging conversation recovery — December 15, 2026
+
+- The owner confirmed the inbox and individual icons worked but opening a thread did not. The original production handler returned 400 to a fixture whose Dashboard peer login used GitHub's mixed-case spelling. The same D1 binding and query succeeded for a lowercase peer. Verified both applied migrations, required columns and indexes, and the query plan on production and sandbox using schema metadata and `EXPLAIN` only.
+- The fix accepts ASCII case variants for GitHub App peers, still requires a matching member of the signed roster and uses that member's immutable ID. The regression covers empty and existing threads, sends, replies and unread receipts; self, nonmember and invalid names still fail. The synthetic-key path and UI are unchanged.
+
 ## Messaging recovery — December 15, 2026
 
 - The owner confirmed the live inbox showed a temporary error and no eligible-member icons. The published frontend was current. Workerd reproduced a `TypeError` before the first GitHub fetch; the hosted sandbox lease route returned 503. With manual redirect handling, the same deliberately invalid credential reached GitHub and returned 401. Workerd and regression tests confirm redirects fail closed without following them.
