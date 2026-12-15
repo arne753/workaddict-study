@@ -24,6 +24,7 @@ export interface MessagingClient {
   send(input: SendMessage): Promise<Message>
   markRead(peer: string, ids: string[], signal?: AbortSignal): Promise<void>
   now(): number
+  pollDelay?(interval: number): number
 }
 
 export class MessageError extends Error {
@@ -52,6 +53,7 @@ async function requestJson<Result>(base: string, path: string, credential: strin
 type Transport = <Result>(path: string, body?: unknown, signal?: AbortSignal) => Promise<Result>
 function clientFrom(transport: Transport): MessagingClient {
   const cooldowns = new Map<'read' | 'send', { status: number; until: number }>()
+  let reducedReadsUntil = 0
   const request: Transport = async (path, body, signal) => {
     signal?.throwIfAborted()
     const bucket = path === 'thread' && body !== undefined ? 'send' : 'read'
@@ -60,6 +62,9 @@ function clientFrom(transport: Transport): MessagingClient {
     if (remaining && remaining.until > now) throw new MessageError(remaining.status, remaining.until - now)
     try { return await transport(path, body, signal) }
     catch (error) {
+      if (bucket === 'read' && error instanceof MessageError && error.status === 429) {
+        reducedReadsUntil = performance.now() + 10 * 60_000
+      }
       if (error instanceof MessageError && error.retryAfterMs) {
         const until = performance.now() + error.retryAfterMs
         if (until > (cooldowns.get(bucket)?.until ?? 0)) cooldowns.set(bucket, { status: error.status, until })
@@ -73,6 +78,7 @@ function clientFrom(transport: Transport): MessagingClient {
     send: (body) => request('thread', body),
     markRead: async (peer, ids, signal) => { await request('read', { peer, ids }, signal) },
     now: Date.now,
+    pollDelay: (interval) => performance.now() < reducedReadsUntil ? interval * 2.5 : interval,
   }
 }
 

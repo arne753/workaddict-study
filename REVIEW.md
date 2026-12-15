@@ -5,6 +5,7 @@
 ## Faster messaging sync — December 15, 2026
 
 - Approximate daily Worker traffic for nine users: ~20,000 requests for five hours on the Dashboard, half an hour in the inbox and half an hour in a thread per user; ~85,000 for eight continuous hours in threads. Includes lease exchange, typical preflights and a send/read allowance. Four-second threads and 20-second companion inbox checks avoid exceeding 100,000 requests under that heavy scenario. Other Workers share the limit; D1 use also depends on thread history and message volume. No paid services enabled.
+- Shared-IP or other throttling invokes Retry-After and relaxes polling for ten minutes (4→10 seconds for threads and 20→50 for companion inboxes). Read receipts invalidate older inbox requests and trigger an authoritative refresh rather than subtracting from a possibly newer count.
 
 ## Messaging conversation recovery — December 15, 2026
 

@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
-import { MessageError } from './client'
+import { MessageError, type MessagingClient } from './client'
 
 export const messagingPollMs = { dashboard: 20_000, inbox: 10_000, thread: 4_000 }
 
 export function useMessagePoll(
-  update: (signal: AbortSignal) => Promise<void>, delay: number, enabled: boolean, revision: number, scope: unknown,
+  update: (signal: AbortSignal) => Promise<void>, delay: number, enabled: boolean, revision: number,
+  scope: Pick<MessagingClient, 'pollDelay'> | null,
 ) {
   const poll = useEffectEvent(update)
-  const interval = useEffectEvent(() => delay)
+  const interval = useEffectEvent(() => scope?.pollDelay?.(delay) ?? delay)
   const inFlight = useRef<Promise<void> | null>(null)
   const refresh = useRef<() => void>(null)
 

@@ -2,7 +2,7 @@
 
 ## Faster messaging sync — 2026-12-15
 
-- Refresh messaging every 20 seconds on the Dashboard, 10 seconds in the inbox and 4 seconds in an open conversation. Pause hidden tabs, reuse the current lease, and update unread badges as soon as the read is acknowledged.
+- Refresh messaging every 20 seconds on the Dashboard, 10 seconds in the inbox and 4 seconds in an open conversation. Pause hidden tabs, reuse the current lease, slow down on throttling, and reconcile unread badges immediately after a read is acknowledged.
 
 ## Messaging conversation recovery — 2026-12-15
 

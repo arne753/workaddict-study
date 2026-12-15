@@ -25,6 +25,7 @@ export function MessagePreview({ simulated, liveClient, children }: {
   const inboxRevision = useRef(0)
   const current = snapshot?.client === client ? snapshot : undefined
   const inbox = current?.inbox
+  const verifiedCounts = !current?.error
   const dashboardRoster = Boolean(liveClient) || inbox?.dashboardRoster === 'study-demo'
   const denied = liveClient ? 'Messaging access is unavailable in this workspace.'
     : 'Test access is no longer available. Disconnect and try another key.'
@@ -52,14 +53,8 @@ export function MessagePreview({ simulated, liveClient, children }: {
     setSnapshot((previous) => previous?.client === client
       ? { client, accessDenied: true, error: denied } : previous)
   }
-  function acknowledgeRead(peer: string, count: number) {
+  function acknowledgeRead() {
     inboxRevision.current++
-    setSnapshot((previous) => {
-      if (previous?.client !== client || !previous?.inbox) return previous
-      const peers = previous.inbox.peers.map((member) => member.login === peer.toLowerCase()
-        ? { ...member, unread: Math.max(0, member.unread - count) } : member)
-      return { ...previous, inbox: { ...previous.inbox, peers } }
-    })
     refresh()
   }
   useMessagePoll(async (signal) => {
@@ -80,7 +75,7 @@ export function MessagePreview({ simulated, liveClient, children }: {
     }
   }, target && !target.peer ? messagingPollMs.inbox : messagingPollMs.dashboard, Boolean(client) && !current?.accessDenied, revision, client)
 
-  const unread = inbox?.peers.reduce((count, peer) => count + peer.unread, 0) ?? 0
+  const unread = verifiedCounts ? inbox?.peers.reduce((count, peer) => count + peer.unread, 0) ?? 0 : 0
   const label = unread ? `Messages, ${unread} unread` : 'Messages'
   return <>
     {children({
@@ -92,7 +87,7 @@ export function MessagePreview({ simulated, liveClient, children }: {
       member: (login, name) => {
         const peer = dashboardRoster ? inbox?.peers.find((member) => member.login === login.toLowerCase()) : undefined
         if (!peer) return null
-        const count = peer.unread
+        const count = verifiedCounts ? peer.unread : 0
         return <TipButton className="btn btn-ghost btn-icon messages-member" data-unread={count > 0 || undefined}
           tip={`Message ${name}${count ? `, ${count} unread` : ''}`}
           aria-haspopup="dialog" onClick={() => open(peer.login)}>

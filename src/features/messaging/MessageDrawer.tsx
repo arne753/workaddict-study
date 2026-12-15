@@ -13,7 +13,7 @@ type DrawerProps = {
   connected: boolean; connect: (key: string) => void; client: MessagingClient | null
   inbox?: Inbox; error?: string; accessDenied?: boolean; peer: string | null; pick: (peer: string | null) => void
   close: () => void; refresh: () => void; revision: number; scope: number; members: readonly Member[]
-  denyAccess: () => void; acknowledgeRead: (peer: string, count: number) => void
+  denyAccess: () => void; acknowledgeRead: () => void
 }
 
 export default function MessageDrawer(props: DrawerProps) {
@@ -103,7 +103,7 @@ function Conversations({ client, inbox, peer, pick, error, refresh, revision, si
     {!inbox.peers.length && <p className="messages-empty">No other members can receive messages yet.</p>}
     {inbox.peers.map((item) => {
       const person = member(item.login)
-      const count = item.unread
+      const count = error ? 0 : item.unread
       return <button key={item.login} className="btn messages-peer" type="button" data-unread={count > 0 || undefined}
         aria-label={count ? `${memberName(person)}, ${count} unread` : undefined}
         onClick={() => pick(item.login)}>
@@ -117,7 +117,7 @@ function Conversations({ client, inbox, peer, pick, error, refresh, revision, si
 
 function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, revision, state, patch, positions, generations, acknowledgeRead }: {
   client: MessagingClient; login: string; peer: Member; member: (login: string) => Member; back: () => void
-  denyAccess: () => void; refreshInbox: () => void; revision: number; acknowledgeRead: (peer: string, count: number) => void
+  denyAccess: () => void; refreshInbox: () => void; revision: number; acknowledgeRead: () => void
   state: Conversation; patch: (update: (last: Conversation) => Conversation) => void
   positions: RefObject<Map<string, number>>; generations: RefObject<Map<string, number>>
 }) {
@@ -150,7 +150,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
           const acknowledged = new Set(unread)
           patch((last) => ({ ...last, messages: last.messages?.map((message) =>
             acknowledged.has(message.id) ? { ...message, unread: 0 } : message) }))
-          acknowledgeRead(peer.login, unread.length)
+          acknowledgeRead()
         }
       } else if (unread.some((id) => !messages?.some((message) => message.id === id))) {
         refreshInbox()
