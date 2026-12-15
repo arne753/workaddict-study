@@ -58,7 +58,7 @@ export async function verifyMembership(workspace: Workspace, slug: string, token
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(8_000)])
   async function get<T>(path: string): Promise<T> {
     const response = await fetchFn(`https://api.github.com${path}`, {
-      redirect: 'error', signal: deadline, cache: 'no-store',
+      redirect: 'manual', signal: deadline, cache: 'no-store',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Workaddict-Study-Messaging' },
     })

@@ -2,6 +2,11 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Messaging recovery — December 15, 2026
+
+- The owner confirmed the live inbox showed a temporary error and no eligible-member icons. The published frontend was current. Workerd reproduced a `TypeError` before the first GitHub fetch; the hosted sandbox lease route returned 503. With manual redirect handling, the same deliberately invalid credential reached GitHub and returned 401. Workerd and regression tests confirm redirects fail closed without following them.
+- Verified the messaging-only database markers and schema, and checked real private-sandbox GitHub viewer, repository, branch and collaborator response shapes. The GitHub API schema confirms the expected App installation fields; successful verification of the deployed path with a real App token still needs the owner's retry. No study records or credentials were accessed or recorded.
+
 ## GitHub App messaging release candidate — December 15, 2026
 
 - Verified the sandbox repository is private before provisioning its separate Free-tier Worker and D1. Sandbox Worker version `c9936939-11df-4a50-844a-80cb2b588638` has the reviewed cleanup guard. The hosted sandbox accepts preflights only from the registered Pages origin and rejects anonymous requests and synthetic keys. No production service or study data was accessed or changed.

@@ -52,7 +52,7 @@ export default function MessageDrawer(props: DrawerProps) {
     </div>}
     {!client && !live ? <Connect connect={connect} /> : !client || !inbox ? <div className="messages-list messages-empty" role={error ? 'alert' : 'status'}>
       <p>{error ?? 'Checking messages…'}</p>
-      {error && !accessDenied && <button className="btn" type="button" onClick={refresh}>Try again</button>}
+      {error && !accessDenied && <button className="btn btn-sm" type="button" onClick={refresh}>Try again</button>}
     </div> : <Conversations key={`${scope}:${inbox.login}`} {...props} client={client} inbox={inbox} />}
     <footer className="messages-footer row small muted">
       <span>Messages expire after 7 days.</span>

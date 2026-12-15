@@ -41,7 +41,7 @@ function prepare(sql: string, args: (string | number | null)[] = []): Statement 
 const github = vi.fn<typeof fetch>(async (url, init) => {
   const parsed = new URL(String(url))
   expect(parsed.origin).toBe('https://api.github.com')
-  expect(init?.redirect).toBe('error')
+  expect(init?.redirect).toBe('manual')
   expect(init?.cache).toBe('no-store')
   const token = new Headers(init?.headers).get('Authorization')
   const actors = new Map([[aliceKey, alice], [bobKey, bob], [otherKey, other], [guestKey, guest]])
@@ -222,6 +222,15 @@ describe('GitHub App messaging service', () => {
     expect((await exchange(aliceKey)).status).toBe(403)
     current += 61_000
     expect((await request('inbox', owner)).status).toBe(401)
+  })
+
+  it('uses the Workers-compatible redirect mode and fails closed on a GitHub redirect', async () => {
+    github.mockImplementationOnce(async (_url, init) => {
+      expect(init?.redirect).toBe('manual')
+      return new Response(null, { status: 307, headers: { Location: 'https://other.example/redirected' } })
+    })
+    expect(await (await exchange(aliceKey)).json()).toEqual({ error: 'unavailable' })
+    expect(github).toHaveBeenCalledTimes(1)
   })
 
   it('treats a secondary-limit 403 as backoff, not revoked access', async () => {

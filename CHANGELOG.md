@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Messaging recovery — 2026-12-15
+
+- Fix a Cloudflare Worker runtime error that prevented GitHub App sessions from opening the messaging inbox. GitHub redirects still fail closed. Keep the inbox retry action compact.
+
 ## GitHub App messaging release candidate — 2026-12-15
 
 - Connect the approved messaging drawer to the signed-in GitHub App identity through a separate Worker and D1. The release uses owner-authorized automated integration plus hosted sandbox cleanup and production configuration; synthetic keys never authenticate to this service. Real two-account acceptance remains unverified.
