@@ -25,7 +25,58 @@ async function selectPeriod(page, name) {
   assert.match(await presetButton(page).innerText(), new RegExp(`^${name}`))
 }
 
+async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin }) {
+  const api = dashboardFixture()
+  const adminLogin = 'student-1'
+  api.admins.add(adminLogin)
+  api.putRaw(`timers/${adminLogin}.json`, JSON.stringify({
+    ...api.json('timers/student-2.json'), id: 'navigation-timer', login: adminLogin,
+    description: 'A deliberately long synthetic description in the running timer',
+  }))
+
+  for (const [login, manager] of [[adminLogin, true], ['student-2', false]]) {
+    const { context, page } = await visit(api, login, { locale: 'de-DE' })
+    try {
+      await page.clock.install({ time: dashboardDate })
+      await page.setViewportSize({ width: 1600, height: 800 })
+      await page.goto(`${origin}/#/dashboard`)
+      await heading(page, 'Übersicht').waitFor()
+      await page.locator('.header-timer').waitFor()
+      if (manager) await navigation(page).locator('[href="#/people"]').waitFor()
+      const expected = ['#/dashboard', '#/', '#/calendar', '#/stats',
+        ...(manager ? ['#/projects', '#/people'] : []), '#/settings']
+
+      for (const width of [1600, 1537, 1536, 1440, 1377, 1376, 1201, 1001, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: width === 320 ? 256 : 800 })
+        const nav = navigation(page)
+        const label = `${login} at ${width} CSS px`
+        assert.equal(await nav.count(), 1, label)
+        assert.equal(await nav.getAttribute('class'), width > 1376 ? 'nav' : 'bottom-nav', label)
+        assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+          expected, label)
+        assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'), '#/dashboard', label)
+        const clipped = await nav.locator('a').evaluateAll(links => links.filter(link => {
+          const { left, right, top, bottom, width, height } = link.getBoundingClientRect()
+          return left < -1 || right > innerWidth + 1 || top < -1 || bottom > innerHeight + 1 ||
+            document.elementFromPoint(left + width / 2, top + height / 2)?.closest('a') !== link
+        }).map(link => link.getAttribute('href')))
+        assert.deepEqual(clipped, [], `Every link fits and is clickable for ${label}`)
+        const overflow = await page.locator('.header').evaluate(header => header.scrollWidth - header.clientWidth)
+        assert(overflow <= 1, `Header must not cause horizontal page overflow for ${label}`)
+      }
+
+      await navigation(page).locator('[href="#/"]').click()
+      await navigation(page).locator('[href="#/dashboard"]').click()
+      await heading(page, 'Übersicht').waitFor()
+    } finally {
+      await context.close()
+    }
+  }
+  console.log('Responsive navigation: direct Dashboard, all manager and worker links, and no header overflow at 320–1600 CSS px')
+}
+
 export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout, mobile }) {
+  await verifyNavigation({ dashboardFixture, dashboardDate, visit, origin })
   const api = dashboardFixture()
   const adminLogin = 'student-1'
   const workerLogin = 'student-12'

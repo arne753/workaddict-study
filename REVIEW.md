@@ -2,6 +2,13 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Dashboard navigation — December 15, 2026
+
+- Reproduced in a fresh Playwright WebKit session on public release `1.0.0-study.0d050105`, using the in-memory demo only. With German labels, a running timer and a 1001 CSS-pixel viewport, the desktop header overflowed by 294 px; panning left the Dashboard link clipped at the left edge. The current public bundle already contains Dashboard. This reproduction does not depend on stale assets or Dashboard loading.
+- Synthetic browser verification covers the direct `/#/dashboard` route and every permitted navigation link for manager and Worker sessions from 320 to 1600 CSS px, including both sides of the layout breakpoint and widths representative of page zoom. Existing iPhone emulation also passes. This tests WebKit, not the reporter's macOS Safari profile or cache.
+- Linux WebKit exposed remaining header overflow at the first desktop width (1377 CSS px) in [CI run 49623791943](https://github.com/arne753/workaddict-study/actions/runs/49623791943). The follow-up reduces only header and link spacing near the desktop transition, keeps the 1377 px overflow assertion, and adds both sides of the compact-spacing cutoff to the test.
+- For PR #29 only, the owner authorized an independent fresh-context review in place of separate human GitHub approval. Exact-head CI, a matching isolated preview and all actual GitHub rules remain required.
+
 ## Faster messaging sync — December 15, 2026
 
 - Approximate daily Worker traffic for nine users: ~20,000 requests for five hours on the Dashboard, half an hour in the inbox and half an hour in a thread per user; ~85,000 for eight continuous hours in threads. Includes lease exchange, typical preflights and a send/read allowance. Four-second threads and 20-second companion inbox checks avoid exceeding 100,000 requests under that heavy scenario. Other Workers share the limit; D1 use also depends on thread history and message volume. No paid services enabled.
