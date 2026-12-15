@@ -5,7 +5,7 @@ const retention = 7 * 24 * 60 * 60 * 1000
 const storageKey = 'workaddict.syntheticMessaging.v1'
 export const syntheticAccounts = ['you', 'sam', 'kim', 'alex', 'riley'] as const
 export type SyntheticAccount = typeof syntheticAccounts[number]
-export type Inbox = { login: string; peers: { login: string; unread: number }[] }
+export type Inbox = { login: string; peers: { login: string; unread: number }[]; dashboardRoster?: 'study-demo' }
 export type Message = {
   id: string; sender: string; recipient: string; body: string
   sentAt: number; expiresAt: number; replyTo: string | null
@@ -24,11 +24,15 @@ export interface MessagingClient {
 }
 
 export class MessageError extends Error {
-  constructor(readonly status: number) { super('Messaging request failed') }
+  constructor(readonly status: number, readonly retryAfterMs = 60_000) { super('Messaging request failed') }
 }
+
+export const isMessageAccessError = (error: unknown) =>
+  error instanceof MessageError && [401, 403, 404].includes(error.status)
 
 export function backendClient(testKey: string): MessagingClient {
   async function request<Result>(path: string, body?: unknown, signal?: AbortSignal): Promise<Result> {
+    if (messagingPreviewMode !== 'backend' || !/^wdm_test_[0-9a-f]{64}$/.test(testKey)) throw new MessageError(401)
     const timeout = AbortSignal.timeout(10_000)
     const response = await fetch(`/api/messages/${path}`, {
       method: body === undefined ? 'GET' : 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
@@ -36,7 +40,10 @@ export function backendClient(testKey: string): MessagingClient {
       headers: { Authorization: `Bearer ${testKey}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-    if (!response.ok) throw new MessageError(response.status)
+    if (!response.ok) {
+      const seconds = Number(response.headers.get('Retry-After'))
+      throw new MessageError(response.status, seconds > 0 ? Math.max(1000, seconds * 1000) : undefined)
+    }
     return response.json() as Promise<Result>
   }
   return {
@@ -116,18 +123,20 @@ export function simulatedClient(login: SyntheticAccount): MessagingClient {
   return {
     inbox: async () => {
       const { data } = snapshot()
-      return { login, peers: syntheticAccounts.filter(eligible).map((peer) => ({
+      return { login, dashboardRoster: 'study-demo', peers: syntheticAccounts.filter(eligible).map((peer) => ({
         login: peer, unread: data.messages.filter((message) =>
           message.sender === peer && message.recipient === login && !message.read).length,
       })) }
     },
     thread: async (peer) => eligible(peer) ? snapshot().data.messages.filter(matches(peer)).slice(-100)
       .map((message) => ({ ...message, unread: Number(message.recipient === login && !message.read) })) : [],
-    send: async ({ id, peer, text, replyTo }) => {
-      if (!eligible(peer) || !text.trim() || text.length > 500) throw new MessageError(400)
+    send: async (input) => {
+      const { id, peer, text, replyTo } = input
+      if (!eligible(peer) || !text.trim() || text.includes('\0')) throw new MessageError(400)
+      if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 16_384) throw new MessageError(413)
       const { data, now } = snapshot()
       const existing = data.messages.find((message) => message.id === id)
-      if (existing && existing.sender === login && existing.recipient === peer && existing.body === text) return existing
+      if (existing && existing.sender === login && existing.recipient === peer && existing.body === text && existing.replyTo === replyTo) return existing
       if (existing || (replyTo && !data.messages.some((message) => matches(peer)(message) && message.id === replyTo))) {
         throw new MessageError(409)
       }

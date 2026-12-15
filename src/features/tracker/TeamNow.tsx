@@ -53,6 +53,7 @@ import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import { messagingPreviewMode } from '../messaging/client'
 import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
+import { memberName } from '../../domain/displayName'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -92,7 +93,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   useDashboardDiagnostics(adapter, showPageHeader)
   const members = useMemo(() => {
     const roster = new Map(lookups.members.map((member) => [member.login, member]))
-    roster.set(user.login, user)
+    if (!roster.has(user.login)) roster.set(user.login, user)
     return [...roster.values()]
   }, [lookups.members, user])
   const rows = useMemo(
@@ -202,7 +203,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
               project={lookups.project}
               trophies={trophies?.get(row.member.login.toLowerCase())}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
-              message={messages?.member(row.member.login)}
+              message={messages?.member(row.member.login, memberName(row.member))}
               onStop={setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
@@ -249,7 +250,10 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     )}
     {weeklyWrappedEnabled && showPageHeader && lookups.workspace
       ? <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready}
-          blocked={Boolean(error) || paused} paused={paused}>{renderTable}</DashboardWrapped>
+          blocked={Boolean(error) || paused} paused={paused}
+          unauthorized={[access.error, timers.error, history.error, lookups.error].some((failure) =>
+            isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
+          {renderTable}</DashboardWrapped>
       : renderTable()}
     </>
   )
@@ -295,11 +299,11 @@ function TeamNowRow({
           <Avatar member={member} />
           <div className="team-person-name">
             <div className="row">
-              <span className="team-login">{member.login}</span>
+            <span className="team-login" title={`@${member.login}`}>{memberName(member)}</span>
               {own && <span className="small muted">{t('study.you')}</span>}
               {message}
             </div>
-            {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} />}
+          {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
           </div>
         </div>
       </th>
@@ -327,7 +331,8 @@ function TeamNowRow({
         <span aria-label={t('study.periodDuration', { time: formatHM(row.periodMs) })}>
           {formatHM(row.periodMs)}
         </span>
-        <ProjectBreakdownBar login={member.login} durations={row.projectMs} total={row.periodMs} maximum={maxDuration} project={project} />
+        <ProjectBreakdownBar login={member.login} label={memberName(member)} durations={row.projectMs}
+          total={row.periodMs} maximum={maxDuration} project={project} />
       </td>
       {showActions && (
         <td role="cell" className="team-action-cell">

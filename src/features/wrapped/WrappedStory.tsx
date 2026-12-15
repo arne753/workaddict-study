@@ -1,5 +1,7 @@
 import { nlBE } from 'date-fns/locale'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
+import { memberName } from '../../domain/displayName'
+import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { weeklyWrapped, type WeeklyWrapped } from '../../domain/weeklyWrapped'
@@ -29,6 +31,9 @@ interface WrappedStoryProps {
 }
 
 export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, onClose, onOpen }: WrappedStoryProps) {
+  const { data: members } = useMembers()
+  const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
+  const ownName = display(login)
   const heading = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLElement>(null)
@@ -114,7 +119,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
     const info = recap.personal
     const subject = info.projects[0]
     const subjectName = subject ? projects.get(subject.id)?.name ?? copy.historicalProject(subject.id) : '—'
-    return { brand: copy.title, name: login, week: weekLabel, dates, duration: formatHM(info.ms),
+    return { brand: copy.title, name: ownName, week: weekLabel, dates, duration: formatHM(info.ms),
       durationLabel: copy.trackedTime,
       awards: info.awards.map((id) => wrappedAwardCopy[id].name), awardsLabel: copy.awardsTitle,
       stats: [{ label: copy.sessions, value: String(info.sessions) }, { label: copy.studyDays, value: String(info.activeDays) },
@@ -123,7 +128,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
         { label: copy.priorWeek, value: formattedChange(info.ms, info.previous) },
         { label: copy.topProject, value: subjectName }],
     }
-  }, [recap, login, weekLabel, dates, projects])
+  }, [recap, ownName, weekLabel, dates, projects])
   useEffect(() => {
     if (slide !== 'summary' || !posterData) return
     let active = true
@@ -185,7 +190,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
             recap.availability === 'ready' && !recap.team.ms ? copy.completionOnly : copy.personalEmpty}</p>
         </div> : slide === 'summary' && recap ? <div className="wrapped-summary">
           <div className="wrapped-poster-preview">
-            <p className="wrapped-eyebrow">✷ {copy.title}</p><h2>{login}</h2><p>{weekLabel} · {dates}</p>
+            <p className="wrapped-eyebrow">✷ {copy.title}</p><h2 title={`@${login}`}>{ownName}</h2><p>{weekLabel} · {dates}</p>
             <strong>{formatHM(recap.personal.ms)}</strong><p>{copy.trackedTime}</p>
             {posterData && <><dl>{posterData.stats.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               {posterData.awards.length > 0 && <p>{posterData.awards.join(' · ')}</p>}</>}
@@ -198,7 +203,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
             {!posterData && <p>{copy.shareNotVerified}</p>}
             {readyPoster?.file === null && <p role="status">{copy.posterFailed}</p>}
           </div>
-        </div> : recap && slide !== 'summary' ? <WrappedScenes slide={slide} recap={recap} login={login} zone={zone} dates={dates} project={project} /> : null}
+          </div> : recap && slide !== 'summary' ? <WrappedScenes slide={slide} recap={recap} login={login} zone={zone} dates={dates} project={project} display={display} /> : null}
       </div>
     </section>
     <footer className="wrapped-navigation">

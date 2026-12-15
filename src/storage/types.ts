@@ -45,6 +45,8 @@ export interface StudyHistorySnapshot {
   entries: TimeEntry[]
   timerRevision: string
   historyRevision?: number
+  preferenceRevision?: string
+  displayNameRevision?: string
 }
 
 export interface StudyTimerSnapshot {
@@ -121,6 +123,7 @@ export interface StorageAdapter {
   getProjectFavorites(): Promise<string[]>
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
+  setDisplayName(name: string | null, target?: string): Promise<string | null>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
   getWrappedTrophyRosterRevision(): number
   getWrappedTrophies(): Promise<{ weekId: string; historyRevision: number; rosterRevision: number;

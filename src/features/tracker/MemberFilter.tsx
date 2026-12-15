@@ -5,6 +5,7 @@ import { moveFocus } from '../../components/moveFocus'
 import { Popover } from '../../components/Popover'
 import { useI18n } from '../../i18n'
 import { useLookups } from '../data/hooks'
+import { memberName } from '../../domain/displayName'
 
 /** From this many members on, the list gets a search field. */
 const SEARCH_FROM = 8
@@ -24,7 +25,8 @@ export function MemberFilter({
   const [q, setQ] = useState('')
   const searchable = logins.length >= SEARCH_FROM
   const needle = q.trim().toLowerCase()
-  const visible = searchable ? logins.filter((l) => l.toLowerCase().includes(needle)) : logins
+  const visible = searchable ? logins.filter((login) => login.toLowerCase().includes(needle) ||
+    memberName(member(login)).toLowerCase().includes(needle)) : logins
   const label = t('entries.memberFilter')
 
   return (
@@ -75,7 +77,7 @@ export function MemberFilter({
                   onClick={() => pick(login)}
                 >
                   <Avatar member={member(login)} />
-                  <span className="segment-name">{login}</span>
+                  <span className="segment-name" title={`@${login}`}>{memberName(member(login))}</span>
                   {login === value && <Icon name="check" size={16} />}
                 </button>
               ))}

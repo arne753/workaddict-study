@@ -1,4 +1,5 @@
 import { newId } from '../domain/ids'
+import { displayNameKey, normalizeDisplayName } from '../domain/displayName'
 import { accessFor, can, isRole, type Action } from '../domain/permissions'
 import { isProjectAllowed } from '../domain/study'
 import { monthKey, monthKeysInRange } from '../domain/month'
@@ -60,6 +61,7 @@ export const PATHS = {
   entries: (login: string, month: string) => `entries/${login}/${month}.json`,
   timer: (login: string) => `timers/${login}.json`,
   preferences: (login: string) => `preferences/${login.toLowerCase()}.json`,
+  displayNames: 'preferences/workspace/display-names.json',
 }
 
 const ENTRY_PATH = /^entries\/([^/]+)\/(\d{4}-\d{2})\.json$/
@@ -329,6 +331,71 @@ export class RepoAdapter implements StorageAdapter {
     return { favoriteProjectIds: [...value], wrappedViews: decodeWrappedViews(raw.wrappedViews) }
   }
 
+  private async displayNameFile(files: Map<string, string>) {
+    const path = PATHS.displayNames
+    if (!files.has(path)) return { raw: {}, names: {} } as { raw: Record<string, unknown>; names: Record<string, unknown> }
+    const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+    const raw = await this.store.read<unknown>(path, files)
+    if (!record(raw) || (Object.hasOwn(raw, 'names') && !record(raw.names))) {
+      throw new StorageError('corruptData', 'Display names cannot be read', { path })
+    }
+    return { raw, names: (raw.names ?? {}) as Record<string, unknown> }
+  }
+
+  private async displayNamesAt(files: Map<string, string>) {
+    try {
+      const { names } = await this.displayNameFile(files)
+      return new Map(Object.entries(names).flatMap(([login, raw]) => {
+        const name = normalizeDisplayName(raw)
+        return isLogin(login) && name ? [[login.toLowerCase(), name] as const] : []
+      }))
+    } catch (error) {
+      if (!isStorageError(error, 'corruptData')) throw error
+      return new Map<string, string>()
+    }
+  }
+
+  async setDisplayName(name: string | null, target?: string): Promise<string | null> {
+    const me = (await this.assertWritable()).login.toLowerCase()
+    const login = target?.toLowerCase() ?? me
+    if (!isLogin(login)) throw new StorageError('invalid', 'Invalid workspace member')
+    const displayName = name === null ? null : normalizeDisplayName(name)
+    if (displayName === undefined) throw new StorageError('invalid', 'Use 1–40 letters, numbers, spaces or simple punctuation')
+    const path = PATHS.displayNames
+    const writes = new Map<string, unknown>()
+    await this.store.writeMany(writes, 'preferences: update display name', async (snapshot) => {
+      writes.clear()
+      if (login !== me && !await this.identity.isAdmin(true)) throw new StorageError('forbidden')
+      const [files, collaborators] = await Promise.all([
+        snapshot(), displayName || login !== me ? this.identity.listCollaborators({ all: true }) : null,
+        login === me ? this.identity.verifyWorkspace?.(true) : undefined,
+      ])
+      if (!collaborators && (displayName || login !== me)) throw new StorageError('forbidden', 'Workspace membership could not be verified')
+      const members = new Set([me, ...(collaborators ?? []).map((member) => member.login.toLowerCase())])
+      if (!members.has(login)) throw new StorageError('forbidden', 'Target is not a verified workspace member')
+      const { raw, names } = await this.displayNameFile(files)
+      if (displayName) {
+        const key = displayNameKey(displayName)
+        const known = new Set([...members, ...[...files.keys()].filter(isEntryPath).map(ownerOfPath),
+          ...[...files.keys()].filter(isTimerPath).map(ownerOfPath)])
+        const others = [...known].filter((other): other is string => other !== null && other.toLowerCase() !== login)
+        if (others.some((other) => displayNameKey(other) === key) ||
+          Object.entries(names).some(([other, value]) => {
+            const existing = normalizeDisplayName(value)
+            return other.toLowerCase() !== login && existing && displayNameKey(existing) === key
+          })) {
+          throw new StorageError('invalid', 'That name is already associated with another member')
+        }
+      }
+      if (displayName === null ? !Object.hasOwn(names, login) : names[login] === displayName) return
+      const updated = { ...names }
+      if (displayName === null) delete updated[login]
+      else updated[login] = displayName
+      writes.set(path, { ...raw, names: updated })
+    })
+    return displayName
+  }
+
   private async wrappedWorkspaceZone(files: Map<string, string>) {
     const decoded = workspaceCodec.decode(await this.store.read<unknown>(PATHS.workspace, files), PATHS.workspace)
     if (decoded.unreadable) throw new StorageError('corruptData', 'Workspace time zone cannot be read', { path: PATHS.workspace })
@@ -370,7 +437,7 @@ export class RepoAdapter implements StorageAdapter {
       this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true),
     ])
     if (!collaborators) throw new StorageError('unknown', 'Workspace collaborator list unavailable')
-    const zone = await this.wrappedWorkspaceZone(files)
+    const [zone, displayNames] = await Promise.all([this.wrappedWorkspaceZone(files), this.displayNamesAt(files)])
     const roster = new Map<string, Member>()
     for (const { login, avatarUrl, name } of collaborators) {
       if (isLogin(login)) roster.set(login.toLowerCase(), { login, avatarUrl, ...(name ? { name } : {}) })
@@ -378,12 +445,14 @@ export class RepoAdapter implements StorageAdapter {
     if (!roster.has(me.login.toLowerCase()) && isLogin(me.login)) roster.set(me.login.toLowerCase(), me)
     const members = await Promise.all([...roster.values()].sort((first, second) => first.login.localeCompare(second.login))
       .map(async (member) => {
+        const name = displayNames.get(member.login.toLowerCase())
+        const person = name ? { ...member, displayName: name } : member
         try {
           const { raw } = await this.readProjectFavorites(PATHS.preferences(member.login), files)
-          return { member, views: decodeWrappedViews(raw.wrappedViews) }
+          return { member: person, views: decodeWrappedViews(raw.wrappedViews) }
         } catch (error) {
           if (!isStorageError(error, 'corruptData')) throw error
-          return { member, views: null }
+          return { member: person, views: null }
         }
       }))
     return { zone, members }
@@ -482,7 +551,7 @@ export class RepoAdapter implements StorageAdapter {
       this.identity.listCollaborators(),
       this.store.listFiles(),
     ])
-    const rolesFile = await this.readFile(PATHS.roles, rolesCodec, files)
+    const [rolesFile, displayNames] = await Promise.all([this.readFile(PATHS.roles, rolesCodec, files), this.displayNamesAt(files)])
     const roles = rolesFile?.roles ?? {}
     const members = new Map<string, Member>()
     const owners = new Set<string>()
@@ -503,7 +572,10 @@ export class RepoAdapter implements StorageAdapter {
     if (admin) owners.add(me.login)
     else owners.delete(me.login)
     return {
-      members: [...members.values()].sort((a, b) => a.login.localeCompare(b.login)),
+      members: [...members.values()].sort((a, b) => a.login.localeCompare(b.login)).map((member) => {
+        const displayName = displayNames.get(member.login.toLowerCase())
+        return displayName ? { ...member, displayName } : member
+      }),
       owners,
       roles,
       configured: rolesFile !== null,
@@ -576,7 +648,9 @@ export class RepoAdapter implements StorageAdapter {
     const entries = await this.entriesAt(files)
     const previous = this.studyHistorySnapshot
     const historyRevision = previous?.entries === entries ? previous.historyRevision : (previous?.historyRevision ?? 0) + 1
-    const snapshot = { entries, historyRevision, timerRevision: timerRevision(files) }
+    const preferenceRevision = JSON.stringify([...files].filter(([path]) => /^preferences\/[a-z\d-]+\.json$/.test(path)).sort())
+    const displayNameRevision = files.get(PATHS.displayNames) ?? ''
+    const snapshot = { entries, historyRevision, preferenceRevision, displayNameRevision, timerRevision: timerRevision(files) }
     this.studyHistorySnapshot = { ...snapshot, files }
     return snapshot
   }

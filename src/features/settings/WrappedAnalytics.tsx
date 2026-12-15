@@ -74,7 +74,7 @@ export function WrappedAnalytics({ onAccessLost }: { onAccessLost: () => void })
             <thead><tr><th scope="col">Member</th><th scope="col">Status</th><th scope="col">First opened</th></tr></thead>
             <tbody>{report.rows.length ? report.rows.map(({ member, status, openedAt }) =>
               <tr key={member.login}>
-                <th scope="row"><span className="row"><Avatar member={member} />{member.name || member.login}</span></th>
+                <th scope="row"><span className="row" title={`@${member.login}`}><Avatar member={member} />{member.displayName || member.name || member.login}</span></th>
                 <td>{status === 'viewed' ? openedAt ? 'Viewed' : 'Viewed (legacy marker)' : status === 'notRecorded' ? 'Not recorded' : 'Unavailable'}</td>
                 <td>{openedAt ? <time dateTime={openedAt}>{times.format(new Date(openedAt))}</time> : status === 'viewed' ? 'Original time unknown' : '—'}</td>
               </tr>) : <tr><td colSpan={3}>No members match this filter.</td></tr>}</tbody>

@@ -37,8 +37,9 @@ const attempt = (peer: string, text = 'Can we compare practice questions?', atte
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec(readFileSync(new URL('../migrations/0001_messages.sql', import.meta.url), 'utf8'))
+  sqlite.exec(readFileSync(new URL('../migrations/0002_long_messages.sql', import.meta.url), 'utf8'))
   for (const [workspace, login, key] of [
-    ['study', 'sam', keys.sam], ['study', 'kim', keys.kim], ['study', 'alex', keys.alex],
+    ['synthetic-study', 'sam', keys.sam], ['synthetic-study', 'kim', keys.kim], ['synthetic-study', 'alex', keys.alex],
     ['elsewhere', 'sam', keys.other], ['elsewhere', 'riley', keys.outsider],
   ] as const) {
     sqlite.prepare('INSERT INTO members (workspace, login, key_hash) VALUES (?, ?, ?)')
@@ -51,22 +52,40 @@ beforeEach(() => {
 afterEach(() => sqlite.close())
 
 describe('isolated message API on SQLite', () => {
+  it('migrates existing message IDs, tenant, reply links and receipt timestamps unchanged', () => {
+    const previous = new DatabaseSync(':memory:')
+    try {
+      previous.exec(readFileSync(new URL('../migrations/0001_messages.sql', import.meta.url), 'utf8'))
+      previous.exec(`INSERT INTO members (workspace, login, key_hash) VALUES ('study', 'sam', 'a'), ('study', 'kim', 'b');
+        INSERT INTO messages VALUES ('study', 'parent', 'sam', 'kim', 'Note', 10, 100, NULL, 11),
+          ('study', 'child', 'kim', 'sam', 'Reply', 12, 102, 'parent', NULL);`)
+      const read = () => previous.prepare('SELECT * FROM messages ORDER BY sent_at').all()
+      const stored = read()
+      previous.exec(readFileSync(new URL('../migrations/0002_long_messages.sql', import.meta.url), 'utf8'))
+      expect(read()).toEqual(stored)
+      expect(previous.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+      previous.exec("DELETE FROM messages WHERE id = 'parent'")
+      expect(read()).toMatchObject([{ id: 'child', reply_to: null }])
+    } finally { previous.close() }
+  })
+
   it('authenticates bearer keys only and rejects cross-origin requests', async () => {
     expect((await request('inbox')).status).toBe(401)
     expect((await request('inbox', syntheticKey('0'))).status).toBe(401)
     expect((await request('thread', keys.sam, { ...attempt('kim'), sender: 'alex', role: 'admin' })).status).toBe(400)
     expect((await request('inbox', keys.sam, undefined, start, { Origin: 'https://other.example' })).status).toBe(403)
     expect((await request('thread', keys.sam, attempt('sam'))).status).toBe(400)
-    expect((await request('thread', keys.sam, attempt('kim', 'a'.repeat(501)))).status).toBe(400)
-    expect((await request('thread', keys.sam, attempt('kim', 'a'.repeat(5000)))).status).toBe(400)
+    expect((await request('thread', keys.sam, attempt('kim', 'é'.repeat(9000)))).status).toBe(413)
     const inbox = await request('inbox?login=alex&workspace=elsewhere', keys.sam)
     expect(inbox.headers.get('Cache-Control')).toBe('no-store')
     expect(inbox.headers.has('Access-Control-Allow-Origin')).toBe(false)
-    expect(await inbox.json()).toEqual({ login: 'sam', peers: [{ login: 'alex', unread: 0 }, { login: 'kim', unread: 0 }] })
+    expect(await inbox.json()).toEqual({ login: 'sam', dashboardRoster: 'study-demo', peers: [{ login: 'alex', unread: 0 }, { login: 'kim', unread: 0 }] })
+    expect(await (await request('inbox?workspace=synthetic-study', keys.other)).json())
+      .toEqual({ login: 'sam', peers: [{ login: 'riley', unread: 0 }] })
   })
 
   it('delivers once on retry, isolates workspaces and never exposes other participants’ history', async () => {
-    const message = attempt('kim', 'Quick note from Sam')
+    const message = attempt('kim', 'Quick note from Sam\n\n' + 'Long synthetic paragraph. '.repeat(220).trimEnd())
     const first = await request('thread', keys.sam, message)
     expect(first.status).toBe(200)
     expect(await first.json()).toMatchObject({ id: message.id, body: message.text, sender: 'sam', recipient: 'kim' })

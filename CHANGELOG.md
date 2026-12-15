@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Messaging and Dashboard refinement — 2026-12-14
+
+- Add sender-specific unread badges, scoped conversation drafts, multiline keyboard composition, and compact messaging in the isolated previews. Long messages are bounded by a 16 KiB request limit; retention stays at seven days.
+- Add editable workspace display names under Settings and owner controls in People without changing GitHub IDs, records, or permissions.
+- Keep confirmed Weekly Wrapped trophies visible during ordinary Dashboard refreshes and avoid recomputing awards for timer description-only changes.
+
 ## Isolated messaging prototype — 2026-12-14
 
 - Add one-to-one messages, unread badges, timestamped replies, and seven-day expiry to the synthetic Dashboard only. The existing timer, ranking, projects, and production login stay unchanged.

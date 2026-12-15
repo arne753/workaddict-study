@@ -21,6 +21,7 @@ const retryWindow = 15 * 60 * 1000
 const loginPattern = /^[a-z0-9][a-z0-9-]{0,38}$/
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const api = '/api/messages'
+const payloadLimit = 16_384
 const clock = `WITH time(now) AS (SELECT COALESCE(?, CAST(unixepoch('subsec') * 1000 AS INTEGER)))`
 const instant = '(SELECT now FROM time)'
 const actor = 'EXISTS (SELECT 1 FROM members WHERE workspace = ? AND login = ? AND key_hash = ? AND enabled = 1)'
@@ -29,6 +30,7 @@ const eligible = 'EXISTS (SELECT 1 FROM members WHERE workspace = ? AND login = 
 function json(status: number, data: unknown) {
   return Response.json(data, { status, headers: {
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+    ...(status === 429 ? { 'Retry-After': '60' } : {}),
   } })
 }
 
@@ -70,16 +72,17 @@ async function input(request: Request): Promise<Record<string, unknown> | null> 
       const { value, done } = await reader.read()
       if (done) break
       length += value.byteLength
-      if (length > 4096) {
+      if (length > payloadLimit) {
         await reader.cancel()
-        return null
+        throw new RangeError('payload_limit')
       }
       text += decoder.decode(value, { stream: true })
     }
     const data: unknown = JSON.parse(text + decoder.decode())
     return data !== null && typeof data === 'object' && !Array.isArray(data)
       ? data as Record<string, unknown> : null
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError && error.message === 'payload_limit') throw error
     return null
   }
 }
@@ -96,7 +99,7 @@ async function inbox(db: Env['DB'], { workspace, login, hash }: Member, testCloc
       ON unread.sender = peer.login
     WHERE peer.workspace = ? AND peer.login <> ? AND peer.enabled = 1 AND ${actor} ORDER BY peer.login`)
     .bind(testClock, workspace, login, workspace, login, workspace, login, hash).all<{ login: string; unread: number }>()
-  return json(200, { login, peers: peers.results })
+  return json(200, { login, peers: peers.results, ...(workspace === 'synthetic-study' ? { dashboardRoster: 'study-demo' } : {}) })
 }
 
 async function send(db: Env['DB'], { workspace, login, hash }: Member, peer: string,
@@ -104,7 +107,7 @@ async function send(db: Env['DB'], { workspace, login, hash }: Member, peer: str
   const { id, attemptedAt } = body
   const replyTo = body.replyTo ?? null
   const text = typeof body.text === 'string' ? body.text.trim() : ''
-  if (typeof id !== 'string' || !idPattern.test(id) || !text || text.length > 500 || text.includes('\0') ||
+  if (typeof id !== 'string' || !idPattern.test(id) || !text || text.includes('\0') ||
       typeof attemptedAt !== 'number' || !Number.isSafeInteger(attemptedAt) ||
       attemptedAt < now - retryWindow || attemptedAt > now + retryWindow ||
       (replyTo !== null && (typeof replyTo !== 'string' || !idPattern.test(replyTo))) ||
@@ -161,7 +164,11 @@ async function route(request: Request, { DB: db, INGRESS }: Env, testClock: numb
     return reject(429, 'slow_down')
   }
   if (path === `${api}/inbox`) return inbox(db, member, testClock)
-  const body = reading ? null : await input(request)
+  const body = reading ? null : await input(request).catch((error: unknown) => {
+    if (error instanceof RangeError && error.message === 'payload_limit') return 'too_large' as const
+    throw error
+  })
+  if (body === 'too_large') return reject(413, 'payload_too_large')
   if (!reading && !body) return reject(400, 'invalid_message')
   const peer = reading ? url.searchParams.get('peer') : body?.peer
   if (typeof peer !== 'string' || !loginPattern.test(peer) || peer === member.login) {

@@ -1,20 +1,22 @@
-import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Workspace } from '../../domain/types'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { publishedStudyWeek, wrappedWeekFromId, wrappedWeekId } from '../../domain/wrappedWeek'
+import { isStorageError } from '../../storage/errors'
 import { useSessionData } from '../auth/AuthContext'
 import { useMembers, useStudyTimerSnapshot, useTimerHistoryTransitionPending, type useAllEntries, type useTimers } from '../data/hooks'
 import WrappedEntry from './WrappedEntry'
 import { useWrappedReleaseClock } from './useWrappedReleaseClock'
 import { useWrappedViewed } from './useWrappedViewed'
 
-export default memo(function DashboardWrapped({ workspace, history, timers, ready, blocked, paused, children }: {
+export default memo(function DashboardWrapped({ workspace, history, timers, ready, blocked, unauthorized, paused, children }: {
   workspace: Workspace
   history: ReturnType<typeof useAllEntries>
   timers: ReturnType<typeof useTimers>
   ready: boolean
   blocked: boolean
+  unauthorized: boolean
   paused: boolean
   children: (trophies?: ReadonlyMap<string, readonly WrappedAward[]>) => ReactNode
 }) {
@@ -45,15 +47,17 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   const confirmedRecapTimers = recapTimers && timers.confirmed?.length === recapTimers.timers.length &&
     recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
       timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
-  const verified = ready && !blocked && !pendingRecapTimerChange && !dataProblem && Boolean(confirmedRecapTimers && matchingRecapHistory)
+  const safe = !unauthorized && !dataProblem
+  const verified = ready && !blocked && safe && !pendingRecapTimerChange && Boolean(confirmedRecapTimers && matchingRecapHistory)
   const { dataUpdatedAt: membersUpdatedAt } = useMembers({ enabled: false })
   const rosterRevision = adapter.getWrappedTrophyRosterRevision()
-  const { data: remote, isError: remoteFailed, refetch } = useQuery({
-    queryKey: ['wrapped-trophies', weekId, history.historyRevision, recapTimers?.timerEpoch, rosterRevision],
+  const awardTimers = recapTimers?.timers.map(({ login, id, start, projectId }) => JSON.stringify([login, id, start, projectId])).sort()
+  const { data: remote, error: remoteError, refetch } = useQuery({
+    queryKey: ['wrapped-trophies', zone, weekId, history.historyRevision, awardTimers, history.preferenceRevision, rosterRevision],
     queryFn: () => adapter.getWrappedTrophies(), enabled: false, retry: false, gcTime: 0,
   })
   useEffect(() => {
-    if (!verified || history.historyRevision === undefined) return
+    if (!verified || remote || history.historyRevision === undefined) return
     const calculate = () => { void refetch({ cancelRefetch: false }) }
     if (typeof window.requestIdleCallback === 'function') {
       const callback = window.requestIdleCallback(calculate, { timeout: 1000 })
@@ -61,11 +65,18 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     }
     const timeout = window.setTimeout(calculate, 0)
     return () => window.clearTimeout(timeout)
-  }, [verified, rosterRevision, membersUpdatedAt, weekId, history.historyRevision, history.dataUpdatedAt, recapTimers, refetch])
+  }, [verified, remote, history.historyRevision, history.dataUpdatedAt, membersUpdatedAt, refetch])
   const ownLogin = user.login.toLowerCase()
-  const snapshot = verified && !remoteFailed && remote?.weekId === weekId && remote.historyRevision === history.historyRevision &&
+  const canRetain = safe && !(isStorageError(remoteError) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(remoteError.kind))
+  const candidate = verified && !remoteError && remote?.weekId === weekId && remote.historyRevision === history.historyRevision &&
       remote.rosterRevision === rosterRevision
     ? remote : null
+  const scope = JSON.stringify([ownLogin, zone, weekId, rosterRevision])
+  const [confirmed, setConfirmed] = useState<{ adapter: typeof adapter; scope: string; snapshot: typeof candidate }>()
+  const previous = canRetain && confirmed?.adapter === adapter && confirmed.scope === scope ? confirmed.snapshot : null
+  if ((!canRetain || previous !== confirmed?.snapshot) && confirmed && !candidate) setConfirmed(undefined)
+  else if (candidate && candidate !== previous) setConfirmed({ adapter, scope, snapshot: candidate })
+  const snapshot = candidate ?? previous
   const trophies = useMemo(() => {
     const viewed = new Set(snapshot?.viewed)
     if (view.viewed) viewed.add(ownLogin)

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 export function useMessagePoll(
-  update: (signal: AbortSignal) => Promise<void>, delay: number, enabled: boolean, revision: number,
+  update: (signal: AbortSignal) => Promise<void | number>, delay: number, enabled: boolean, revision: number,
 ) {
   const callback = useRef(update)
   useEffect(() => { callback.current = update }, [update])
@@ -18,8 +18,8 @@ export function useMessagePoll(
       if (document.visibilityState === 'hidden') return
       const current = new AbortController()
       request = current
-      void callback.current(current.signal).finally(() => {
-        if (!current.signal.aborted) timer = setTimeout(refresh, delay)
+      void callback.current(current.signal).then((next) => {
+        if (!current.signal.aborted) timer = setTimeout(refresh, next ?? delay)
       })
     }
     refresh()

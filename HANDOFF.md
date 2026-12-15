@@ -1,5 +1,10 @@
 # Workaddict Study handoff
 
+## Messaging refinement — December 14, 2026
+
+- Continue owner evaluation using the two isolated links in `DEPLOYMENT.md`. Messaging stays disabled in the production build. One optional branch-scoped preference file holds display names, separate from favorites and Wrapped views; no study data migration is needed.
+- Trophy verification still reconciles timer/history revisions, but the Dashboard retains the confirmed same-week result while it waits. The award query only changes when scoring, roster, or viewed-state inputs change.
+
 ## Direct messaging prototype — December 14, 2026
 
 - The Dashboard header badge and member-row buttons open a lazy messaging drawer only in synthetic demo builds. The hosted Worker preview uses a dedicated test database and synthetic keys; the separate, network-blocked Pages preview simulates messages locally. No production rollout or GitHub credential exchange is included.

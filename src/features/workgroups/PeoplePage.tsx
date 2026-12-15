@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Avatar, Spinner } from '../../components/bits'
 import { Modal, useConfirm } from '../../components/Modal'
+import { memberName } from '../../domain/displayName'
 import { useToast } from '../../components/Toasts'
 import { newId } from '../../domain/ids'
 import { STUDY_ROLES } from '../../domain/permissions'
@@ -14,6 +15,7 @@ import { HelpButton } from '../help/Term'
 import { TeamHelper } from '../onboarding/TeamHelper'
 import { GroupChoices, GroupLabels } from './GroupChoices'
 import { useStudyManagement } from './useStudyManagement'
+import { DisplayNameEditor } from '../settings/DisplayNameEditor'
 import './management.css'
 
 type Editor =
@@ -29,10 +31,12 @@ export default function PeoplePage() {
   const setRole = useSetRole({ onSuccess: () => toast.info(t('roles.saved')), onError })
   const [picked, setPicked] = useState<string[]>([])
   const [editor, setEditor] = useState<Editor | null>(null)
+  const [rename, setRename] = useState<string | null>(null)
   if (workspace.isPending || team.isPending) return <Spinner label={t('common.loading')} />
   if (!workspace.data || !team.data) return <p role="alert">{t('study.loadWorkspaceError')}</p>
 
   const { members } = team.data
+  const renameMember = access.owner && canManage ? members.find(({ login }) => login === rename) : undefined
   const study = workspace.data.study ?? defaultAssignments(workspace.data)
   const canAssign = canManage && access.can('assignRoles')
   const selected = picked.filter((login) => members.some((member) => member.login === login))
@@ -160,7 +164,9 @@ export default function PeoplePage() {
                   <th scope="row">
                     <span className="row study-person">
                       <Avatar member={member} />
-                      <strong>{member.login}</strong>
+                       <strong title={`@${member.login}`}>{memberName(member)}</strong>
+                       {access.owner && canManage && <button className="btn btn-ghost btn-sm" type="button"
+                         aria-label={`Edit display name for ${member.login}`} onClick={() => setRename(member.login)}>Rename</button>}
                     </span>
                   </th>
                   <td>
@@ -339,6 +345,9 @@ export default function PeoplePage() {
           }}
         />
       )}
+      {renameMember && <Modal title="Edit display name" onClose={() => setRename(null)}>
+        <DisplayNameEditor key={renameMember.login} member={renameMember} manage onSaved={() => setRename(null)} />
+      </Modal>}
     </>
   )
 }

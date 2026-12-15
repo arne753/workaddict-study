@@ -5,6 +5,7 @@ import { FilterPicker } from '../../components/Pickers'
 import { StudyRangePicker } from '../../components/StudyRangePicker'
 import { useToast } from '../../components/Toasts'
 import { formatHM } from '../../domain/time'
+import { memberName } from '../../domain/displayName'
 import { EMPTY_WORKSPACE, type RunningTimer, type TimeEntry } from '../../domain/types'
 import { clipEntries, runningEntries } from '../../domain/intervals'
 import { inStudyScope, type StudyScope } from '../../domain/studyAnalytics'
@@ -122,7 +123,8 @@ export default function StatsPage() {
     ...entries.map(({ login }) => login),
     ...timers.map(({ login }) => login),
   ])].sort(), [lookups.members, entries, timers])
-  const memberOptions = memberLogins.map((login) => ({ id: login, label: login }))
+  const memberOptions = useMemo(() => memberLogins.map((login) => ({ id: login, label: memberName(lookups.member(login)) })),
+    [memberLogins, lookups])
   const noProject = t('common.noProject')
   const historicalProject = useCallback((id: string) => t('advancedStats.historicalProject', { id }), [t])
   const projectOptions = useMemo(() => {

@@ -14,6 +14,7 @@ import {
 } from '../../app/about'
 import { lazyWithReload } from '../../app/lazyPage'
 import { Avatar } from '../../components/bits'
+import { memberName } from '../../domain/displayName'
 import { Icon } from '../../components/Icon'
 import { LANGUAGES, setLanguage, useI18n, type Language } from '../../i18n'
 import type { TimeFormat } from '../../domain/time'
@@ -23,7 +24,7 @@ import { setTimeFormat, useTimeFormat } from '../../timeFormat'
 import { useSessionData } from '../auth/AuthContext'
 import { tokenKind } from '../auth/session'
 import { githubLinks } from '../onboarding/githubLinks'
-import { useAccess } from '../data/hooks'
+import { useAccess, useMembers } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
 import { downloadBackup } from '../export/backup'
 import { ProfilesSection } from '../profiles/ProfilesSection'
@@ -35,6 +36,7 @@ import { GitHubApiUsageSection } from './GitHubApiUsageSection'
 import { WorkspaceDiagnostics } from './WorkspaceDiagnostics'
 import { PrivateCacheSection } from './PrivateCacheSection'
 import { TimeZoneSection } from './TimeZoneSection'
+import { DisplayNameEditor } from './DisplayNameEditor'
 import './settings.css'
 
 const ImportWizard = lazyWithReload(() => import('../import/ImportWizard'))
@@ -42,6 +44,8 @@ const ImportWizard = lazyWithReload(() => import('../import/ImportWizard'))
 export default function SettingsPage() {
   const { t, lang } = useI18n()
   const { user, session, adapter } = useSessionData()
+  const roster = useMembers()
+  const member = roster.data?.find(({ login }) => login === user.login) ?? user
   const theme = useThemePref()
   const timeFormat = useTimeFormat()
   const stopOnClose = useStopOnClose()
@@ -117,11 +121,12 @@ export default function SettingsPage() {
             <span>{t('settings.user')}</span>
             <span className="row">
               <Avatar member={user} />
-              <strong>{user.login}</strong>
+              <strong title={`@${user.login}`}>{memberName(member)}</strong>
               <RoleBadge role={access.role} owner={access.owner} />
             </span>
           </div>
         </div>
+        {!adapter.readOnly && roster.data && <DisplayNameEditor key={user.login} member={member} />}
         <ProfilesSection />
       </section>
       {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
