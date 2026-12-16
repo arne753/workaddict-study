@@ -5,6 +5,7 @@ import { formatHM } from '../../domain/time'
 import { format } from '../../domain/zoned'
 import type { WeeklyWrapped, WrappedAward } from '../../domain/weeklyWrapped'
 import { wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
+import { Icon } from '../../components/Icon'
 import { formattedAward, formattedChange, wrappedPercent } from './wrappedFormatting'
 import { awardScene, type WrappedSlide } from './wrappedSlides'
 
@@ -50,12 +51,12 @@ function AwardScene({ award, login, zone, project, display }: {
     <p className="wrapped-eyebrow">{copy.awardKicker}</p>
     <h2>{name}</h2>
     <div className="wrapped-award-result">
-      <span className="wrapped-award-medal" aria-hidden="true">✷</span>
+      <span className="wrapped-award-medal" aria-hidden="true">{award.id === 'babbelaar' ? <Icon name="message" size={32} /> : '✷'}</span>
       <p className="wrapped-award-winner" title={`@${winner.login}`}>{display(winner.login)}{own && <small>{copy.you}</small>}</p>
       <p className="wrapped-award-stat">{score}</p>
       <p>{stat}{detail && <> · {detail}</>}</p>
     </div>
-    <p className="wrapped-muted">{rule}</p>
+    <p className="wrapped-muted">{own && award.id === 'babbelaar' ? 'Jij had deze week het meest te vertellen tijdens het studeren.' : rule}</p>
   </div>
 }
 

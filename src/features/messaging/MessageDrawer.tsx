@@ -25,7 +25,22 @@ export default function MessageDrawer(props: DrawerProps) {
     const dialog = drawer.current
     const trigger = document.activeElement as HTMLElement | null
     dialog?.showModal()
-    return () => { dialog?.close(); trigger?.focus({ preventScroll: true }) }
+    const viewport = window.visualViewport
+    const fit = () => {
+      if (!viewport) return
+      dialog?.style.setProperty('--messages-viewport-height', `${viewport.height}px`)
+      dialog?.style.setProperty('--messages-viewport-top', `${viewport.offsetTop}px`)
+      dialog?.toggleAttribute('data-short-viewport', viewport.height < 330)
+    }
+    fit()
+    viewport?.addEventListener('resize', fit)
+    viewport?.addEventListener('scroll', fit)
+    return () => {
+      viewport?.removeEventListener('resize', fit)
+      viewport?.removeEventListener('scroll', fit)
+      dialog?.close()
+      trigger?.focus({ preventScroll: true })
+    }
   }, [])
 
   return <dialog ref={drawer} className="messages-drawer" aria-labelledby={title} onCancel={(event) => { event.preventDefault(); close() }}>
@@ -130,6 +145,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
   const compose = useRef<HTMLTextAreaElement>(null)
   const formId = useId()
   const pinned = useRef<boolean | undefined>(undefined)
+  const historySize = useRef<{ width: number; height: number } | null>(null)
   const writing = useRef(false)
   const generation = () => generations.current.get(peer.login) ?? 0
   const advanceWrite = () => generations.current.set(peer.login, generation() + 1)
@@ -191,6 +207,18 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
   useEffect(() => {
     if (window.matchMedia('(pointer: fine)').matches) compose.current?.focus({ preventScroll: true })
   }, [])
+  useLayoutEffect(() => {
+    const history = list.current
+    if (!history || typeof ResizeObserver === 'undefined') return
+    const rememberSize = () => { historySize.current = { width: history.clientWidth, height: history.clientHeight } }
+    rememberSize()
+    const observer = new ResizeObserver(() => {
+      rememberSize()
+      if (pinned.current) history.scrollTop = history.scrollHeight
+    })
+    observer.observe(history)
+    return () => { historySize.current = null; observer.disconnect() }
+  }, [])
 
   async function send(attempt: Delivery) {
     if (writing.current || (attempt.retryAt ?? 0) > client.now()) return
@@ -236,6 +264,8 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
     </header>
     <div className="messages-history" ref={list} role="log" aria-label={`Messages with ${name}`} onScroll={(event) => {
       const view = event.currentTarget
+      const size = historySize.current
+      if (size && (size.width !== view.clientWidth || size.height !== view.clientHeight)) return
       const hadScrolledAway = pinned.current === false
       pinned.current = view.scrollHeight - view.clientHeight - view.scrollTop < 80
       if (pinned.current) positions.current.delete(peer.login)
@@ -261,7 +291,12 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
       })}
     </div>
     {away && <button type="button" className="btn btn-sm messages-latest" onClick={() => {
-      if (list.current) list.current.scrollTop = list.current.scrollHeight
+      if (!list.current) return
+      pinned.current = true
+      positions.current.delete(peer.login)
+      list.current.scrollTop = list.current.scrollHeight
+      setAway(false)
+      if (active.some((message) => message.unread)) refresh()
     }}>Jump to latest ↓</button>}
     {error && <div className="messages-feedback small" role="status">{error} <button className="btn btn-sm" type="button" onClick={refresh}>Retry</button></div>}
     {delivery?.error && <div className="messages-feedback small" role="alert">
@@ -285,6 +320,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
             patch((last) => ({ ...last, draft: value }))
           }} onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            if (window.matchMedia('(pointer: coarse)').matches) return
             event.preventDefault()
             event.currentTarget.form?.requestSubmit()
           }} />

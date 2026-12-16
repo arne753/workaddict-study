@@ -2,6 +2,12 @@
 
 **Routine development and deploys never touch production data.** The owner approved the December 5, 2026 cutover specifically; other production access or data changes require separate authorization. Use the [private synthetic sandbox](https://github.com/arne753/workaddict-study-sandbox) for live tests. See [REVIEW.md](REVIEW.md) for owner-reported versus independently verified results.
 
+## Wrapped, Statistics and mobile release
+
+1. Publish only through the source PR. Require green exact-head CI, a recorded independent review, and successful checks of the matching `study-synthetic-preview` artifact on the isolated preview origin. The preview must block API connections and use only synthetic data.
+2. Verify Dashboard navigation and trophy unlock, filtered exports, and the mobile browser matrix. Record browser emulation separately from physical device testing; do not claim real-device or live two-account messaging acceptance from these checks.
+3. If all gates pass, merge and verify the successful Pages run and the public app's About version in an in-memory demo against the merge commit. No migration, login-helper redeploy, messaging redeploy or production data access is needed. To roll back, revert the source PR and verify Pages again; do not revert workspace data.
+
 ## GitHub App messaging release gate
 
 For PR #25 only, the owner authorized automated production-path integration in place of manual two-account acceptance. Run `npm test -- messaging/src/index.test.ts`: the tests use the real messaging handler, lease signatures, and SQLite migrations, with isolated GitHub API responses for synthetic identities. This is not a real GitHub App sign-in test. Steps 2–3 still document the manual follow-up; hosted sandbox cleanup, independent review, exact-head CI and preview verification are required for release.

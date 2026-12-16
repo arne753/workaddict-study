@@ -119,7 +119,7 @@ export default function SettingsPage() {
           )}
           <div className="settings-row">
             <span>{t('settings.user')}</span>
-            <span className="row">
+            <span className="row settings-user">
               <Avatar member={user} />
               <strong title={`@${user.login}`}>{memberName(member)}</strong>
               <RoleBadge role={access.role} owner={access.owner} />

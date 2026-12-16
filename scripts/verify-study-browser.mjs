@@ -50,12 +50,13 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
         await page.setViewportSize({ width, height: width === 320 ? 256 : 800 })
         const nav = navigation(page)
         const label = `${login} at ${width} CSS px`
+        const collapsed = manager && width <= 560
         assert.equal(await nav.count(), 1, label)
         assert.equal(await nav.getAttribute('class'), width > 1376 ? 'nav' : 'bottom-nav', label)
-        assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
-          expected, label)
+        assert.deepEqual(await nav.locator('a:visible').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+          collapsed ? expected.slice(0, 4) : expected, label)
         assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'), '#/dashboard', label)
-        const clipped = await nav.locator('a').evaluateAll(links => links.filter(link => {
+        const clipped = await nav.locator('a:visible').evaluateAll(links => links.filter(link => {
           const { left, right, top, bottom, width, height } = link.getBoundingClientRect()
           return left < -1 || right > innerWidth + 1 || top < -1 || bottom > innerHeight + 1 ||
             document.elementFromPoint(left + width / 2, top + height / 2)?.closest('a') !== link
@@ -63,6 +64,11 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
         assert.deepEqual(clipped, [], `Every link fits and is clickable for ${label}`)
         const overflow = await page.locator('.header').evaluate(header => header.scrollWidth - header.clientWidth)
         assert(overflow <= 1, `Header must not cause horizontal page overflow for ${label}`)
+        if (collapsed) {
+          await nav.getByRole('button', { name: 'Mehr' }).click()
+          assert.deepEqual(await nav.getByRole('menuitem').evaluateAll(links => links.map(link => link.getAttribute('href'))), expected.slice(4), label)
+          await page.keyboard.press('Escape')
+        }
       }
 
       await navigation(page).locator('[href="#/"]').click()

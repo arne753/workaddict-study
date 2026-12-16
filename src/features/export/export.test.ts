@@ -4,9 +4,13 @@ import type { Locale } from 'date-fns'
 import { presetRange } from '../../domain/studyRange'
 import type { TimeFormat } from '../../domain/time'
 import type { TimeEntry, Workspace } from '../../domain/types'
+import { clipEntries, runningEntries } from '../../domain/intervals'
+import { finishedStats, withLiveStats } from '../stats/stats'
 import { csvDialect, reportCsv } from './csv'
 import { odsFiles, xml } from './ods'
+import { studyPdf } from './pdf'
 import { buildReport, cellValue, reportFileName, reportSheets, shortDateParts, type Report } from './report'
+import { buildStudyReport } from './studyReport'
 import { setDeviceZone, setTeamZone } from '../../timeZone'
 import { excelDate, xlsxDateFormat, xlsxTimeFormat, xlsxWorkbook } from './xlsx'
 
@@ -39,6 +43,51 @@ function entry(
 }
 
 const t = ((key: string) => key) as unknown as TFunction
+
+describe('Statistics snapshot export', () => {
+  it('uses the displayed range, member/project scope, live durations and elapsed analytics in every writer', async () => {
+    const zone = 'Europe/Brussels'
+    const clock = Date.parse('2026-10-25T09:00:05Z')
+    const range = { from: new Date('2026-10-24T22:00:00Z'), to: new Date('2026-10-25T22:59:59.999Z') }
+    const included = { ...entry(25, 2), start: '2026-10-24T21:59:59Z', end: '2026-10-25T01:00:01Z', description: '=study notes',
+      issueRef: 'owner/repo#42' }
+    const excluded = [{ ...included, id: 'outside-group', login: 'other', description: 'Excluded member' },
+      { ...included, id: 'other-project', projectId: 'other-project', description: 'Excluded project' }]
+    const timers = [{ id: 'timer', login: included.login, start: '2026-10-25T08:30:00Z', projectId: 'web', description: 'Current notes', tagIds: [] }]
+    const historical = clipEntries([included], range)
+    const live = clipEntries(runningEntries(timers, new Set(), clock), range)
+    const workspace = { ...ws, timeZone: zone }
+    const baseline = finishedStats(historical, range, workspace, 'day', 'No project')
+    const { summary, memberRows, projectRows, buckets } = withLiveStats(baseline, live, range, workspace, 'day', 'No project')
+    const reportTranslation = ((key: string) => key === 'exports.runningSession' ? 'Running' : key) as TFunction
+    const input = { t: reportTranslation, locale: enUS, timeFormat: '24h', filtersText: 'Group: synthetic group', charts: {}, summary,
+      analytics: { entries: [included, ...excluded], timers, range, zone, clock, projects: ws.projects,
+        scope: { members: new Set([included.login]), projects: new Set(['web']) } },
+      historical, live, period: 'custom', resolution: 'day', buckets, projects: projectRows, members: memberRows,
+      selectedMembers: [included.login], personName: () => 'Synthetic student', incomplete: false, includeInsights: true } satisfies Parameters<typeof buildStudyReport>[0]
+    const exported = buildStudyReport(input)
+    const sheets = reportSheets(exported)
+    const sheet = (name: string) => sheets.find((item) => item.name === name)!
+    const total = (columnIndex: number, name: string) => sheet(name).rows.reduce((sum, row) => sum + Number(cellValue(row[columnIndex]!)), 0)
+    expect(total(7, 'exports.entries')).toBeCloseTo(summary.totalMs / H, 12)
+    expect(total(1, 'stats.byProject')).toBeCloseTo(summary.totalMs / H, 12)
+    expect(total(2, 'stats.byMember')).toBeCloseTo(summary.totalMs / H, 12)
+    expect(total(1, 'exports.trend')).toBeCloseTo(summary.totalMs / H, 12)
+    expect(sheet('exports.histogram').rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(1)
+    const csv = reportCsv(exported)
+    expect(csv).toContain(`'=study notes,${(3 * H + 1000) / H},`)
+    expect(csv).toContain('Running')
+    expect(csv).not.toMatch(/Excluded|owner\/repo#42|meeting/)
+    const workbook = await xlsxWorkbook(exported)
+    expect(workbook.getWorksheet('exports.entries')?.getCell('H2').value).toBe((3 * H + 1000) / H)
+    expect(workbook.getWorksheet('exports.entries')?.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+    expect(odsFiles(exported).find(({ name }) => name === 'content.xml')?.data).toContain(`office:value="${(3 * H + 1000) / H}"`)
+    expect(studyPdf(exported).output()).toContain('(Running) Tj')
+    const partial = buildStudyReport({ ...input, incomplete: true })
+    expect(reportSheets(partial).find(({ name }) => name === 'exports.comparison')?.rows[0]?.slice(4)).toEqual(['', ''])
+    expect(reportCsv(buildStudyReport({ ...input, incomplete: true, includeInsights: false }))).toContain('advancedStats.incomplete')
+  })
+})
 
 function report(
   entries: TimeEntry[],

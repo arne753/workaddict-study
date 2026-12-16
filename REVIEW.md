@@ -2,6 +2,12 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+## Wrapped, export and mobile candidate — December 16, 2026
+
+- An independent reviewer examined the working candidate against base `bdc56c3`. They found no blocker in De Babbelaar's scoring or release gate. Follow-ups suppress provisional export deltas and label provisional CSVs, size the message drawer against the visual viewport in landscape, and retain focus after keyboard navigation in More.
+- Both Playwright matrices passed locally: 16 scenarios per engine (WebKit/iPhone and Chromium/Android emulation) with synthetic manager and Worker fixtures. The isolated local messaging matrix also passed in both engines, including portrait and simulated landscape keyboard occlusion and message delivery. No physical devices or live workspace were used.
+- Release evidence still requires successful exact-head CI and matched isolated Pages verification. App release assets do not read or write production data, deploy the login or messaging Worker, or migrate a database.
+
 ## Dashboard navigation — December 15, 2026
 
 - Reproduced in a fresh Playwright WebKit session on public release `1.0.0-study.0d050105`, using the in-memory demo only. With German labels, a running timer and a 1001 CSS-pixel viewport, the desktop header overflowed by 294 px; panning left the Dashboard link clipped at the left edge. The current public bundle already contains Dashboard. This reproduction does not depend on stale assets or Dashboard loading.

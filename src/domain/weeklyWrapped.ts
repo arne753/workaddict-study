@@ -47,19 +47,26 @@ interface WeeklyMeasurement {
   days: readonly StudyDay[]
   team: StudyActivity
   people: ReadonlyMap<string, StudyActivity>
-  completed: ReadonlyMap<string, { count: number; ms: number; longest: number }>
+  completed: ReadonlyMap<string, CompletedStudy>
 }
+
+interface CompletedStudy { count: number; ms: number; longest: number; characters: number }
+
+const FIRST_BABBELAAR_WEEK = '2026-12-14'
 
 function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calendar: readonly StudyDay[], zone: string): WeeklyMeasurement {
   const byLogin = new Map<string, StudySession[]>()
-  const completed = new Map<string, { count: number; ms: number; longest: number }>()
+  const completed = new Map<string, CompletedStudy>()
   for (const session of sessions) {
     if (!session.running && session.end >= week.start && session.end < week.end) {
       const duration = session.end - session.start
-      const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0 }
+      const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0, characters: 0 }
       total.count++
       total.ms += duration
       total.longest = Math.max(total.longest, duration)
+      if (week.key >= FIRST_BABBELAAR_WEEK && typeof session.description === 'string') {
+        total.characters += [...session.description.trim()].length
+      }
       completed.set(session.login, total)
     }
     if (session.end > week.start) {
@@ -201,7 +208,7 @@ export function wrappedRhythm(activity: StudyActivity, days: readonly StudyDay[]
 }
 
 export const WRAPPED_AWARDS = ['grinder', 'comeback', 'peakDay', 'earlyBird', 'nightOwl', 'recordBreaker',
-  'weekendWarrior', 'marathon', 'focusser', 'podiumKing', 'runnerUp', 'specialist'] as const
+  'weekendWarrior', 'marathon', 'focusser', 'podiumKing', 'runnerUp', 'specialist', 'babbelaar'] as const
 export type WrappedAwardId = typeof WRAPPED_AWARDS[number]
 
 export interface WrappedWinner {
@@ -290,6 +297,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
   }
   for (const [login, completed] of current.completed) {
     add('marathon', { login, score: completed.longest })
+    add('babbelaar', { login, score: completed.characters })
     if (completed.count >= 5 && (current.people.get(login)?.ms ?? 0) >= 10 * HOUR_MS) {
       add('focusser', { login, score: completed.ms / completed.count, actual: completed.ms, count: completed.count })
     }

@@ -31,21 +31,22 @@ function field(s: string, d: CsvDialect): string {
   return s.includes(d.delimiter) || /["\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export function sheetToCsv(sheet: Sheet, d: CsvDialect, zone?: string): string {
+export function sheetToCsv(sheet: Sheet, d: CsvDialect, zone?: string, exactHours = false): string {
   const lines = [sheet.columns.map((c) => field(c.header, d))]
   for (const row of sheet.rows) {
     lines.push(
       row.map((cell, i) => {
         const v = cellValue(cell)
+        if (v === '') return ''
         switch (cellKind(cell, sheet.columns[i]!)) {
           case 'date':
             return format(v as Date, 'yyyy-MM-dd', {}, zone)
           case 'time':
             return format(v as Date, 'HH:mm', {}, zone)
           case 'datetime':
-            return format(v as Date, 'yyyy-MM-dd HH:mm', {}, zone)
+            return format(v as Date, 'yyyy-MM-dd HH:mm:ss', {}, zone)
           case 'hours':
-            return (v as number).toFixed(2).replace('.', d.decimal)
+            return (exactHours ? String(v) : (v as number).toFixed(2)).replace('.', d.decimal)
           case 'percent':
             return `${((v as number) * 100).toFixed(1).replace('.', d.decimal)}%`
           case 'number':
@@ -65,7 +66,7 @@ export function sheetToCsv(sheet: Sheet, d: CsvDialect, zone?: string): string {
 
 /** The filtered entries only; CSV has no room for the summary and breakdown sheets. */
 export function reportCsv(r: Report): string {
-  return sheetToCsv(reportSheets(r)[1]!, csvDialect(r.locale), r.zone)
+  return sheetToCsv(reportSheets(r)[1]!, csvDialect(r.locale), r.zone, Boolean(r.studySheets))
 }
 
 export async function exportCsv(r: Report) {

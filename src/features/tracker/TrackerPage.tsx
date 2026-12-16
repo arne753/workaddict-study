@@ -94,7 +94,7 @@ export function TrackerPage() {
   })
   useEffect(() => {
     const el = sentinel.current
-    if (!el || exhausted || query.isFetching) return
+    if (!el || exhausted || query.isFetching || typeof IntersectionObserver === 'undefined') return
     const obs = new IntersectionObserver((items) => {
       if (items.some((i) => i.isIntersecting)) loadOlderRef.current()
     })

@@ -134,7 +134,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     await page.getByRole('menuitem', { name: 'CSV (entries only)' }).click()
     const downloaded = await pending
     assert.equal(downloaded.suggestedFilename(), 'time-report_2026-10-26_2026-11-01.csv')
-    assert.match(await readFile(await downloaded.path(), 'utf8'), /^2026-10-26,08:00,11:00,student-1.*Synthetic sessions/m)
+    assert.match(await readFile(await downloaded.path(), 'utf8'), /^2026-10-26 08:00:00,2026-10-26 11:00:00,student-1,student-1,.*Completed,Synthetic sessions,3,/m)
 
     await page.getByRole('button', { name: 'Export', exact: true }).click()
     const pendingPdf = page.waitForEvent('download')
@@ -143,7 +143,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     assert.equal(pdf.suggestedFilename(), 'time-report_2026-10-26_2026-11-01.pdf')
     const pdfText = await readFile(await pdf.path(), 'latin1')
     assert.ok(pdfText.startsWith('%PDF-'), 'PDF export writes a valid file header')
-    assert.ok(/\(10\/26\/2026\)\s+Tj[\s\S]{1,1500}?\(08:00[^\r\n()]{1,3}11:00\)\s+Tj/.test(pdfText),
+    assert.ok(/\(10\/26\/2026 08:00\)\s+Tj[\s\S]{1,1500}?\(10\/26\/2026 11:00\)\s+Tj/.test(pdfText),
       'PDF entry displays the workspace date and start–end times')
     console.log(JSON.stringify({ label: 'Advanced Statistics first render and cached interaction',
       coldAdvancedMs: Math.round(coldAdvanced), cachedGroupMs: Math.round(filterMs),

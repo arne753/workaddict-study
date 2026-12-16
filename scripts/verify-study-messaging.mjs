@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 
 const local = process.argv.includes('--local')
 const pages = local ? 'http://127.0.0.1:4174' : process.env.STUDY_MESSAGING_PAGES
@@ -90,11 +90,14 @@ if (pages) {
       const { preview } = await import('vite')
       server = await preview({ build: { outDir: 'dist-preview' }, preview: { host: '127.0.0.1', port: 4174, strictPort: true } })
     }
-    browser = await chromium.launch({ executablePath: process.env.STUDY_CHROME_PATH })
-    for (const mobile of [false, true]) for (const colorScheme of ['light', 'dark']) {
-      const layout = mobile ? 'mobile' : 'desktop'
+    const engine = process.env.STUDY_BROWSER === 'webkit' ? webkit : chromium
+    browser = await engine.launch({ executablePath: engine === chromium ? process.env.STUDY_CHROME_PATH : undefined })
+    const widths = process.env.STUDY_MOBILE_MATRIX === '1' ? [320, 375, 390, 430] : [1360, 390]
+    for (const width of widths) for (const colorScheme of ['light', 'dark']) {
+      const mobile = width !== 1360
+      const layout = mobile ? `mobile ${width}px` : 'desktop'
       const page = await browser.newPage({ locale: 'en-US', colorScheme, isMobile: mobile, hasTouch: mobile,
-        viewport: mobile ? { width: 390, height: 844 } : { width: 1360, height: 920 } })
+        viewport: { width, height: mobile ? 844 : 920 } })
       const external = []
       page.on('request', (request) => { if (!request.url().startsWith(pages)) external.push(request.url()) })
       const root = await page.goto(pages)
@@ -110,7 +113,7 @@ if (pages) {
       const drawer = page.getByRole('dialog', { name: 'Messages' })
       await drawer.getByText(/thermodynamics practice set/).first().waitFor()
       const bounds = await drawer.boundingBox()
-      assert.ok(mobile ? bounds.width === 390 : bounds.width >= 400 && bounds.width <= 450)
+      assert.ok(mobile ? bounds.width === width : bounds.width >= 400 && bounds.width <= 450)
       if (photos) await page.screenshot({ path: join(photos, `${layout}-${colorScheme}.png`), animations: 'disabled' })
 
       const composer = drawer.getByRole('textbox', { name: 'Message to sam' })
@@ -123,18 +126,74 @@ if (pages) {
       await composer.fill(long)
       await composer.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
       assert.equal(await composer.inputValue(), long, 'IME Enter must not send')
-      await composer.press('Enter')
+      if (mobile) {
+        await composer.press('Enter')
+        assert.equal(await composer.inputValue(), `${long}\n`, 'Touch Enter inserts a line break without sending')
+        await page.evaluate(() => {
+          Object.defineProperties(window.visualViewport, { height: { configurable: true, value: 420 }, offsetTop: { configurable: true, value: 64 } })
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        })
+        const composerBounds = await composer.boundingBox()
+        assert.ok(composerBounds.y >= 64 && composerBounds.y + composerBounds.height <= 484, 'Keyboard-sized visual viewport keeps the composer visible')
+        await drawer.getByRole('button', { name: 'Send', exact: true }).click()
+        await page.evaluate(() => {
+          delete window.visualViewport.height
+          delete window.visualViewport.offsetTop
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        })
+      } else await composer.press('Enter')
       const delivered = drawer.locator('.messages-bubble p').filter({ hasText: note }).first()
       await delivered.waitFor()
       assert.equal(await delivered.textContent(), long)
+      await drawer.locator('.messages-bubble').filter({ hasText: note }).first().getByRole('button', { name: 'Reply', exact: true }).waitFor({ state: 'attached' })
+      if (mobile && width === 390) {
+        await page.setViewportSize({ width: 844, height: 390 })
+        await composer.focus()
+        await page.evaluate(() => {
+          Object.defineProperties(window.visualViewport, { height: { configurable: true, value: 260 }, offsetTop: { configurable: true, value: 24 } })
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        })
+        for (const action of [composer, drawer.getByRole('button', { name: 'Send', exact: true })]) {
+          const bounds = await action.boundingBox()
+          assert.ok(bounds.y >= 24 && bounds.y + bounds.height <= 284, 'Landscape keyboard keeps both composer and Send visible')
+        }
+        await page.evaluate(() => {
+          delete window.visualViewport.height
+          delete window.visualViewport.offsetTop
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        })
+        await page.setViewportSize({ width, height: 844 })
+      }
       await drawer.getByRole('button', { name: 'Jump to latest ↓' }).waitFor({ state: 'hidden' })
       const history = drawer.getByRole('log')
-      await history.evaluate((view) => { view.scrollTop = 0 })
+      await page.waitForFunction(() => {
+        const view = document.querySelector('.messages-history')
+        if (!view || view.scrollHeight <= view.clientHeight) return false
+        if (document.querySelector('.messages-latest')) return true
+        view.scrollTop = 0
+        return false
+      })
       await drawer.getByRole('button', { name: 'Jump to latest ↓' }).waitFor()
       await composer.fill('Still reading this thread')
-      await composer.press('Enter')
-      await drawer.getByText('Still reading this thread', { exact: true }).waitFor({ state: 'attached' })
+      if (mobile) await drawer.getByRole('button', { name: 'Send', exact: true }).click()
+      else await composer.press('Enter')
+      const newBubble = history.locator('.messages-bubble').filter({ hasText: 'Still reading this thread' })
+      await newBubble.getByRole('button', { name: 'Reply', exact: true }).waitFor({ state: 'attached' })
       assert.ok(await history.evaluate((view) => view.scrollTop < 80), 'New messages must not pull the reader to the bottom')
+      if (mobile && width === 390 && colorScheme === 'light') {
+        await history.evaluate((view) => {
+          for (const paragraph of view.querySelectorAll('.messages-bubble > p')) Object.assign(paragraph.style, { maxHeight: '1em', overflow: 'hidden' })
+        })
+        await page.setViewportSize({ width, height: 1180 })
+        await page.waitForFunction(() => {
+          const view = document.querySelector('.messages-history')
+          return !!view && view.scrollHeight - view.clientHeight <= 1
+        })
+        const latest = drawer.getByRole('button', { name: 'Jump to latest ↓' })
+        await latest.click()
+        await latest.waitFor({ state: 'hidden' })
+        await page.setViewportSize({ width, height: 844 })
+      }
       await composer.fill('Draft stays in Sam’s conversation')
       await drawer.getByRole('button', { name: '← Conversations' }).click()
       await drawer.getByRole('button', { name: 'alex', exact: true }).click()

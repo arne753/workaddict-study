@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
 import { verifyStudyBrowser } from './verify-study-browser.mjs'
 import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
+import { verifyStudyMobile } from './verify-study-mobile.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
 import { verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
@@ -212,7 +213,10 @@ try {
         { ...browserOptions, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' }) })
   }
 
-  if (verifyCacheScope) {
+  if (process.env.STUDY_MOBILE_MATRIX === '1') {
+    const device = browsers.devices[engine === 'webkit' ? 'iPhone 13' : 'Pixel 7']
+    await verifyStudyMobile({ FakeGitHub, visit, origin, device })
+  } else if (verifyCacheScope) {
     await verifyStudyCacheIsolation({ FakeGitHub, visit, origin, dashboardDate })
   } else if (process.env.STUDY_BENCH_RESTART === '1') {
     await runRestart(samples, process.env.STUDY_BENCH_EXPECT_CACHE === '1')

@@ -339,6 +339,7 @@ export default function CalendarPage() {
             {t('study.syncError')}
           </p>
         )}
+        {view !== 'day' && <p className="calendar-scroll-hint small muted">{t('study.calendarScrollHint')}</p>}
         {query.isPending || timers.isPending ? (
           <Spinner label={t('common.loading')} />
         ) : view !== 'month' ? (
@@ -351,7 +352,7 @@ export default function CalendarPage() {
             renderSession={renderSession}
           />
         ) : (
-          <div className="calendar-month-scroll">
+          <div className="calendar-month-scroll" role="region" aria-label={t('study.month')} tabIndex={0}>
             <div className="calendar-grid calendar-month">
               {days.map((day) => (
                 <section
