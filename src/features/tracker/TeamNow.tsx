@@ -48,7 +48,8 @@ import { TipButton } from '../../components/InfoTip'
 import { ProjectBreakdownBar } from './ProjectBreakdownBar'
 import { useDashboardDiagnostics } from '../settings/useDashboardDiagnostics'
 import DashboardWrapped from '../wrapped/DashboardWrapped'
-import { WrappedTrophies } from '../wrapped/WrappedTrophies'
+import { LifetimeTrophies, WrappedTrophies } from '../wrapped/WrappedTrophies'
+import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import { MESSAGING_APP_ORIGIN } from '../../config/messaging'
@@ -152,7 +153,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     if (ok) discard.mutate({ login: timer.login, timerId: timer.id })
   }
 
-  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedAward[]>) => (
+  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => (
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
@@ -211,6 +212,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
               showActions={canAct}
               project={lookups.project}
               trophies={trophies?.get(row.member.login.toLowerCase())}
+              lifetime={lifetime?.get(row.member.login.toLowerCase())}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
               message={messages?.member(row.member.login, memberName(row.member))}
               onStop={setStopping}
@@ -278,6 +280,7 @@ function TeamNowRow({
   showActions,
   project,
   trophies,
+  lifetime,
   trophyZone,
   message,
   onStop,
@@ -292,6 +295,7 @@ function TeamNowRow({
   showActions: boolean
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
   trophies?: readonly WrappedAward[]
+  lifetime?: LifetimeTrophyCounts
   trophyZone: string
   message?: ReactNode
   onStop: (timer: RunningTimer) => void
@@ -309,6 +313,7 @@ function TeamNowRow({
           <div className="team-person-name">
             <div className="row team-member-line">
               <span className="team-login" title={`@${member.login}`}>{memberName(member)}</span>
+              {lifetime?.size ? <LifetimeTrophies counts={lifetime} name={memberName(member)} /> : null}
               {own && <span className="small muted">{t('study.you')}</span>}
               {message}
             </div>

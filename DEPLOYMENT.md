@@ -2,6 +2,10 @@
 
 **Routine development and deploys never touch production data.** The owner approved the December 5, 2026 cutover specifically; other production access or data changes require separate authorization. Use the [private synthetic sandbox](https://github.com/arne753/workaddict-study-sandbox) for live tests. See [REVIEW.md](REVIEW.md) for owner-reported versus independently verified results.
 
+## Lifetime Trophies release
+
+This is a Pages-only source release. Verify the count and breakdown in the isolated demo at desktop and mobile widths, and confirm the exact shipped version in the public demo after merge. No owner migration, production data probe, credential change or Worker deploy is needed. A source revert leaves the optional award ledger in place for the next compatible release.
+
 ## Wrapped, Statistics and mobile release
 
 1. Publish only through the source PR. Require green exact-head CI, a recorded independent review, and successful checks of the matching `study-synthetic-preview` artifact on the isolated preview origin. The preview must block API connections and use only synthetic data.

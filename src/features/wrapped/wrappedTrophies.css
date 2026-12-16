@@ -29,3 +29,24 @@
 @media (pointer: coarse) {
   .wrapped-trophy { min-height: 32px; }
 }
+
+.lifetime-trophies {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--warning-text);
+  background: none;
+  font-size: .73rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.lifetime-trophies:hover, .lifetime-trophies:focus-visible { background: var(--surface-2); }
+.lifetime-trophy-breakdown ul { list-style: none; padding: 0; margin: 4px 0 0; }
+.lifetime-trophy-breakdown li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
+@media (pointer: coarse) {
+  .lifetime-trophies { min-height: 32px; min-width: 32px; justify-content: center; }
+}

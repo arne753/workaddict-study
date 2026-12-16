@@ -989,6 +989,7 @@ const de: Resources = {
     calendarScrollHint: 'Wische oder scrolle durch die Tage, oder wähle „Tag“ für eine einzelne Spalte.',
     openTracker: 'Zeiterfassung öffnen',
     you: 'Du',
+    lifetimeTrophies: 'Gesammelte Trophäen',
     timerStatus: 'Status',
     periodStudy: 'Lernzeit',
     periodDuration: 'Lernzeit im Zeitraum: {{time}}',

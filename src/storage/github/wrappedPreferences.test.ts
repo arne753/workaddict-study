@@ -19,8 +19,11 @@ function fixture(repository = 'data') {
     { id: 'physics', name: 'Physics', color: '#8080ff', archived: false }, { id: 'math', name: 'Math', color: '#22aa99', archived: false },
   ] }))
   github.putRaw('roles.json', JSON.stringify({ roles: { carol: 'leader' } }))
-  const adapter = (token = 'worker-token', treeTtlMs = 0) => createGitHubAdapter({
-    token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn: github.fetch,
+  const adapter = (token = 'worker-token', treeTtlMs = 0, intercept?: (url: string) => Promise<void>) => createGitHubAdapter({
+    token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn: intercept ? async (url, init) => {
+      await intercept(String(url))
+      return github.fetch(url, init)
+    } : github.fetch,
     cache: createBlobCache({ persist: false }), sleep: async () => {}, treeTtlMs,
   })
   return { github, adapter }
@@ -238,4 +241,151 @@ it('projects only eligible Dashboard winners for the published week from shared 
   const corrected = await worker.listStudyHistory(true)
   expect(corrected.historyRevision).not.toBe(trophies?.historyRevision)
   await expect(worker.getWrappedTrophies()).resolves.toMatchObject({ historyRevision: corrected.historyRevision, awards: [], viewed: [] })
+})
+
+const ledgerPath = 'wrapped/awards.json'
+const weekWithBabbelaar = '2026-W51'
+
+function awardEntry(login: string, day: number, description = '') {
+  const start = `2026-12-${String(day).padStart(2, '0')}T08:00:00Z`
+  const end = start.replace('08:', '12:')
+  return { id: `${login}-${day}`, login, projectId: 'physics', start, end, description, tagIds: [], createdAt: start, updatedAt: end }
+}
+
+async function loadWrapped(client: ReturnType<ReturnType<typeof fixture>['adapter']>) {
+  await client.init()
+  await client.getWorkspace()
+  await client.listMembers()
+  await client.listStudyTimers()
+  await client.listStudyHistory(true)
+}
+
+it('confirms published awards atomically with the winner opening the current recap, not an archived recap', async () => {
+  const { github, adapter } = fixture()
+  const winner = adapter()
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([awardEntry('bob', 3), awardEntry('bob', 10)]))
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'], unknown: { keep: true } }))
+  await loadWrapped(winner)
+  const awardIds = (await winner.getWrappedTrophies())!.awards.map(({ id }) => id)
+  expect(awardIds.length).toBeGreaterThan(1)
+  await winner.recordWrappedViews({ [previous]: opened })
+  expect(github.files.has(ledgerPath)).toBe(false)
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw('workspace.json', JSON.stringify({ ...github.json('workspace.json') as Record<string, unknown>, unrelated: true }))
+  }
+  await winner.recordWrappedViews({ [latest]: opened })
+  expect(github.json(ledgerPath)).toEqual({ weeks: { [latest]: { bob: awardIds } } })
+  expect(github.messages).toEqual([writeMessage, writeMessage])
+  expect(github.json(preference)).toEqual({ favoriteProjectIds: ['physics'], unknown: { keep: true },
+    wrappedViews: { [previous]: opened, [latest]: opened } })
+  await winner.recordWrappedViews({ [latest]: later })
+  expect(github.messages).toHaveLength(2)
+})
+
+it('recovers current legacy openings, merges conflicts, and reloads confirmed history after the weekly reset', async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-21T06:05:00Z'))
+  const { github, adapter } = fixture()
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 10, 'older notes'), awardEntry('carol', 17, 'verified notes')]))
+  github.putRaw('preferences/carol.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened } }))
+  const observer = adapter()
+  await loadWrapped(observer)
+  await expect(observer.getWrappedTrophies(true)).resolves.toMatchObject({ weekId: weekWithBabbelaar, awards: [] })
+  expect(github.files.has(ledgerPath)).toBe(false)
+  github.putRaw('preferences/carol.json', JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened, [weekWithBabbelaar]: null } }))
+  await observer.listStudyHistory(true)
+  const concurrent = { weeks: { [previous]: { alice: ['specialist', 'futureCategory'] } }, extra: { preserve: true } }
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw(ledgerPath, JSON.stringify(concurrent))
+  }
+  const result = await observer.getWrappedTrophies(true)
+  const categories = result!.awards.map(({ id }) => id)
+  expect(categories).toContain('babbelaar')
+  const weeks = { ...concurrent.weeks, [weekWithBabbelaar]: { carol: categories } }
+  expect(github.json(ledgerPath)).toEqual({ ...concurrent, weeks })
+  const version = github.files.get(ledgerPath)?.sha
+  await observer.listStudyHistory(true)
+  await observer.getWrappedTrophies(true)
+  expect(github.files.get(ledgerPath)?.sha).toBe(version)
+  expect(github.messages.filter((message) => message === 'wrapped: confirm published weekly trophies')).toHaveLength(1)
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-28T06:05:00Z'))
+  const reloaded = adapter('owner-token')
+  await loadWrapped(reloaded)
+  await expect(reloaded.getWrappedTrophies(true)).resolves.toMatchObject({ weekId: '2026-W52', awards: [] })
+  await expect(reloaded.getLifetimeWrappedAwards()).resolves.toEqual(weeks)
+  const otherWorkspace = fixture('different-workspace').adapter()
+  await loadWrapped(otherWorkspace)
+  await expect(otherWorkspace.getLifetimeWrappedAwards()).resolves.toEqual({})
+})
+
+it('does not confirm a stale observed winner or replace an unreadable ledger', async () => {
+  const { github, adapter } = fixture()
+  const path = 'entries/carol/2026-12.json'
+  const entries = JSON.stringify([awardEntry('carol', 3), awardEntry('carol', 10)])
+  github.putRaw(path, entries)
+  github.putRaw('preferences/carol.json', JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  const observer = adapter()
+  await loadWrapped(observer)
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw(path, '[]')
+  }
+  await expect(observer.getWrappedTrophies(true)).resolves.toMatchObject({ confirmationPending: true })
+  expect(github.files.has(ledgerPath)).toBe(false)
+  github.putRaw(path, entries)
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: { [latest]: { carol: true } } }))
+  await observer.listStudyHistory(true)
+  await expect(observer.getWrappedTrophies(true)).resolves.toMatchObject({ viewed: ['carol'] })
+  await expect(observer.getLifetimeWrappedAwards()).resolves.toEqual({})
+  expect(github.json(ledgerPath)).toEqual({ weeks: { [latest]: { carol: true } } })
+})
+
+it('drops peer confirmation if the verified roster is lost during a conflict retry', async () => {
+  const { github, adapter } = fixture()
+  const carol = 'preferences/carol.json'
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 3), awardEntry('carol', 10)]))
+  github.putRaw(carol, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { [latest]: opened } }))
+  let newMarkerBlob: string | undefined
+  let refreshed = false
+  const observer = adapter('worker-token', 0, async (url) => {
+    if (!newMarkerBlob || !url.endsWith(`/git/blobs/${newMarkerBlob}`)) return
+    newMarkerBlob = undefined
+    github.collaboratorsForbidden = true
+    await observer.listMembers()
+    refreshed = true
+  })
+  await loadWrapped(observer)
+  expect(observer.canShowWrappedTrophies('Carol')).toBe(true)
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw(carol, JSON.stringify({ favoriteProjectIds: ['physics'], wrappedViews: { [latest]: opened } }))
+    newMarkerBlob = github.files.get(carol)?.sha
+  }
+  await expect(observer.getWrappedTrophies(true)).resolves.toBeNull()
+  expect(refreshed).toBe(true)
+  expect(github.files.has(ledgerPath)).toBe(false)
+  expect(observer.canShowWrappedTrophies('carol')).toBe(false)
+  expect(observer.canShowWrappedTrophies('Bob')).toBe(true)
+})
+
+it.each([true, false])('does not rescore an archived week on a cutoff conflict (changed scoring inputs: %s)', async (changed) => {
+  const beforeRelease = '2026-12-21T05:59:59.000Z'
+  vi.mocked(Date.now).mockReturnValue(Date.parse(beforeRelease))
+  const { github, adapter } = fixture()
+  const ledger = 'entries/bob/2026-12.json'
+  github.putRaw(ledger, JSON.stringify([awardEntry('bob', 3), awardEntry('bob', 10)]))
+  const winner = adapter()
+  await loadWrapped(winner)
+  const awards = (await winner.getWrappedTrophies())!.awards.map(({ id }) => id)
+  expect(awards.length).toBeGreaterThan(0)
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-21T06:00:00Z'))
+    if (changed) github.putRaw(ledger, JSON.stringify([awardEntry('bob', 3), awardEntry('bob', 11, 'changed after the cutoff')]))
+    else github.putRaw('preferences/carol.json', JSON.stringify({ favoriteProjectIds: [] }))
+  }
+  await winner.recordWrappedViews({ [latest]: beforeRelease })
+  expect(github.json(preference)).toMatchObject({ wrappedViews: { [latest]: beforeRelease } })
+  expect(github.json(ledgerPath)).toEqual(changed ? undefined : { weeks: { [latest]: { bob: awards } } })
 })

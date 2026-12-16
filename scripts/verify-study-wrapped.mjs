@@ -269,7 +269,9 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     await story.waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('wrapped-entry')), true)
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
-    assert.ok(api.messages.every((message) => message === 'preferences: record Weekly Wrapped openings'), 'Wrapped makes preference commits only')
+    assert.ok(api.messages.every((message) => ['preferences: record Weekly Wrapped openings', 'wrapped: confirm published weekly trophies'].includes(message)),
+      'Wrapped writes only opening preferences and the award ledger')
+    assert.equal(api.json('wrapped/awards.json')?.weeks?.['2026-W49'], undefined, 'Opening a historical recap does not confirm recreated awards')
     await page.reload()
     await replayButton(page).waitFor()
     console.log(JSON.stringify({ label: 'Wrapped cached history', ...cached, historyRequests: 0 }))
@@ -383,6 +385,8 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await installClock(anotherTab, release)
     await arrive(anotherTab, 'Dashboard', true, api, false)
     await freshButton(anotherTab).waitFor()
+    const member = (tab) => tab.locator('.team-person-cell').filter({ has: tab.locator('[title="@student-1"]') })
+    assert.equal(await member(anotherTab).locator('.wrapped-trophy').count(), 0, 'The newly published week remains locked until opening')
     await freshButton(page).focus()
     assert.equal(await freshButton(page).evaluate((entry) => entry.matches(':focus-visible')), true)
     await page.keyboard.press('Enter')
@@ -396,9 +400,23 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await story.waitFor({ state: 'hidden' })
     await replayButton(page).waitFor()
     assert.equal(await replayButton(page).evaluate((entry) => entry.classList.contains('wrapped-entry-replay')), true)
-    await page.reload()
-    await replayButton(page).waitFor()
     assert.equal(await freshButton(page).count(), 0)
+    const counter = member(page).getByRole('button', { name: /Lifetime trophies.*student-1/ })
+    const chips = member(page).locator('.wrapped-trophy')
+    await chips.first().waitFor()
+    const saved = () => api.json('wrapped/awards.json')?.weeks
+    for (let attempt = 0; attempt < 30 && !saved()?.['2026-W50']?.['student-1']; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    const savedWeeks = saved()
+    assert.equal(savedWeeks?.['2026-W50']?.['student-1']?.length, await chips.count(),
+      `The current opening must commit confirmed awards: ${JSON.stringify({ savedWeeks, opening: api.json('preferences/student-1.json'), commits: api.messages })}`)
+    const count = String(Object.values(savedWeeks).reduce((total, week) => total + (week['student-1']?.length ?? 0), 0))
+    await counter.filter({ hasText: new RegExp(`^${count}$`) }).waitFor()
+    assert.equal(await counter.innerText(), count, 'The current week may not count twice after it is saved')
+    await page.locator('.dashboard-head .range-trigger').click()
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    assert.equal(await counter.innerText(), count, 'Changing the Dashboard period does not change lifetime trophies')
     await replayButton(page).click()
     await story.getByRole('button', { name: ARCHIVE }).click()
     assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
@@ -408,6 +426,11 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
       window.dispatchEvent(new Event('pageshow'))
     }, Date.parse('2026-12-21T06:05:00Z'))
     await freshButton(page).waitFor()
+    await chips.first().waitFor({ state: 'hidden' })
+    assert.equal(await counter.innerText(), count, 'The Monday reset removes weekly chips without clearing confirmed lifetime awards')
+    await page.reload()
+    await freshButton(page).waitFor()
+    assert.equal(await counter.innerText(), count, 'Reloading after rollover reuses the saved lifetime total')
   } finally { await context.close() }
-  console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence and archive passed.')
+  console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence, archive and lifetime tally passed.')
 }

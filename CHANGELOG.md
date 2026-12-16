@@ -1,6 +1,11 @@
 # Study edition changelog
 
-## Development workflow — unreleased
+## Lifetime Trophies — unreleased
+
+- Show a compact lifetime trophy count beside each Dashboard member's name, with an accessible per-category breakdown. Keep weekly chips and winner-opening rules unchanged.
+- Preserve confirmed awards beyond the weekly reset. An older archive opening without a saved award result does not count as a confirmed win.
+
+## Development workflow — 2026-12-16
 
 - Run static and browser CI in parallel behind the same required check. Add focused synthetic regression commands and keep width-dependent messaging checks separate from the complete lifecycle.
 

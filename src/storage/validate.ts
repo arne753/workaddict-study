@@ -2,6 +2,7 @@ import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
 import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
+import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import {
   EMPTY_WORKSPACE,
   PROJECT_COLORS,
@@ -99,6 +100,17 @@ export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
   if (!isObject(raw) || !Object.hasOwn(raw, weekId)) return false
   const openedAt = raw[weekId]
   return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
+}
+
+export function decodeWrappedAwardFile(raw: unknown): { raw: Record<string, unknown>; weeks: WrappedAwardLedger } | null {
+  if (!isObject(raw) || !isObject(raw.weeks)) return null
+  for (const [id, week] of Object.entries(raw.weeks)) {
+    if (!isWrappedWeekId(id) || !isObject(week)) return null
+    for (const [login, awards] of Object.entries(week)) {
+      if (!isLogin(login) || login !== login.toLowerCase() || !isStringArray(awards)) return null
+    }
+  }
+  return { raw, weeks: raw.weeks as WrappedAwardLedger }
 }
 
 /**

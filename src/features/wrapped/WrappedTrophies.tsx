@@ -1,7 +1,10 @@
 import { memo } from 'react'
 import { Icon, type IconName } from '../../components/Icon'
 import { useTip } from '../../components/InfoTip'
-import type { WrappedAward, WrappedAwardId } from '../../domain/weeklyWrapped'
+import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
+import type { WrappedAward } from '../../domain/weeklyWrapped'
+import { WRAPPED_AWARDS, type WrappedAwardId } from '../../domain/wrappedAwardIds'
+import { useI18n } from '../../i18n'
 import { wrappedAwardCopy } from './wrappedCopy'
 import { formattedAward } from './wrappedFormatting'
 import './wrappedTrophies.css'
@@ -34,4 +37,25 @@ export const WrappedTrophies = memo(function WrappedTrophies({ awards, zone, pro
   return <div className="wrapped-trophies" lang="nl">
     {awards.map((award) => <Trophy key={award.id} award={award} zone={zone} project={project} nameOfWinner={nameOfWinner} />)}
   </div>
+})
+
+export const LifetimeTrophies = memo(function LifetimeTrophies({ counts, name }: { counts: LifetimeTrophyCounts; name: string }) {
+  const { t } = useI18n()
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0)
+  const breakdown = <div className="lifetime-trophy-breakdown">
+    <strong>{t('study.lifetimeTrophies')}</strong>
+    <ul lang="nl">
+      {WRAPPED_AWARDS.filter((id) => counts.has(id)).map((id) => <li key={id}>
+        <Icon name={appearances[id][0]} size={13} /><span>{wrappedAwardCopy[id].name}</span><span className="num">{counts.get(id)}</span>
+      </li>)}
+    </ul>
+  </div>
+  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(breakdown, { touch: 'tap', interactive: true })
+  return <>
+    <button type="button" className="lifetime-trophies" aria-label={`${t('study.lifetimeTrophies')} · ${name}: ${total}`}
+      ref={setTrigger} {...props} onClick={onTriggerClick}>
+      <Icon name="trophy" size={13} /><span className="num">{total}</span>
+    </button>
+    {tip}
+  </>
 })

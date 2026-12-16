@@ -1,5 +1,6 @@
 import { addDays, setHours, setMinutes, startOfDay } from 'date-fns'
 import { monthKey } from '../../domain/month'
+import { publishedStudyWeek, wrappedWeekId } from '../../domain/wrappedWeek'
 import {
   SCHEMA_VERSION,
   type RunningTimer,
@@ -130,10 +131,16 @@ class DemoFileStore extends MemoryFileStore {
 }
 
 export function createDemoAdapter() {
+  const now = Date.now()
+  const awardWeek = (offset: number) => wrappedWeekId(publishedStudyWeek(now, workspace.timeZone ?? 'UTC', offset))
   const files: Record<string, unknown> = {
     'tracker.json': { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOString() },
     'workspace.json': workspace,
     'roles.json': { roles: { alex: 'leader' } },
+    'wrapped/awards.json': { weeks: {
+      [awardWeek(1)]: { sam: ['grinder', 'peakDay'], kim: ['earlyBird'], alex: ['specialist'] },
+      [awardWeek(2)]: { sam: ['grinder'], you: ['focusser'] },
+    } },
   }
   for (const e of sampleEntries()) {
     const path = `entries/${e.login}/${monthKey(e.start)}.json`
