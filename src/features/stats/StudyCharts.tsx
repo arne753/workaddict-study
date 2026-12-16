@@ -9,6 +9,7 @@ import { format } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
 import { useMembers } from '../data/hooks'
 import { useWeekdays } from './useWeekdays'
+import { STUDY_DURATION_BINS } from './studyStats'
 
 const MEMBER_COLORS = ['#008777', '#bd4a8f', '#cb6300', '#3785c3']
 const MEMBER_LIMIT = MEMBER_COLORS.length
@@ -137,15 +138,13 @@ export function WeekdayChart({ weekdays, unit }: { weekdays: readonly { eligible
   </section>
 }
 
-const DURATION_BINS = ['< 15 min', '15–30 min', '30–60 min', '1–2 h', '2–3 h', '3–4 h', '4+ h']
-
 export function SessionChart({ lengths, unit }: { lengths: readonly number[]; unit: string }) {
   const { t, lang } = useI18n()
   const summary = useMemo(() => sessionMeasures(lengths), [lengths])
   const buckets = useMemo(() => studyHistogram(lengths), [lengths])
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
   const rows = buckets.map(({ count, ms }, index) => ({
-    label: DURATION_BINS[index]!, value: count, display: String(count),
+    label: STUDY_DURATION_BINS[index]!, value: count, display: String(count),
     detail: t('advancedStats.histogramDetail', { count, total: formatHM(ms), share: percent.format(lengths.length ? count / lengths.length : 0) }),
   }))
   return <section className="card study-insight" data-study-chart="sessions">

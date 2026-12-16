@@ -20,10 +20,10 @@
 }
 .messages-drawer {
   position: fixed;
-  inset: 14px 14px auto auto;
+  inset: calc(var(--messages-viewport-top, 0px) + 14px) 14px auto auto;
   margin: 0;
   width: min(440px, calc(100vw - 28px));
-  height: min(710px, calc(100dvh - 28px));
+  height: min(710px, calc(var(--messages-viewport-height, 100dvh) - 28px));
   max-width: none;
   max-height: none;
   padding: 0;
@@ -117,7 +117,19 @@
   box-shadow: 0 8px 26px #0003;
 }
 @media (max-width: 600px) {
-  .messages-drawer { inset: 0; width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .messages-drawer {
+    inset: var(--messages-viewport-top, 0) 0 auto;
+    width: 100%;
+    height: var(--messages-viewport-height, 100dvh);
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
   .messages-footer { padding-bottom: env(safe-area-inset-bottom); }
   .messages-compose textarea { font-size: 16px; }
+  .messages-close, .messages-thread-heading .btn, .messages-compose-row .btn { min-width: 44px; min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .messages-drawer[data-short-viewport]:has(.messages-compose textarea:focus) :is(.messages-test, .messages-footer) { display: none; }
+  .messages-drawer[data-short-viewport] .messages-heading { padding-block: 4px; }
 }

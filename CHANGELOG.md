@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Weekly Wrapped, Statistics exports and mobile — unreleased
+
+- Add De Babbelaar starting with the December 21, 2026 07:00 workspace-local release. Count trimmed saved descriptions of completed sessions by completion week; break ties by weekly study time and then login. Earlier recaps keep their existing awards.
+- Export the selected Statistics snapshot as Excel, OpenDocument, PDF or entries-only CSV. Reports include elapsed insights, project and member breakdowns, comparisons and session detail without legacy tag or issue columns.
+- Keep Dashboard prominent on small screens, with readable leaderboard rows, touch controls, mobile project breakdowns and a message composer that follows the visual viewport.
+
 ## Dashboard navigation — 2026-12-15
 
 - Use bottom navigation before the desktop header becomes crowded at narrow or zoomed-in widths, so Dashboard and the other workspace links stay reachable while a timer is running.

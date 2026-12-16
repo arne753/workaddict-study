@@ -161,9 +161,9 @@ describe('personal and team recaps', () => {
 })
 
 describe('weekly awards', () => {
-  it('uses the 12-category catalogue and evaluates each eligible award only once', () => {
+  it('preserves the original 12 awards in older published editions', () => {
     const result = recap()
-    expect(WRAPPED_AWARDS).toHaveLength(12)
+    expect(WRAPPED_AWARDS).toHaveLength(13)
     expect(result.awards.map(({ id, winner }) => [id, winner.login])).toEqual([
       ['grinder', 'grind'], ['comeback', 'varied'], ['peakDay', 'grind'], ['earlyBird', 'grind'],
       ['nightOwl', 'night'], ['recordBreaker', 'grind'], ['weekendWarrior', 'night'], ['marathon', 'grind'],
@@ -177,6 +177,30 @@ describe('weekly awards', () => {
     expect(weeklyWrappedAwards({ entries: archive, timers: [], now: NOW, zone: UTC,
       week: completedStudyWeek(NOW, UTC), verified: true })).toBe(result.awards)
   })
+  it('first awards De Babbelaar at 07:00 local on December 21, by saved trimmed description length', () => {
+    const now = Date.parse('2026-12-21T06:00:00Z')
+    const written = { ...study('writer', december(15, 11), 1), description: '  Hi 🌟  ' }
+    const entries = [...archive, { ...study('archive-only', december(10, 11), 2), description: 'old description' },
+      written, written, { ...study('writer', december(16, 11), 1), description: ' test\n' },
+      { ...study('reader', december(16, 11), 4, 'very-long-project-name'), description: '   ' },
+      { ...study('reader', december(20, 22), 1), description: 'completed at next week’s midnight' }]
+    const at = (time: number) => recap({ now: time, zone: BRUSSELS, week: publishedStudyWeek(time, BRUSSELS), entries })
+    expect(winner(at(now - 1), 'babbelaar')).toBeUndefined()
+    expect(winner(at(now), 'babbelaar')).toEqual({ login: 'writer', score: 8 })
+    expect(winner(recap({ now, zone: BRUSSELS, week: publishedStudyWeek(now, BRUSSELS, 1), entries }), 'babbelaar')).toBeUndefined()
+    expect(winner(recap({ now, zone: BRUSSELS, week: publishedStudyWeek(now, BRUSSELS), entries: [...archive, study('quiet', december(16, 11), 1)] }), 'babbelaar')).toBeUndefined()
+  })
+
+  it('breaks description ties by weekly time, then login, regardless of record order', () => {
+    const now = Date.parse('2026-12-21T07:00:00Z')
+    const entries = [...archive, ...([['zeta', 2], ['alpha', 2], ['first', 1]] as const).map(([login, hours]) => ({
+      ...study(login, december(17, 11), hours), description: 'notes',
+    }))]
+    for (const order of [entries, [...entries].reverse()]) {
+      expect(winner(recap({ now, week: publishedStudyWeek(now, UTC), entries: order }), 'babbelaar')).toEqual({ login: 'alpha', score: 5 })
+    }
+  })
+
   it('awards the highest recorded time on one local day, breaking ties by weekly time across a clock change', () => {
     const now = Date.parse('2026-10-26T12:00:00Z')
     const entries = [study('earlier', '2026-09-28T07:00:00Z', 1),

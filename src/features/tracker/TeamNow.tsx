@@ -303,16 +303,16 @@ function TeamNowRow({
   return (
     <tr role="row" className="study-team-row" data-running={Boolean(timer) || undefined}>
       <th role="rowheader" scope="row" className="team-person-cell">
-        <div className={trophies ? 'row team-person-with-trophies' : 'row'}>
+        <div className={`row team-person-identity${trophies ? ' team-person-with-trophies' : ''}`}>
           <span className="team-rank num"><span className="visually-hidden">{t('study.rank')} </span>#{rank}</span>
           <Avatar member={member} />
           <div className="team-person-name">
-            <div className="row">
-            <span className="team-login" title={`@${member.login}`}>{memberName(member)}</span>
+            <div className="row team-member-line">
+              <span className="team-login" title={`@${member.login}`}>{memberName(member)}</span>
               {own && <span className="small muted">{t('study.you')}</span>}
               {message}
             </div>
-          {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
+            {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
           </div>
         </div>
       </th>

@@ -113,4 +113,5 @@ export const wrappedAwardCopy: Record<WrappedAwardId, { name: string; rule: stri
   podiumKing: { name: 'Podiumkoning', rule: 'Het vaakst bovenaan in het dagklassement van de hele werkruimte. Een gedeelde eerste plaats telt mee.', stat: 'eerste in het dagklassement' },
   runnerUp: { name: 'De Achtervolger', rule: 'De tweede plaats in het weekklassement van de hele werkruimte.', stat: 'plaats in het weekklassement' },
   specialist: { name: 'Specialist', rule: 'Het grootste aandeel studietijd in één vak, bij minstens 3 uur studietijd deze week.', stat: 'van de studietijd in één vak' },
+  babbelaar: { name: 'De Babbelaar', rule: 'De meeste tekens in beschrijvingen van studiesessies die deze week zijn afgerond.', stat: 'tekens in sessiebeschrijvingen' },
 }

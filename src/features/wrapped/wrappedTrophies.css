@@ -26,3 +26,6 @@
 .wrapped-trophy[data-tone='focus'] { --trophy-accent: var(--success); }
 .wrapped-trophy[data-tone='growth'] { --trophy-accent: var(--danger); }
 .wrapped-trophy:hover { border-color: var(--trophy-accent); }
+@media (pointer: coarse) {
+  .wrapped-trophy { min-height: 32px; }
+}

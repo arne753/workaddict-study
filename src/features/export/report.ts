@@ -37,6 +37,7 @@ export interface Report {
   tags: BreakdownRow[]
   entries: ReportEntry[]
   charts: { bars?: string; share?: string }
+  studySheets?: Sheet[]
   t: TFunction
   locale: Locale
   /** Clock format for time cells in the spreadsheets, as in the app. */
@@ -139,6 +140,8 @@ export interface SheetColumn {
   width: number
   /** Left-align numbers and dates too (the summary keeps values next to their labels). */
   alignStart?: boolean
+  key?: string
+  wrap?: boolean
 }
 
 export interface Sheet {
@@ -149,6 +152,7 @@ export interface Sheet {
   title?: string
   /** `false` for sheets without a column header row. */
   header?: false
+  omitFromPdf?: boolean
 }
 
 export type DatePart = { kind: 'day' | 'month'; long: boolean } | { kind: 'year' } | { kind: 'text'; text: string }
@@ -186,6 +190,7 @@ export function cellKind(c: Cell, column: SheetColumn): CellKind {
 
 /** The report as sheets, in the same layout as the Excel export. Entries come second. */
 export function reportSheets(r: Report): Sheet[] {
+  if (r.studySheets) return r.studySheets
   const { t } = r
   const breakdown = (name: string, rows: BreakdownRow[]): Sheet => ({
     name,
@@ -217,9 +222,9 @@ export function reportSheets(r: Report): Sheet[] {
     {
       name: t('exports.entries'),
       columns: [
-        { header: t('stats.date'), kind: 'date', width: 12 },
-        { header: t('exports.start'), kind: 'time', width: 8 },
-        { header: t('exports.end'), kind: 'time', width: 8 },
+        { header: t('stats.date'), kind: 'date', width: 12, key: 'date' },
+        { header: t('exports.start'), kind: 'time', width: 8, key: 'start' },
+        { header: t('exports.end'), kind: 'time', width: 8, key: 'end' },
         { header: t('stats.member'), kind: 'text', width: 16 },
         { header: t('stats.project'), kind: 'text', width: 22 },
         { header: t('stats.tagsCol'), kind: 'text', width: 22 },

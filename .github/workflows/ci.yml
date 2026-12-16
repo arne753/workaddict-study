@@ -48,9 +48,12 @@ jobs:
           STUDY_BROWSER=firefox STUDY_BENCH_WRAPPED_TRACKING=1 node scripts/benchmark-study.mjs
           npm run build -- --mode study-preview
           npm run test:browser
+          STUDY_BROWSER=webkit STUDY_MOBILE_MATRIX=1 node scripts/benchmark-study.mjs
+          STUDY_BROWSER=chromium STUDY_MOBILE_MATRIX=1 node scripts/benchmark-study.mjs
           cp -r dist dist-preview
           node scripts/isolate-study-preview.mjs
-          node scripts/verify-study-messaging.mjs --local
+          STUDY_BROWSER=chromium STUDY_MOBILE_MATRIX=1 node scripts/verify-study-messaging.mjs --local
+          STUDY_BROWSER=webkit STUDY_MOBILE_MATRIX=1 node scripts/verify-study-messaging.mjs --local
       # MCP server (mcp/): its tests run with `npm test`; type-check and bundle it here.
       - run: npm run typecheck -w mcp
       - run: npm run build -w mcp

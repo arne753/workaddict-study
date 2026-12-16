@@ -3,7 +3,7 @@ import { jsPDF } from 'jspdf'
 import { autoTable, type RowInput } from 'jspdf-autotable'
 import { formatHM, formatTime } from '../../domain/time'
 import type { BreakdownRow } from '../stats/stats'
-import { reportFileName, type Report } from './report'
+import { cellKind, cellValue, reportFileName, reportTitle, type Cell, type Report, type SheetColumn } from './report'
 
 const PAGE_W = 210
 const PAGE_H = 297
@@ -19,7 +19,81 @@ function finalY(doc: jsPDF): number {
   return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
 }
 
+export function studyPdf(report: Report) {
+  const { t, zone, locale, timeFormat } = report
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' })
+  const { width, height } = doc.internal.pageSize
+  const number = new Intl.NumberFormat(locale.code, { maximumFractionDigits: 4 })
+  const percentage = new Intl.NumberFormat(locale.code, { style: 'percent', maximumFractionDigits: 1 })
+  const display = (cell: Cell, col: SheetColumn): string => {
+    const raw = cellValue(cell)
+    const kind = cellKind(cell, col)
+    if (raw instanceof Date) {
+      const date = format(raw, 'P', { locale }, zone)
+      return kind === 'date' ? date : `${date} ${formatTime(raw, timeFormat, zone)}`
+    }
+    if (typeof raw !== 'number') return raw
+    return kind === 'percent' ? percentage.format(raw) : `${number.format(raw)}${kind === 'hours' ? ' h' : ''}`
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(18)
+  doc.text(reportTitle(report), M, 19)
+  const tables = report.studySheets?.filter((sheet) => !sheet.omitFromPdf) ?? []
+  const entries = tables.splice(1, 1)[0]
+  if (entries) tables.push(entries)
+  let y = 24
+  for (const [index, sheet] of tables.entries()) {
+    if (index > 0) {
+      if (y + 28 > height - M) { doc.addPage(); y = M }
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(12)
+      doc.text(sheet.name, M, y + 4)
+      y += 7
+    }
+    const columns = sheet.columns.map((col, position) => ({ col, position })).filter(({ col }) =>
+      sheet !== entries || (!col.header.endsWith(' (UTC)') && col.header !== t('exports.login')))
+    const totalWidth = columns.reduce((sum, { col }) => sum + col.width, 0)
+    autoTable(doc, {
+      startY: y, margin: M, head: sheet.header === false ? [] : [columns.map(({ col }) => col.header)],
+      body: sheet.rows.map((row) => columns.map(({ col, position }) => display(row[position] ?? '', col))),
+      styles: { fontSize: 9, cellPadding: 2, overflow: 'linebreak' },
+      headStyles: { fillColor: ACCENT },
+      columnStyles: Object.fromEntries(columns.map(({ col }, position) => [position, {
+        cellWidth: (width - 2 * M) * col.width / totalWidth,
+        halign: col.kind === 'hours' || col.kind === 'number' || col.kind === 'percent' ? 'right' : 'left',
+      }])),
+    })
+    y = finalY(doc) + 6
+    if (index === 0) {
+      const charts = [report.charts.bars, report.charts.share].filter((chart): chart is string => Boolean(chart))
+      if (charts.length) {
+        const chartWidth = (width - 2 * M - 6) / 2
+        const chartHeight = 46
+        if (y + chartHeight > height - M) { doc.addPage(); y = M }
+        charts.forEach((chart, position) => {
+          const properties = doc.getImageProperties(chart)
+          const ratio = Math.min(chartWidth / properties.width, chartHeight / properties.height)
+          doc.addImage(chart, 'PNG', M + position * (chartWidth + 6), y, properties.width * ratio, properties.height * ratio, undefined, 'FAST')
+        })
+        y += chartHeight + 6
+      }
+    }
+  }
+  const pages = doc.getNumberOfPages()
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page)
+    doc.setFontSize(8)
+    doc.setTextColor(130)
+    doc.text(`${page} / ${pages}`, width - M, height - 7, { align: 'right' })
+  }
+  return doc
+}
+
 export async function exportPdf(r: Report) {
+  if (r.studySheets) {
+    studyPdf(r).save(reportFileName(r, 'pdf'))
+    return
+  }
   const { t, locale, zone, timeFormat } = r
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const fmtDate = (d: Date) => format(d, 'P', { locale }, zone)

@@ -12,6 +12,7 @@ import { inStudyScope, type StudyScope } from '../../domain/studyAnalytics'
 import type { StudyPeriod } from '../../domain/studyRange'
 import { useI18n } from '../../i18n'
 import { getTimeFormat } from '../../timeFormat'
+import { isStorageError } from '../../storage'
 import { useZone } from '../../timeZone'
 import { useSessionData } from '../auth/AuthContext'
 import { useAllEntries, useLookups, useTimers } from '../data/hooks'
@@ -19,7 +20,7 @@ import { useStudyRange } from '../data/useStudyRange'
 import { useNow } from '../tracker/useNow'
 import { StudyGroupFilter } from '../workgroups/StudyGroupFilter'
 import { loadWriter, type ExportFormat } from '../export/formats'
-import type { StatsAnalyticsInput } from './AdvancedStats'
+import { statsMinute, type StatsAnalyticsInput } from './studyStats'
 import { HoursBarChart, ProjectShareChart } from './Charts'
 import { ExportMenu } from './ExportMenu'
 import {
@@ -171,6 +172,10 @@ export default function StatsPage() {
   const { summary, projectRows, memberRows, buckets } = useMemo(() => withLiveStats(baseline, live, range, ws, granularity,
     noProject, historicalProject), [baseline, live, range, ws, granularity, noProject, historicalProject])
   const analytics = { entries, timers, range, zone, scope, projects: ws.projects }
+  const incomplete = query.isError || timerQuery.isError || timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error) ||
+    adapter.dataProblems().some(({ path }) => path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
+  const timerAccessDenied = isStorageError(timerQuery.error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(timerQuery.error.kind)
+  const exportDisabled = count === 0 || !loaded || query.isError || Boolean(lookups.error) || timerAccessDenied
 
   const filtersText = () => {
     const part = (label: string, value: string[] | null, opts: { id: string; label: string }[]) =>
@@ -187,24 +192,22 @@ export default function StatsPage() {
   }
 
   const runExport = async (format: ExportFormat) => {
+    if (exportDisabled) return
     setExporting(format)
     try {
-      const { buildReport, chartToPng } = await import('../export/report')
-      const charts =
-        format === 'pdf'
-          ? { bars: await chartToPng(barRef.current), share: await chartToPng(shareRef.current) }
-          : {}
-      const report = buildReport({
-        entries: [...historical, ...live],
-        ws,
-        range,
+      const { buildStudyReport } = await import('../export/studyReport')
+      const report = buildStudyReport({
+        analytics: { ...analytics, clock }, historical, live, summary, members: memberRows, projects: projectRows,
+        buckets, period: preset, resolution: granularity, selectedMembers, incomplete, includeInsights: format !== 'csv',
+        personName: (login) => memberName(lookups.member(login)),
         filtersText: filtersText(),
-        charts,
-        t,
-        locale,
-        zone,
-        timeFormat: getTimeFormat(),
+        charts: {}, t, locale, timeFormat: getTimeFormat(),
       })
+      if (format === 'pdf') {
+        const { chartToPng } = await import('../export/report')
+        const [bars, share] = await Promise.all([chartToPng(barRef.current), chartToPng(shareRef.current)])
+        report.charts = { bars, share }
+      }
       await (await loadWriter(format))(report)
     } catch (e) {
       console.error(e)
@@ -219,12 +222,12 @@ export default function StatsPage() {
       <div className="page-head">
         <h1 data-tour="stats">{t('stats.title')}</h1>
         <span className="head-with-help" data-tour="export">
-          <ExportMenu exporting={exporting} disabled={count === 0} onExport={runExport} />
+          <ExportMenu exporting={exporting} disabled={exportDisabled} onExport={runExport} />
           <HelpButton topic="export" />
         </span>
       </div>
 
-      <section className="card filters">
+      <section className="card filters stats-filters">
         <StudyRangePicker buttonId="stats-range" value={period} range={range} today={today} zone={zone} onChange={setPeriod} />
         <span className="small muted">{t('stats.reportingZone', { zone })}</span>
         <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
@@ -305,10 +308,8 @@ export default function StatsPage() {
       )}
       {query.data && (
         <Suspense fallback={<Spinner label={t('common.loading')} />}>
-          <AdvancedStats {...analytics} clock={Math.floor(clock / 60_000) * 60_000} period={preset}
-            resolution={granularity} members={selectedMembers} incomplete={query.isError || timerQuery.isError ||
-              timerQuery.data === undefined || !lookups.workspace || Boolean(lookups.error) || adapter.dataProblems().some(({ path }) =>
-                path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))} />
+          <AdvancedStats {...analytics} clock={statsMinute(clock)} period={preset}
+            resolution={granularity} members={selectedMembers} incomplete={incomplete} />
         </Suspense>
       )}
     </>

@@ -226,6 +226,7 @@
 .calendar-month-scroll {
   overflow: auto;
 }
+.calendar-scroll-hint { display: none; }
 
 .calendar-month {
   display: grid;
@@ -254,6 +255,13 @@
 }
 
 @media (max-width: 680px) {
+  .calendar-heading, .calendar-controls { width: 100%; gap: 6px; }
+  .calendar-heading .btn, .calendar-controls :is(.input, .btn), .calendar-date-picker .input { min-height: 44px; }
+  .calendar-date-picker { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(8.5rem, auto); }
+  .calendar-date-picker .input { max-width: 100%; min-width: 0; }
+  .calendar-controls { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+  .calendar-controls .input { width: 100%; min-width: 0; }
+  .calendar-scroll-hint { display: block; margin: 8px 12px; }
   .time-grid-scroll {
     max-height: max(320px, calc(100dvh - 265px));
   }
@@ -261,4 +269,5 @@
   .time-grid {
     --clock-width: 3rem;
   }
+  .time-grid:not(.time-grid-single .time-grid) { grid-template-columns: var(--clock-width) repeat(var(--columns), minmax(8rem, 1fr)); }
 }

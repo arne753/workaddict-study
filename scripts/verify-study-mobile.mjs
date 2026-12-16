@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+
+const at = new Date('2026-12-21T12:00:00Z')
+const manager = 'student-1'
+const worker = 'student-2'
+const projectId = 'synthetic-subject'
+const memo = 'Synthetic thermodynamics lab notes'
+
+function fixture(FakeGitHub) {
+  const api = new FakeGitHub('synthetic', 'study-benchmark')
+  api.calls = []
+  api.callTimes = []
+  api.admins.add(manager)
+  api.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: at.toISOString() }))
+  api.putRaw('workspace.json', JSON.stringify({ projects: [{ id: projectId, name: 'Synthetic thermodynamics', color: '#0e9688', archived: false }],
+    timeZone: 'Europe/Brussels', tags: [] }))
+  for (const [login, description] of [[manager, memo], [worker, 'Review']]) {
+    api.users[`local-benchmark-${login}`] = login
+    const entry = (day) => {
+      const start = `2026-12-${day}T08:00:00Z`, end = `2026-12-${day}T${login === worker && day === '16' ? '08:45' : '09:00'}:00Z`
+      return { id: `${login}-${day}`, login, description, projectId, tagIds: [], start, end, createdAt: start, updatedAt: end }
+    }
+    api.putRaw(`entries/${login}/2026-12.json`, JSON.stringify(['02', '16', '21'].map(entry)))
+  }
+  api.putRaw(`timers/${worker}.json`, JSON.stringify({ id: 'running-worker', login: worker, projectId,
+    start: '2026-12-21T11:30:00Z', description: 'Active practice', tagIds: [] }))
+  api.putRaw(`preferences/${worker}.json`, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { '2026-W51': at.toISOString() } }))
+  return api
+}
+
+export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
+  const api = fixture(FakeGitHub)
+  const errors = []
+  for (const viewportWidth of [320, 375, 390, 430]) for (const colorScheme of ['light', 'dark']) for (const login of [manager, worker]) {
+    const { page, context } = await visit(api, login, { ...device, viewport: { width: viewportWidth, height: 844 },
+      colorScheme, period: 'thisMonth', reducedMotion: 'reduce' })
+    try {
+      page.setDefaultTimeout(12_000)
+      page.on('pageerror', (error) => errors.push(error.message))
+      await page.addInitScript(() => localStorage.setItem('workaddict.tour', JSON.stringify({ status: 'declined', laterCount: 0 })))
+      await page.clock.setFixedTime(at)
+      await page.goto(`${origin}/#/`)
+      const nav = page.locator('.bottom-nav')
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      const heading = (name) => page.getByRole('heading', { name, exact: true, level: 1 })
+      const fits = async (label) => {
+        const sizes = await page.evaluate(() => {
+          const { clientWidth, scrollWidth } = document.documentElement
+          const culprits = scrollWidth > clientWidth ? [...document.querySelectorAll('main *')].filter((node) => {
+            if (node.getBoundingClientRect().right <= clientWidth + 1) return false
+            for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (getComputedStyle(ancestor).overflowX !== 'visible') return false
+            }
+            return true
+          }).slice(0, 10).map((node) => `${node.tagName}.${node.getAttribute('class') ?? ''}`) : []
+          return { clientWidth, scrollWidth, culprits }
+        })
+        assert.deepEqual(sizes, { clientWidth: viewportWidth, scrollWidth: viewportWidth, culprits: [] }, `${viewportWidth}px ${colorScheme} ${login}: ${label} must fit the page`)
+      }
+      await heading('Tracker').waitFor()
+      await fits('Tracker')
+      const dashboard = nav.getByRole('link', { name: 'Dashboard', exact: true })
+      await dashboard.waitFor()
+      const hit = await dashboard.boundingBox()
+      assert.ok(hit && hit.width >= 44 && hit.height >= 44 && hit.x >= 0 && hit.x + hit.width <= viewportWidth,
+        `${viewportWidth}px ${colorScheme} ${login}: Dashboard must have a visible 44px touch target`)
+      assert.equal(await dashboard.locator('span').innerText(), 'Dashboard')
+      await dashboard.tap()
+      await heading('Dashboard').waitFor()
+      const leaderboard = page.locator('.team-table')
+      const person = leaderboard.getByRole('row').filter({ has: button(`Project breakdown for ${worker}`) })
+      await person.waitFor()
+      assert.match(await person.innerText(), /#1.*student-2.*Active practice.*0:30:00.*3:15/s)
+      await button(`Project breakdown for ${worker}`).tap()
+      await page.getByRole('tooltip').getByText('Synthetic thermodynamics', { exact: true }).waitFor()
+      await heading('Dashboard').tap()
+      const babbelaar = button('De Babbelaar')
+      if (viewportWidth === 320 && colorScheme === 'light' && login === manager) {
+        const observer = await visit(api, worker, { ...device, viewport: { width: viewportWidth, height: 844 }, period: 'thisMonth' })
+        try {
+          observer.page.setDefaultTimeout(12_000)
+          await observer.page.addInitScript(() => localStorage.setItem('workaddict.tour', JSON.stringify({ status: 'declined', laterCount: 0 })))
+          await observer.page.clock.setFixedTime(at)
+          await observer.page.goto(`${origin}/#/dashboard`)
+          await observer.page.getByRole('button', { name: 'De Achtervolger', exact: true }).waitFor()
+          const publicAward = observer.page.getByRole('button', { name: 'De Babbelaar', exact: true })
+          assert.equal(await publicAward.count(), 0, 'The Worker cannot see the unopened award even after other trophies load')
+          await button('Bekijk mijn Wrapped').tap()
+          const story = page.locator('.wrapped-dialog[data-recap-ready="true"]')
+          await story.waitFor()
+          const award = story.locator('[data-award="babbelaar"]')
+          for (let step = 0; step < 24 && !(await award.isVisible()); step++) await story.locator('.wrapped-navigation button').last().tap()
+          assert.equal(await award.locator('.wrapped-award-stat').innerText(), String(memo.length))
+          await story.locator('.wrapped-close').tap()
+          await babbelaar.waitFor()
+          await observer.page.reload()
+          await publicAward.waitFor()
+        } finally { await observer.context.close() }
+      }
+      await babbelaar.waitFor()
+      await babbelaar.tap()
+      await page.getByRole('tooltip').getByText(new RegExp(`${memo.length}.*tekens`)).waitFor()
+      await heading('Dashboard').tap()
+      await fits('Dashboard')
+
+      await nav.getByRole('link', { name: 'Statistics', exact: true }).tap()
+      await page.locator('.stats-project-details').getByLabel('Sort projects').waitFor()
+      await page.locator('#stats-range').tap()
+      await button('This month').tap()
+      await button('Export').tap()
+      await page.getByRole('menuitem', { name: 'Excel (.xlsx)' }).waitFor()
+      await page.keyboard.press('Escape')
+      await fits('Statistics')
+
+      await nav.getByRole('link', { name: 'Calendar', exact: true }).tap()
+      await page.locator('.time-grid-scroll').waitFor()
+      await fits('Calendar week')
+      const view = page.locator('.calendar-controls select').nth(1)
+      await view.selectOption('day')
+      await page.locator('.time-grid-single').waitFor()
+      await fits('Calendar day')
+      await view.selectOption('month')
+      await page.locator('.calendar-month-scroll').waitFor()
+      await fits('Calendar month')
+
+      const secondary = async (name) => {
+        if (login === manager) {
+          const more = nav.getByRole('button', { name: 'More', exact: true })
+          await more.press('Enter')
+          const link = nav.getByRole('menuitem', { name, exact: true })
+          await link.press('Enter')
+          await heading(name).waitFor()
+          assert.equal(await more.evaluate((trigger) => document.activeElement === trigger), true)
+        } else await nav.getByRole('link', { name, exact: true }).tap()
+        await heading(name).waitFor()
+        await fits(name)
+      }
+      await secondary('Settings')
+      if (login === manager) {
+        await secondary('Projects')
+        await secondary('People')
+      } else assert.equal(await nav.getByRole('button', { name: 'More', exact: true }).count(), 0)
+    } finally { await context.close() }
+  }
+  assert.deepEqual(errors, [], 'No mobile browser exceptions')
+  console.log('Mobile: 16 scenarios across 320/375/390/430 CSS px, light/dark, Administrator/Worker.')
+}

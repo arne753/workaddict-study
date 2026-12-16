@@ -1,5 +1,12 @@
 # Workaddict Study handoff
 
+## Wrapped, export and mobile candidate — December 16, 2026
+
+- De Babbelaar first applies to the workspace-local week of December 14–20, published December 21 at 07:00. The existing per-winner Wrapped view unlocks the Dashboard trophy; no new API calls or preferences are required.
+- Statistics exports reuse the displayed filter scope and snapshot. The main totals include the same live and future-dated records as the page; advanced sheets use the page's elapsed-period rules. CSV remains a flat file of sessions with exact duration values and local and UTC timestamps.
+- The mobile suite covers 320/375/390/430 CSS pixels, light and dark themes, Administrator and Worker accounts, and simulated keyboard occlusion in the isolated messaging preview. It is not physical-device acceptance.
+- Release is Pages-only. Require exact-head CI, independent review and a matching isolated preview before merging. See `DEPLOYMENT.md` for owner actions and recovery.
+
 ## Dashboard navigation — December 15, 2026
 
 - Pages-only CSS fix: the header switches to bottom navigation earlier, reduces desktop spacing near the breakpoint and lets the timer description shrink. Dashboard remains the first link for every workspace role. No route, Dashboard data, timer behavior, credentials or stored data changed.

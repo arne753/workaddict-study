@@ -2202,6 +2202,7 @@ a.btn {
   border-top: 1px solid var(--border);
 }
 @media (max-width: 720px) {
+  .settings-user { flex-wrap: wrap; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .team-row {
     grid-template-columns: 8px auto minmax(0, 1fr);
   }
@@ -2270,28 +2271,53 @@ a.btn {
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
-  .bottom-nav a {
+  .mobile-nav-more { display: none; }
+  .mobile-nav-more .picker { display: flex; min-width: 0; width: 100%; }
+  .mobile-nav-tab {
     display: flex;
+    min-width: 0;
+    width: 100%;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.7rem;
-    font-weight: 550;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.15;
     text-align: center;
-    overflow-wrap: anywhere;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 3px 1px;
+    overflow-wrap: break-word;
   }
-  .bottom-nav a.active {
+  .mobile-nav-tab svg { flex: none; }
+  .mobile-nav-tab span { max-width: 100%; }
+  .mobile-nav-dashboard {
+    color: var(--text);
+    font-weight: 750;
+  }
+  .mobile-nav-tab.active, .mobile-nav-tab[aria-expanded='true'] {
     color: var(--accent);
+    background: var(--accent-soft);
   }
+  .mobile-nav-tab:focus-visible { outline-offset: -3px; }
+  .mobile-nav-pop .picker-option { min-height: 44px; color: var(--text); text-decoration: none; }
+  .mobile-nav-pop .picker-option.active { color: var(--accent); background: var(--accent-soft); }
   .toasts {
     bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12px);
     right: 12px;
     left: 12px;
     max-width: none;
   }
+}
+
+@media (max-width: 560px) {
+  .bottom-nav[data-collapsible] > .mobile-nav-secondary { display: none; }
+  .bottom-nav[data-collapsible] > .mobile-nav-more { display: flex; min-width: 0; }
 }
 
 @media (max-width: 1000px) {
@@ -2312,13 +2338,11 @@ a.btn {
   }
 }
 
-@media (max-width: 430px) {
-  .bottom-nav a {
-    font-size: 0.61rem;
-  }
-}
 
 @media (max-width: 720px) {
+  .stats-filters { align-items: center; gap: 7px; padding: 12px; }
+  .stats-filters :is(button, select) { min-height: 44px; }
+  .stats-filters > .picker, .stats-filters > .field { min-width: 0; max-width: 100%; }
   /* One grouped card with a row per figure. */
   .kpis {
     grid-template-columns: minmax(0, 1fr);

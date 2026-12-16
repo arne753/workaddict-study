@@ -1,11 +1,8 @@
 import { wallClock } from '../../domain/zoned'
-import { issueUrl } from '../../domain/issueRef'
+import { isIssueRef, issueUrl } from '../../domain/issueRef'
 import type { Worksheet } from 'exceljs'
-import type { BreakdownRow } from '../stats/stats'
 import { downloadBlob } from './download'
-import { reportFileName, reportTitle, shortDateParts, type DatePart, type Report } from './report'
-
-const HOUR = 3_600_000
+import { cellKind, cellValue, reportFileName, reportSheets, shortDateParts, type CellKind, type DatePart, type Report } from './report'
 
 /**
  * exceljs writes Date cells as UTC. Shift the wall-clock time of the effective time zone into
@@ -39,85 +36,66 @@ export function xlsxTimeFormat(f: Report['timeFormat']): string {
   return f === '12h' ? 'h:mm AM/PM' : 'hh:mm'
 }
 
-function styleHeader(ws: Worksheet) {
+function styleHeader(ws: Worksheet, columnCount: number) {
   const row = ws.getRow(1)
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } }
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } }
+  row.alignment = { vertical: 'middle', wrapText: true }
+  row.height = 30
   ws.views = [{ state: 'frozen', ySplit: 1 }]
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnCount } }
 }
 
-/** The workbook for a report (split from the download so tests can inspect it). */
 export async function xlsxWorkbook(r: Report) {
-  const mod = (await import('exceljs')) as typeof import('exceljs') & {
-    default?: typeof import('exceljs')
-  }
+  const mod = (await import('exceljs')) as typeof import('exceljs') & { default?: typeof import('exceljs') }
   const Excel = mod.default ?? mod
-  const { t, locale, zone } = r
-  const dateFmt = xlsxDateFormat(shortDateParts(locale))
+  const dateFmt = xlsxDateFormat(shortDateParts(r.locale))
   const timeFmt = xlsxTimeFormat(r.timeFormat)
   const wb = new Excel.Workbook()
   wb.creator = 'Workaddict'
   wb.created = new Date()
-
-  // Summary: a title row, then labels with their values; no header row (same layout as the .ods).
-  const summary = wb.addWorksheet(t('exports.summary'))
-  summary.columns = [
-    { key: 'k', width: 30 },
-    // Sized for the numbers and the date; the filter text runs on into the empty columns.
-    { key: 'v', width: 20 },
-  ]
-  const title = summary.addRow([reportTitle(r)])
-  title.font = { bold: true, size: 12 }
-  summary.addRow([t('exports.filtersLabel'), r.filtersText])
-  summary.addRow([`${t('stats.total')} (${t('exports.hours')})`, r.summary.totalMs / HOUR]).getCell(2).numFmt = '0.00'
-  summary.addRow([t('stats.entryCount'), r.summary.count])
-  summary.addRow([`${t('stats.avgPerDay')} (${t('exports.hours')})`, r.summary.avgPerDayMs / HOUR]).getCell(2).numFmt = '0.00'
-  summary.addRow([t('exports.generated', { date: '' }).trim(), excelDate(new Date(), zone)]).getCell(2).numFmt =
-    `${dateFmt} ${timeFmt}`
-  summary.getColumn(2).alignment = { horizontal: 'left' }
-
-  // Entries
-  const entries = wb.addWorksheet(t('exports.entries'))
-  entries.columns = [
-    { header: t('stats.date'), key: 'date', width: 12, style: { numFmt: dateFmt } },
-    { header: t('exports.start'), key: 'start', width: 9, style: { numFmt: timeFmt } },
-    { header: t('exports.end'), key: 'end', width: 9, style: { numFmt: timeFmt } },
-    { header: t('stats.member'), key: 'member', width: 16 },
-    { header: t('stats.project'), key: 'project', width: 22 },
-    { header: t('stats.tagsCol'), key: 'tags', width: 22 },
-    { header: t('stats.description'), key: 'description', width: 48 },
-    { header: t('issue.label'), key: 'issue', width: 20 },
-    { header: t('exports.hours'), key: 'hours', width: 9, style: { numFmt: '0.00' } },
-  ]
-  for (const e of r.entries) {
-    entries.addRow({
-      date: excelDate(e.start, zone),
-      start: excelDate(e.start, zone),
-      end: excelDate(e.end, zone),
-      member: e.member,
-      project: e.project,
-      tags: e.tags,
-      description: e.description,
-      issue: e.issue ? { text: e.issue, hyperlink: issueUrl(e.issue) } : '',
-      // Unrounded, so the column sums exactly to the total.
-      hours: e.ms / HOUR,
+  const formats: Partial<Record<CellKind, string>> = { date: dateFmt, time: timeFmt, datetime: `${dateFmt} ${timeFmt}`,
+    hours: r.studySheets ? '0.00##" h"' : '0.00', percent: '0.0%' }
+  const usedNames = new Set<string>()
+  for (const sheet of reportSheets(r)) {
+    const baseName = sheet.name.replace(/[[\]*?:/\\]/g, ' ').replace(/^'+|'+$/g, '').trim() || 'Sheet'
+    let name = baseName.slice(0, 31)
+    for (let suffix = 2; usedNames.has(name.toLowerCase()) || name.toLowerCase() === 'history'; suffix++) {
+      const ending = ` ${suffix}`
+      name = `${baseName.slice(0, 31 - ending.length)}${ending}`
+    }
+    usedNames.add(name.toLowerCase())
+    const ws = wb.addWorksheet(name)
+    ws.columns = sheet.columns.map((col) => ({ key: col.key, width: col.width }))
+    if (sheet.title) {
+      ws.addRow([sheet.title]).font = { bold: true, size: 14 }
+      if (r.studySheets) ws.mergeCells(1, 1, 1, sheet.columns.length)
+    }
+    if (sheet.header !== false) {
+      ws.addRow(sheet.columns.map(({ header }) => header))
+      styleHeader(ws, sheet.columns.length)
+    }
+    sheet.rows.forEach((values, index) => {
+      const row = ws.addRow([])
+      let lines = 1
+      values.forEach((value, position) => {
+        const col = sheet.columns[position]!
+        const kind = cellKind(value, col)
+        const raw = cellValue(value)
+        const cell = row.getCell(position + 1)
+        cell.value = raw instanceof Date ? excelDate(raw, r.zone) :
+          kind === 'issue' && isIssueRef(raw) ? { text: raw, hyperlink: issueUrl(raw) } : raw
+        const numFmt = formats[kind]
+        if (numFmt) cell.numFmt = numFmt
+        cell.alignment = { vertical: 'top', wrapText: col.wrap, horizontal: col.alignStart ? 'left' : undefined }
+        if (col.wrap && typeof raw === 'string') {
+          lines = Math.max(lines, raw.split(/\r?\n/).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / (col.width - 2))), 0))
+        }
+        if (r.studySheets && index % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } }
+      })
+      if (r.studySheets) row.height = Math.min(205, 16 * lines + 3)
     })
   }
-  entries.autoFilter = { from: 'A1', to: 'I1' }
-  styleHeader(entries)
-
-  const breakdownSheet = (name: string, rows: BreakdownRow[]) => {
-    const ws = wb.addWorksheet(name)
-    ws.columns = [
-      { header: t('exports.name'), key: 'name', width: 28 },
-      { header: t('exports.hours'), key: 'hours', width: 10, style: { numFmt: '0.00' } },
-      { header: t('exports.percent'), key: 'share', width: 10, style: { numFmt: '0.0%' } },
-    ]
-    for (const row of rows) ws.addRow({ name: row.label, hours: row.ms / HOUR, share: row.share })
-    styleHeader(ws)
-  }
-  breakdownSheet(t('stats.byProject'), r.projects)
-  breakdownSheet(t('stats.byMember'), r.members)
   return wb
 }
 

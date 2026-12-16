@@ -15,6 +15,7 @@ export interface StudySession extends StudyWindow {
   readonly login: string
   readonly projectId: string | null
   readonly running: boolean
+  readonly description?: string
 }
 
 interface StudySnapshot {
@@ -46,7 +47,7 @@ export function studySnapshot(entries: readonly TimeEntry[]): StudySnapshot {
       continue
     }
     completedKeys.add(key)
-    sessions.push({ login: entry.login, projectId: entry.projectId, start, end, running: false })
+    sessions.push({ login: entry.login, projectId: entry.projectId, start, end, running: false, description: entry.description })
   }
   for (const key of zeroLengthKeys) completedKeys.add(key)
   const snapshot = { completedKeys, sessions }

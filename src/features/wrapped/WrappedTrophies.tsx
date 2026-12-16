@@ -10,7 +10,7 @@ const appearances: Record<WrappedAwardId, readonly [IconName, string]> = {
   grinder: ['bolt', 'study'], comeback: ['restore', 'growth'], peakDay: ['sun', 'rhythm'],
   earlyBird: ['sparkle', 'rhythm'], nightOwl: ['moon', 'study'], recordBreaker: ['chart', 'growth'],
   weekendWarrior: ['calendar', 'rhythm'], marathon: ['clock', 'focus'], focusser: ['search', 'focus'],
-  podiumKing: ['star', 'rhythm'], runnerUp: ['users', 'study'], specialist: ['tag', 'focus'],
+  podiumKing: ['star', 'rhythm'], runnerUp: ['users', 'study'], specialist: ['tag', 'focus'], babbelaar: ['message', 'study'],
 }
 type Project = (id: string) => { name: string } | undefined
 

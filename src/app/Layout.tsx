@@ -5,6 +5,8 @@ import { memberName } from '../domain/displayName'
 import { Icon, type IconName } from '../components/Icon'
 import { TipButton } from '../components/InfoTip'
 import { useConfirm } from '../components/Modal'
+import { Popover } from '../components/Popover'
+import { moveFocus } from '../components/moveFocus'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useToast } from '../components/Toasts'
 import { formatClock } from '../domain/time'
@@ -39,6 +41,10 @@ const NAV: { to: string; key: string; icon: IconName; tour: string; management?:
   { to: '/people', key: 'nav.people', icon: 'users', tour: 'nav-people', management: true },
   { to: '/settings', key: 'nav.settings', icon: 'settings', tour: 'nav-settings' },
 ]
+
+function focusMenuLink(link: HTMLAnchorElement | null) {
+  link?.focus({ preventScroll: true })
+}
 
 function HeaderTimer() {
   const { t } = useI18n()
@@ -284,6 +290,8 @@ export function Layout() {
   const access = useAccess()
   const manage = access.can('manageWorkspace')
   const navigation = manage ? NAV : NAV.filter((item) => !item.management)
+  const primary = navigation.filter(({ to }) => ['/', '/dashboard', '/calendar', '/stats'].includes(to))
+  const secondary = navigation.filter((item) => !primary.includes(item))
   const wide = ['/dashboard', '/calendar', '/projects', '/people'].includes(pathname)
   useStoppedByNotice()
   useSyncDiagnostics(adapter, session.mode === 'github' && access.owner && !access.isError)
@@ -327,13 +335,24 @@ export function Layout() {
       <Welcome isDemo={session.mode === 'demo'} />
       <Tour isDemo={session.mode === 'demo'} />
 
-      <nav className="bottom-nav" aria-label="Main">
+      <nav className="bottom-nav" data-collapsible={manage || undefined} aria-label="Main">
         {navigation.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour}>
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} data-tour={n.tour} className={({ isActive }) =>
+            `mobile-nav-tab${isActive ? ' active' : ''}${n.to === '/dashboard' ? ' mobile-nav-dashboard' : ''}${primary.includes(n) ? '' : ' mobile-nav-secondary'}`}>
             <Icon name={n.icon} size={20} />
             <span>{t(n.key)}</span>
           </NavLink>
         ))}
+        {manage && <div className="mobile-nav-more"><Popover label={t('nav.more')} align="end" hasPopup="menu" restoreFocus
+          buttonClassName={`mobile-nav-tab${secondary.some(({ to }) => pathname === to) ? ' active' : ''}`}
+          popClassName="mobile-nav-pop" button={<><Icon name="menu" size={20} /><span>{t('nav.more')}</span></>}>
+          {(close) => <div role="menu" aria-label={t('nav.more')} onKeyDown={moveFocus}>
+            {secondary.map((item, index) => <NavLink key={item.to} to={item.to} role="menuitem" className="picker-option"
+              ref={index === 0 ? focusMenuLink : undefined} onClick={close} data-tour={item.tour}>
+              <Icon name={item.icon} size={18} /><span>{t(item.key)}</span>
+            </NavLink>)}
+          </div>}
+        </Popover></div>}
       </nav>
     </div>
   )

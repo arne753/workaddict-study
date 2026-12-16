@@ -82,7 +82,7 @@ function dataStyles(r: Report): string {
     `<number:time-style style:name="N_time">${time}</number:time-style>`,
     `<number:date-style style:name="N_datetime">${date}<number:text> </number:text>${time}</number:date-style>`,
     `<number:number-style style:name="N_number"><number:number number:min-integer-digits="1"/></number:number-style>`,
-    `<number:number-style style:name="N_hours">${decimals(2)}</number:number-style>`,
+    `<number:number-style style:name="N_hours">${decimals(r.studySheets ? 4 : 2)}${r.studySheets ? '<number:text> h</number:text>' : ''}</number:number-style>`,
     `<number:percentage-style style:name="N_percent">${decimals(1)}<number:text>%</number:text></number:percentage-style>`,
   ].join('')
 }
@@ -97,8 +97,10 @@ const CELL_STYLES = [
     `<style:style style:name="ce_${k}_start" style:family="table-cell" style:data-style-name="N_${k}">${START}</style:style>`,
   ]),
   '<style:style style:name="ce_head" style:family="table-cell">' +
-    '<style:table-cell-properties fo:background-color="#4f46e5"/>' +
+    '<style:table-cell-properties fo:background-color="#4f46e5" fo:wrap-option="wrap"/>' +
     '<style:text-properties fo:font-weight="bold" fo:color="#ffffff"/></style:style>',
+  '<style:style style:name="ce_wrap" style:family="table-cell">' +
+    '<style:table-cell-properties fo:wrap-option="wrap" style:vertical-align="top"/></style:style>',
   '<style:style style:name="ce_title" style:family="table-cell">' +
     '<style:text-properties fo:font-weight="bold" fo:font-size="12pt"/></style:style>',
 ].join('')
@@ -111,7 +113,8 @@ function textCell(s: string, style = ''): string {
   return `<table:table-cell${style} office:value-type="string">${paras.join('')}</table:table-cell>`
 }
 
-function cell(kind: CellKind, v: string | number | Date, zone: string, alignStart = false): string {
+function cell(kind: CellKind, v: string | number | Date, zone: string, alignStart = false, wrap = false): string {
+  if (v === '') return '<table:table-cell/>'
   const name = alignStart ? `ce_${kind}_start` : `ce_${kind}`
   const style =
     kind === 'text' || kind === 'issue' || (kind === 'number' && !alignStart)
@@ -119,7 +122,7 @@ function cell(kind: CellKind, v: string | number | Date, zone: string, alignStar
       : ` table:style-name="${name}"`
   switch (kind) {
     case 'text':
-      return textCell(String(v))
+      return textCell(String(v), wrap ? ' table:style-name="ce_wrap"' : '')
     case 'issue':
       return isIssueRef(v)
         ? `<table:table-cell office:value-type="string"><text:p><text:a xlink:type="simple" xlink:href="${xml(issueUrl(v))}">${xml(v)}</text:a></text:p></table:table-cell>`
@@ -161,7 +164,7 @@ function table(sheet: Sheet, index: number, zone: string): string {
     .map((row) => {
       const cells = row.map((c, i) => {
         const col = sheet.columns[i]!
-        return cell(cellKind(c, col), cellValue(c), zone, col.alignStart)
+        return cell(cellKind(c, col), cellValue(c), zone, col.alignStart, col.wrap)
       })
       return `<table:table-row>${cells.join('')}</table:table-row>`
     })

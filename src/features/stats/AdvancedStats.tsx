@@ -1,36 +1,24 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import {
-  combineStudy, inStudyScope, measureStudy, scopedStudySessions, sessionMeasures, studyConsistency, studyDays, studySnapshot,
-  studyTimers, studyTotal, studyWindow, type StudyScope, type StudyWindow,
+  combineStudy, measureStudy, scopedStudySessions, studyDays, studySnapshot, studyWindow, type StudyWindow,
 } from '../../domain/studyAnalytics'
-import { comparableStudyWindows, type StudyResolution } from '../../domain/studyComparisons'
+import type { StudyResolution } from '../../domain/studyComparisons'
 import type { StudyPeriod } from '../../domain/studyRange'
 import { formatHM } from '../../domain/time'
-import type { DateRange, Project, RunningTimer, TimeEntry } from '../../domain/types'
-import { differenceInCalendarDays, format, startOfDay } from '../../domain/zoned'
+import type { Project } from '../../domain/types'
+import { differenceInCalendarDays, format } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
 import { CumulativeChart, SessionChart, WeekdayChart } from './StudyCharts'
 import { AnnualHeatmap, HourHeatmap } from './StudyHeatmaps'
 import { NO_PROJECT_COLOR } from './stats'
+import { projectStatistics, selectedTimers, statisticsInsights, statsMinute, type StatsAnalyticsInput } from './studyStats'
 import './advancedStats.css'
-
-export interface StatsAnalyticsInput {
-  entries: readonly TimeEntry[]
-  timers: readonly RunningTimer[]
-  range: DateRange
-  scope: StudyScope
-  projects: readonly Project[]
-  clock: number
-  zone: string
-}
-
-const MINUTE_MS = 60_000
 
 function useSources({ entries, timers, scope, clock }: StatsAnalyticsInput, liveUntil: number) {
   const snapshot = useMemo(() => studySnapshot(entries), [entries])
   const selected = useMemo(() => scopedStudySessions(snapshot, scope), [snapshot, scope])
   const activeUntil = timers.length ? Math.min(clock, liveUntil) : 0
-  const live = useMemo(() => studyTimers(snapshot, timers, activeUntil).filter((session) => inStudyScope(session, scope)),
+  const live = useMemo(() => selectedTimers(snapshot, timers, scope, activeUntil),
     [snapshot, timers, scope, activeUntil])
   return { selected, live }
 }
@@ -54,18 +42,12 @@ export const ProjectBreakdown = memo(function ProjectBreakdown(input: StatsAnaly
   const window = useMemo(() => studyWindow(range), [range])
   const days = useMemo(() => studyDays(window, zone), [window, zone])
   const { selected, live } = useSources(input, window.end)
-  const asOf = Math.floor(clock / MINUTE_MS) * MINUTE_MS
+  const asOf = statsMinute(clock)
   const base = useMemo(() => measureStudy(selected, window, days, zone, { asOf, hourly: false }), [selected, window, days, zone, asOf])
   const activity = useMemo(() => live.length ? combineStudy(base, measureStudy(live, window, days, zone, { hourly: false })) : base,
     [base, live, window, days, zone])
   const [sort, setSort] = useState<{ column: ProjectColumn; ascending: boolean }>({ column: 'total', ascending: false })
-  const rows = useMemo(() => [...activity.projects].map(([id, record]) => {
-    const project = describeProject(id)
-    const { average, median } = sessionMeasures(record.lengths)
-    return { id, ...project, total: record.ms, share: activity.ms ? record.ms / activity.ms : 0,
-      sessions: record.count, averageSession: average, medianSession: median,
-      studyDays: record.days.size, lastStudied: record.last, hasCompleted: record.lengths.length > 0 }
-  }).sort((first, second) => {
+  const rows = useMemo(() => projectStatistics(activity).map((row) => ({ ...row, ...describeProject(row.id) })).sort((first, second) => {
     const left = first[sort.column]
     const right = second[sort.column]
     const order = typeof left === 'string' ? left.localeCompare(String(right), lang)
@@ -73,30 +55,39 @@ export const ProjectBreakdown = memo(function ProjectBreakdown(input: StatsAnaly
     return (sort.ascending ? order : -order) || first.name.localeCompare(second.name, lang)
   }), [activity, describeProject, sort, lang])
   const percentage = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
+  const sortOptions = PROJECT_COLUMNS.flatMap((column) => [false, true].map((ascending) => ({ column, ascending })))
   return <section className="card stats-project-details">
-    <div className="card-head"><h2>{t('stats.byProject')}</h2></div>
+    <div className="card-head"><h2>{t('stats.byProject')}</h2>
+      <label className="study-mobile-sort small muted">{t('stats.sortProjects')}
+        <select className="input" value={sortOptions.findIndex((option) => option.column === sort.column && option.ascending === sort.ascending)}
+          onChange={(event) => { const next = sortOptions[Number(event.target.value)]; if (next) setSort(next) }}>
+          {sortOptions.map(({ column, ascending }, index) => <option key={index} value={index}>
+            {t(`advancedStats.${column}`)} · {t(ascending ? 'stats.ascending' : 'stats.descending')}
+          </option>)}
+        </select>
+      </label>
+    </div>
     <div className="table-wrap" role="region" aria-label={t('stats.byProject')} tabIndex={0}>
-      <table className="table">
-        <thead><tr>{PROJECT_COLUMNS.map((column) => <th key={column} scope="col" className={column === 'name' ? undefined : 'num'}
+      <table className="table" role="table">
+        <thead role="rowgroup"><tr role="row">{PROJECT_COLUMNS.map((column) => <th key={column} scope="col" role="columnheader" className={column === 'name' ? undefined : 'num'}
+          aria-label={t(`advancedStats.${column}`)}
           aria-sort={sort.column === column ? (sort.ascending ? 'ascending' : 'descending') : undefined}>
           <button type="button" className="study-sort" onClick={() => setSort({ column,
             ascending: sort.column === column ? !sort.ascending : column === 'name' })}>
             {t(`advancedStats.${column}`)}{sort.column === column && <span aria-hidden="true"> {sort.ascending ? '↑' : '↓'}</span>}
           </button>
         </th>)}</tr></thead>
-        <tbody>{rows.map((row) => {
+        <tbody role="rowgroup">{rows.map((row) => {
           const age = row.lastStudied === null ? null : differenceInCalendarDays(clock, row.lastStudied, zone)
-          return <tr key={row.id ?? ''}>
-            <th scope="row"><span className="row"><span className="dot" style={{ background: row.color }} />{row.name}</span></th>
-            <td className="num">{formatHM(row.total)}</td><td className="num">{percentage.format(row.share)}</td>
-            <td className="num">{row.sessions}</td>
-            <td className="num">{row.hasCompleted ? formatHM(row.averageSession) : '—'}</td>
-            <td className="num">{row.hasCompleted ? formatHM(row.medianSession) : '—'}</td>
-            <td className="num">{row.studyDays}</td>
-            <td className="num">{row.lastStudied === null ? '—' : <>
-              {format(row.lastStudied, 'PP', { locale }, zone)}
-              <span className="small muted study-project-age">{age ? t('advancedStats.daysAgo', { count: age }) : t('advancedStats.today')}</span>
-            </>}</td>
+          const values = [formatHM(row.total), percentage.format(row.share), row.sessions,
+            row.hasCompleted ? formatHM(row.averageSession) : '—', row.hasCompleted ? formatHM(row.medianSession) : '—', row.studyDays,
+            row.lastStudied === null ? '—' : <>{format(row.lastStudied, 'PP', { locale }, zone)}
+              <span className="small muted study-project-age">{age ? t('advancedStats.daysAgo', { count: age }) : t('advancedStats.today')}</span></>]
+          return <tr key={row.id ?? ''} role="row">
+            <th scope="row" role="rowheader"><span className="row"><span className="dot" style={{ background: row.color }} />{row.name}</span></th>
+            {PROJECT_COLUMNS.slice(1).map((column, index) => <td key={column} role="cell" className="num">
+              <span className="study-project-label small muted" aria-hidden="true">{t(`advancedStats.${column}`)}</span>{values[index]}
+            </td>)}
           </tr>
         })}</tbody>
       </table>
@@ -137,51 +128,14 @@ function PeriodComparison({ current, previous, elapsed, zone, incomplete }: {
 export default memo(function AdvancedStats(input: StatsAnalyticsInput & {
   period: StudyPeriod['preset']; resolution: StudyResolution; members: readonly string[]; incomplete: boolean
 }) {
-  const { range, clock, zone, period, resolution, members, projects, incomplete, scope } = input
+  const { entries, timers, range, clock, zone, period, resolution, members, projects, incomplete, scope } = input
   const { t, lang, locale } = useI18n()
   const describeProject = useProjectNames(projects)
-  const window = useMemo(() => studyWindow(range), [range])
-  const { selected, live } = useSources(input, window.end)
-  const { current: currentWindow, previous: previousWindows } = useMemo(() => comparableStudyWindows(window, period, clock, zone),
-    [window, period, clock, zone])
-  const days = useMemo(() => studyDays(currentWindow, zone), [currentWindow, zone])
-  const asOf = clock
-  const base = useMemo(() => measureStudy(selected, currentWindow, days, zone, { asOf }), [selected, currentWindow, days, zone, asOf])
-  const activity = useMemo(() => live.length ? combineStudy(base, measureStudy(live, currentWindow, days, zone)) : base,
-    [base, live, currentWindow, days, zone])
-  const previousWindow = previousWindows[0]
-  const earlierDays = useMemo(() => previousWindow ? studyDays(previousWindow, zone) : [], [previousWindow, zone])
-  const earlierBase = useMemo(() => previousWindow ? measureStudy(selected, previousWindow, earlierDays, zone, { hourly: false }) : undefined,
-    [selected, previousWindow, earlierDays, zone])
-  const earlierActivity = useMemo(() => previousWindow && earlierBase && live.length
-    ? combineStudy(earlierBase, measureStudy(live, previousWindow, earlierDays, zone, { hourly: false })) : earlierBase,
-  [earlierBase, previousWindow, live, earlierDays, zone])
-  const comparison = useMemo(() => previousWindows.map((prior, index) => ({ window: prior,
-    ms: index === 0 && earlierActivity ? earlierActivity.ms : studyTotal(selected, prior) + studyTotal(live, prior),
-  })), [previousWindows, selected, live, earlierActivity])
-  const consistency = useMemo(() => studyConsistency(days, activity, asOf), [days, activity, asOf])
-  const completed = useMemo(() => sessionMeasures(activity.lengths), [activity.lengths])
+  const { window, currentWindow, days, activity, previousWindow, earlierDays, earlierActivity, comparison,
+    consistency, completed, best, containsToday } = useMemo(() => statisticsInsights({ entries, timers, range, clock, zone, scope, projects }, period),
+    [entries, timers, range, clock, zone, scope, projects, period])
   const percentage = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
-  const best = useMemo(() => {
-    let bestProject: string | null = null
-    let projectTime = 0
-    for (const [id, project] of activity.projects) {
-      if (id !== null && (project.ms > projectTime || (project.ms === projectTime && bestProject !== null && id < bestProject))) {
-        bestProject = id
-        projectTime = project.ms
-      }
-    }
-    let busiest: number | null = null
-    let dayTime = 0
-    for (const day of days) {
-      const duration = activity.days.get(day.start)?.ms ?? 0
-      if (duration > dayTime) { busiest = day.start; dayTime = duration }
-    }
-    return { bestProject, projectTime, busiest, dayTime }
-  }, [activity, days])
   const unit = t(members.length > 1 ? 'advancedStats.personHours' : 'advancedStats.individualTime')
-  const today = startOfDay(clock, zone).getTime()
-  const containsToday = window.start <= today && window.end > today
   const length = activity.lengths.length
   const metrics = [
     ['averageSession', length ? formatHM(completed.average) : '—'], ['medianSession', length ? formatHM(completed.median) : '—'],
