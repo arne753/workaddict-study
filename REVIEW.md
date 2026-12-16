@@ -5,7 +5,7 @@
 ## Wrapped, export and mobile candidate — December 16, 2026
 
 - An independent reviewer examined the working candidate against base `bdc56c3`. They found no blocker in De Babbelaar's scoring or release gate. Follow-ups suppress provisional export deltas and label provisional CSVs, size the message drawer against the visual viewport in landscape, and retain focus after keyboard navigation in More.
-- The mobile verification uses Playwright WebKit (iPhone emulation) and Chromium (Android emulation) with synthetic manager and Worker fixtures. A separate isolated synthetic messaging matrix checks portrait and simulated landscape keyboard occlusion. No physical devices or live workspace were used.
+- Both Playwright matrices passed locally: 16 scenarios per engine (WebKit/iPhone and Chromium/Android emulation) with synthetic manager and Worker fixtures. The isolated local messaging matrix also passed in both engines, including portrait and simulated landscape keyboard occlusion and message delivery. No physical devices or live workspace were used.
 - Release evidence still requires successful exact-head CI and matched isolated Pages verification. App release assets do not read or write production data, deploy the login or messaging Worker, or migrate a database.
 
 ## Dashboard navigation — December 15, 2026

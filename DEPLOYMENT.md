@@ -6,7 +6,7 @@
 
 1. Publish only through the source PR. Require green exact-head CI, a recorded independent review, and successful checks of the matching `study-synthetic-preview` artifact on the isolated preview origin. The preview must block API connections and use only synthetic data.
 2. Verify Dashboard navigation and trophy unlock, filtered exports, and the mobile browser matrix. Record browser emulation separately from physical device testing; do not claim real-device or live two-account messaging acceptance from these checks.
-3. If all gates pass, merge and verify the successful Pages run and served `version.json` against the merge commit. No migration, login-helper redeploy, messaging redeploy or production data access is needed. To roll back, revert the source PR and verify Pages again; do not revert workspace data.
+3. If all gates pass, merge and verify the successful Pages run and the public app's About version in an in-memory demo against the merge commit. No migration, login-helper redeploy, messaging redeploy or production data access is needed. To roll back, revert the source PR and verify Pages again; do not revert workspace data.
 
 ## GitHub App messaging release gate
 
