@@ -291,7 +291,12 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
       })}
     </div>
     {away && <button type="button" className="btn btn-sm messages-latest" onClick={() => {
-      if (list.current) list.current.scrollTop = list.current.scrollHeight
+      if (!list.current) return
+      pinned.current = true
+      positions.current.delete(peer.login)
+      list.current.scrollTop = list.current.scrollHeight
+      setAway(false)
+      if (active.some((message) => message.unread)) refresh()
     }}>Jump to latest ↓</button>}
     {error && <div className="messages-feedback small" role="status">{error} <button className="btn btn-sm" type="button" onClick={refresh}>Retry</button></div>}
     {delivery?.error && <div className="messages-feedback small" role="alert">

@@ -174,6 +174,17 @@ if (pages) {
       const newBubble = history.locator('.messages-bubble').filter({ hasText: 'Still reading this thread' })
       await newBubble.getByRole('button', { name: 'Reply', exact: true }).waitFor({ state: 'attached' })
       assert.ok(await history.evaluate((view) => view.scrollTop < 80), 'New messages must not pull the reader to the bottom')
+      if (mobile && width === 390 && colorScheme === 'light') {
+        await history.evaluate((view) => {
+          for (const paragraph of view.querySelectorAll('.messages-bubble > p')) Object.assign(paragraph.style, { maxHeight: '1em', overflow: 'hidden' })
+        })
+        await page.setViewportSize({ width, height: 1180 })
+        assert.ok(await history.evaluate((view) => view.scrollHeight - view.clientHeight <= 1), 'After resizing all messages fit in the log')
+        const latest = drawer.getByRole('button', { name: 'Jump to latest ↓' })
+        await latest.click()
+        await latest.waitFor({ state: 'hidden' })
+        await page.setViewportSize({ width, height: 844 })
+      }
       await composer.fill('Draft stays in Sam’s conversation')
       await drawer.getByRole('button', { name: '← Conversations' }).click()
       await drawer.getByRole('button', { name: 'alex', exact: true }).click()
