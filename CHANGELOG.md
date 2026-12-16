@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Development workflow — unreleased
+
+- Run static and browser CI in parallel behind the same required check. Add focused synthetic regression commands and keep width-dependent messaging checks separate from the complete lifecycle.
+
 ## Weekly Wrapped, Statistics exports and mobile — unreleased
 
 - Add De Babbelaar starting with the December 21, 2026 07:00 workspace-local release. Count trimmed saved descriptions of completed sessions by completion week; break ties by weekly study time and then login. Earlier recaps keep their existing awards.

@@ -2,6 +2,8 @@
 
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
+Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
+
 ## Wrapped, export and mobile candidate — December 16, 2026
 
 - An independent reviewer examined the working candidate against base `bdc56c3`. They found no blocker in De Babbelaar's scoring or release gate. Follow-ups suppress provisional export deltas and label provisional CSVs, size the message drawer against the visual viewport in landscape, and retain focus after keyboard navigation in More.

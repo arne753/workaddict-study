@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 
 const local = process.argv.includes('--local')
+const splitCoverage = process.argv.includes('--split-coverage')
 const pages = local ? 'http://127.0.0.1:4174' : process.env.STUDY_MESSAGING_PAGES
 const worker = process.env.STUDY_MESSAGING_WORKER
 const photos = process.env.STUDY_MESSAGING_SCREENSHOTS
@@ -17,6 +18,29 @@ async function openDashboard(page, origin) {
   if (await page.locator('.modal-backdrop').isVisible()) await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor()
+}
+
+async function setKeyboardViewport(page, top, height) {
+  await page.evaluate(([offsetTop, viewportHeight]) => {
+    Object.defineProperties(window.visualViewport, { height: { configurable: true, value: viewportHeight }, offsetTop: { configurable: true, value: offsetTop } })
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  }, [top, height])
+  await page.waitForFunction(([viewportTop, bottom]) => {
+    const composer = document.querySelector('.messages-drawer textarea')
+    const send = document.querySelector('.messages-drawer button[type="submit"]')
+    return [composer, send].every((control) => {
+      const bounds = control?.getBoundingClientRect()
+      return bounds && bounds.width > 0 && bounds.height > 0 && bounds.top >= viewportTop && bounds.bottom <= bottom
+    })
+  }, [top, top + height])
+}
+
+async function restoreKeyboardViewport(page) {
+  await page.evaluate(() => {
+    delete window.visualViewport.height
+    delete window.visualViewport.offsetTop
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  })
 }
 
 if (worker) {
@@ -92,12 +116,13 @@ if (pages) {
     }
     const engine = process.env.STUDY_BROWSER === 'webkit' ? webkit : chromium
     browser = await engine.launch({ executablePath: engine === chromium ? process.env.STUDY_CHROME_PATH : undefined })
-    const widths = process.env.STUDY_MOBILE_MATRIX === '1' ? [320, 375, 390, 430] : [1360, 390]
-    for (const width of widths) for (const colorScheme of ['light', 'dark']) {
+    const widths = splitCoverage || process.env.STUDY_MOBILE_MATRIX === '1' ? [320, 375, 390, 430] : [1360, 390]
+    const themes = ['light', 'dark']
+    const cases = widths.flatMap((width) => themes.map((colorScheme) => ({ width, colorScheme, geometry: splitCoverage })))
+    if (splitCoverage) cases.push({ width: 390, colorScheme: 'light', geometry: false })
+    async function verifyScenario(page, { width, colorScheme, geometry }) {
       const mobile = width !== 1360
       const layout = mobile ? `mobile ${width}px` : 'desktop'
-      const page = await browser.newPage({ locale: 'en-US', colorScheme, isMobile: mobile, hasTouch: mobile,
-        viewport: { width, height: mobile ? 844 : 920 } })
       const external = []
       page.on('request', (request) => { if (!request.url().startsWith(pages)) external.push(request.url()) })
       const root = await page.goto(pages)
@@ -117,6 +142,21 @@ if (pages) {
       if (photos) await page.screenshot({ path: join(photos, `${layout}-${colorScheme}.png`), animations: 'disabled' })
 
       const composer = drawer.getByRole('textbox', { name: 'Message to sam' })
+      if (geometry) {
+        await composer.fill('Synthetic keyboard layout check')
+        await composer.press('Enter')
+        assert.equal(await composer.inputValue(), 'Synthetic keyboard layout check\n', 'Touch Enter must not send')
+        await setKeyboardViewport(page, 64, 420)
+        await restoreKeyboardViewport(page)
+        await page.setViewportSize({ width: 844, height: width })
+        await setKeyboardViewport(page, 24, 260)
+        await restoreKeyboardViewport(page)
+        await page.keyboard.press('Escape')
+        await drawer.waitFor({ state: 'hidden' })
+        assert.equal(external.filter((url) => /api\.github|clockify\.me|\/api\/messages/.test(url)).length, 0)
+        console.log(`${layout} ${colorScheme}: unread indicators, drawer and portrait/landscape composer geometry passed.`)
+        return
+      }
       const note = 'Can we do another practice set tomorrow?'
       await drawer.getByRole('button', { name: 'Reply', exact: true }).first().click()
       await composer.fill(note)
@@ -129,18 +169,9 @@ if (pages) {
       if (mobile) {
         await composer.press('Enter')
         assert.equal(await composer.inputValue(), `${long}\n`, 'Touch Enter inserts a line break without sending')
-        await page.evaluate(() => {
-          Object.defineProperties(window.visualViewport, { height: { configurable: true, value: 420 }, offsetTop: { configurable: true, value: 64 } })
-          window.visualViewport.dispatchEvent(new Event('resize'))
-        })
-        const composerBounds = await composer.boundingBox()
-        assert.ok(composerBounds.y >= 64 && composerBounds.y + composerBounds.height <= 484, 'Keyboard-sized visual viewport keeps the composer visible')
+        await setKeyboardViewport(page, 64, 420)
         await drawer.getByRole('button', { name: 'Send', exact: true }).click()
-        await page.evaluate(() => {
-          delete window.visualViewport.height
-          delete window.visualViewport.offsetTop
-          window.visualViewport.dispatchEvent(new Event('resize'))
-        })
+        await restoreKeyboardViewport(page)
       } else await composer.press('Enter')
       const delivered = drawer.locator('.messages-bubble p').filter({ hasText: note }).first()
       await delivered.waitFor()
@@ -149,19 +180,8 @@ if (pages) {
       if (mobile && width === 390) {
         await page.setViewportSize({ width: 844, height: 390 })
         await composer.focus()
-        await page.evaluate(() => {
-          Object.defineProperties(window.visualViewport, { height: { configurable: true, value: 260 }, offsetTop: { configurable: true, value: 24 } })
-          window.visualViewport.dispatchEvent(new Event('resize'))
-        })
-        for (const action of [composer, drawer.getByRole('button', { name: 'Send', exact: true })]) {
-          const bounds = await action.boundingBox()
-          assert.ok(bounds.y >= 24 && bounds.y + bounds.height <= 284, 'Landscape keyboard keeps both composer and Send visible')
-        }
-        await page.evaluate(() => {
-          delete window.visualViewport.height
-          delete window.visualViewport.offsetTop
-          window.visualViewport.dispatchEvent(new Event('resize'))
-        })
+        await setKeyboardViewport(page, 24, 260)
+        await restoreKeyboardViewport(page)
         await page.setViewportSize({ width, height: 844 })
       }
       await drawer.getByRole('button', { name: 'Jump to latest ↓' }).waitFor({ state: 'hidden' })
@@ -234,8 +254,24 @@ if (pages) {
         await page.getByRole('textbox', { name: 'Message to Sam Example' }).waitFor()
         await page.keyboard.press('Escape')
       }
-      await page.close()
       console.log(`${layout} ${colorScheme}: unread, replies, multiline/IME, scrolling, draft isolation, account switching and expiry passed.`)
     }
+    const failures = []
+    for (const scenario of cases) {
+      const { width, colorScheme, geometry } = scenario
+      const mobile = width !== 1360
+      let page
+      try {
+        page = await browser.newPage({ locale: 'en-US', colorScheme, isMobile: mobile, hasTouch: mobile,
+          viewport: { width, height: mobile ? 844 : 920 } })
+        page.setDefaultTimeout(12_000)
+        await verifyScenario(page, scenario)
+      } catch (error) {
+        failures.push(new Error(`${width}px ${colorScheme} ${geometry ? 'geometry' : 'lifecycle'}`, { cause: error }))
+      } finally {
+        await page?.close().catch((error) => failures.push(new Error(`${width}px ${colorScheme}: page cleanup`, { cause: error })))
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Messaging browser regressions')
   } finally { await browser?.close(); await server?.close() }
 }

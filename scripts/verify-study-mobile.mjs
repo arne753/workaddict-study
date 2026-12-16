@@ -6,7 +6,7 @@ const worker = 'student-2'
 const projectId = 'synthetic-subject'
 const memo = 'Synthetic thermodynamics lab notes'
 
-function fixture(FakeGitHub) {
+function fixture(FakeGitHub, opened) {
   const api = new FakeGitHub('synthetic', 'study-benchmark')
   api.calls = []
   api.callTimes = []
@@ -25,18 +25,24 @@ function fixture(FakeGitHub) {
   api.putRaw(`timers/${worker}.json`, JSON.stringify({ id: 'running-worker', login: worker, projectId,
     start: '2026-12-21T11:30:00Z', description: 'Active practice', tagIds: [] }))
   api.putRaw(`preferences/${worker}.json`, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { '2026-W51': at.toISOString() } }))
+  if (opened) api.putRaw(`preferences/${manager}.json`, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { '2026-W51': at.toISOString() } }))
   return api
 }
 
 export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
-  const api = fixture(FakeGitHub)
   const errors = []
   for (const viewportWidth of [320, 375, 390, 430]) for (const colorScheme of ['light', 'dark']) for (const login of [manager, worker]) {
-    const { page, context } = await visit(api, login, { ...device, viewport: { width: viewportWidth, height: 844 },
-      colorScheme, period: 'thisMonth', reducedMotion: 'reduce' })
+    const scenario = `${viewportWidth}px ${colorScheme} ${login}`
+    const checkPublication = viewportWidth === 320 && colorScheme === 'light' && login === manager
+    const api = fixture(FakeGitHub, !checkPublication)
+    let context
     try {
+      const session = await visit(api, login, { ...device, viewport: { width: viewportWidth, height: 844 },
+        colorScheme, period: 'thisMonth', reducedMotion: 'reduce' })
+      const { page } = session
+      context = session.context
       page.setDefaultTimeout(12_000)
-      page.on('pageerror', (error) => errors.push(error.message))
+      page.on('pageerror', (error) => errors.push(new Error(`${scenario}: browser exception`, { cause: error })))
       await page.addInitScript(() => localStorage.setItem('workaddict.tour', JSON.stringify({ status: 'declined', laterCount: 0 })))
       await page.clock.setFixedTime(at)
       await page.goto(`${origin}/#/`)
@@ -59,9 +65,11 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
           return { clientWidth, scrollWidth, culprits, headerOverflow }
         })
         const { headerOverflow, ...pageWidth } = sizes
-        const description = `${viewportWidth}px ${colorScheme} ${login}: ${label}`
-        assert.deepEqual(pageWidth, { clientWidth: viewportWidth, scrollWidth: viewportWidth, culprits: [] }, `${description} must fit the page`)
-        assert.ok(headerOverflow <= 1, `${description} header overflow: ${headerOverflow}px`)
+        const description = `${scenario}: ${label}`
+        try {
+          assert.deepEqual(pageWidth, { clientWidth: viewportWidth, scrollWidth: viewportWidth, culprits: [] }, `${description} must fit the page`)
+          assert.ok(headerOverflow <= 1, `${description} header overflow: ${headerOverflow}px`)
+        } catch (error) { errors.push(error) }
       }
       await heading('Tracker').waitFor()
       await fits('Tracker')
@@ -84,7 +92,7 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await page.getByRole('tooltip').getByText('Synthetic thermodynamics', { exact: true }).waitFor()
       await heading('Dashboard').tap()
       const babbelaar = button('De Babbelaar')
-      if (viewportWidth === 320 && colorScheme === 'light' && login === manager) {
+      if (checkPublication) {
         const observer = await visit(api, worker, { ...device, viewport: { width: viewportWidth, height: 844 }, period: 'thisMonth' })
         try {
           observer.page.setDefaultTimeout(12_000)
@@ -149,8 +157,12 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
         await secondary('Projects')
         await secondary('People')
       } else assert.equal(await nav.getByRole('button', { name: 'More', exact: true }).count(), 0)
-    } finally { await context.close() }
+    } catch (error) {
+      errors.push(new Error(scenario, { cause: error }))
+    } finally {
+      await context?.close().catch((error) => errors.push(new Error(`${scenario}: context cleanup`, { cause: error })))
+    }
   }
-  assert.deepEqual(errors, [], 'No mobile browser exceptions')
+  if (errors.length) throw new AggregateError(errors, 'Mobile browser regressions')
   console.log('Mobile: 16 scenarios across 320/375/390/430 CSS px, light/dark, Administrator/Worker.')
 }

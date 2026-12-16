@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  static:
+    runs-on: ubuntu-24.04
     steps:
       # Same pinned SHAs as deploy.yml; Dependabot keeps them current.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,29 +34,46 @@ jobs:
       - run: npm test -- --maxWorkers=2
       - run: npm exec -- tsc --project messaging-test/tsconfig.json
       - run: npm exec -- tsc --project messaging/tsconfig.json
+      # MCP tests also run in the full Vitest suite above.
+      - run: npm run typecheck -w mcp
+      - run: npm run build -w mcp
+
+  browser:
+    runs-on: ubuntu-24.04
+    env:
+      VITE_GITHUB_APP_CLIENT_ID: ''
+      VITE_GITHUB_APP_SLUG: ''
+      VITE_LOGIN_HELPER_URL: ''
+      VITE_MESSAGING_ORIGIN: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium firefox webkit
-      - name: Verify browsers and package the isolated synthetic preview
-        env:
-          VITE_GITHUB_APP_CLIENT_ID: ''
-          VITE_GITHUB_APP_SLUG: ''
-          VITE_LOGIN_HELPER_URL: ''
-          VITE_MESSAGING_ORIGIN: ''
+      - name: Build credential-free app
+        run: npm run build
+      - name: Verify mobile app geometry and navigation
+        run: npm run test:regression -- mobile --built
+      - name: Verify Wrapped release and tracking
         run: |
-          npm run build
-          STUDY_BROWSER=webkit STUDY_MOBILE_MATRIX=1 node scripts/benchmark-study.mjs
-          STUDY_BROWSER=chromium STUDY_MOBILE_MATRIX=1 node scripts/benchmark-study.mjs
           STUDY_BROWSER=webkit STUDY_BENCH_WRAPPED_RELEASE=1 node scripts/benchmark-study.mjs
           STUDY_BROWSER=chromium STUDY_BENCH_WRAPPED_TRACKING=1 node scripts/benchmark-study.mjs
           STUDY_BROWSER=firefox STUDY_BENCH_WRAPPED_TRACKING=1 node scripts/benchmark-study.mjs
+      - name: Verify broad browser regressions and isolate the preview
+        run: |
           npm run build -- --mode study-preview
           npm run test:browser
           cp -r dist dist-preview
           node scripts/isolate-study-preview.mjs
-          STUDY_BROWSER=chromium STUDY_MOBILE_MATRIX=1 node scripts/verify-study-messaging.mjs --local
-          STUDY_BROWSER=webkit STUDY_MOBILE_MATRIX=1 node scripts/verify-study-messaging.mjs --local
-      # MCP server (mcp/): its tests run with `npm test`; type-check and bundle it here.
-      - run: npm run typecheck -w mcp
-      - run: npm run build -w mcp
+      - name: Verify messaging geometry and lifecycle
+        run: npm run test:regression -- messaging --built
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -64,3 +81,14 @@ jobs:
           path: dist-preview/
           if-no-files-found: error
           retention-days: 7
+
+  check:
+    needs: [static, browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all exact-candidate checks
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: test "$STATIC_RESULT" = success && test "$BROWSER_RESULT" = success

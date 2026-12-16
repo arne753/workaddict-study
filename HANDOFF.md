@@ -1,5 +1,7 @@
 # Workaddict Study handoff
 
+Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
+
 ## Wrapped, export and mobile candidate — December 16, 2026
 
 - De Babbelaar first applies to the workspace-local week of December 14–20, published December 21 at 07:00. The existing per-winner Wrapped view unlocks the Dashboard trophy; no new API calls or preferences are required.
