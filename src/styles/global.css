@@ -2571,6 +2571,13 @@ a.btn {
   .project-chip {
     max-width: 38vw;
   }
+  .header .brand { flex: 0 1 auto; min-width: 0; }
+  .header .brand img, .header .user-menu > .btn-icon { flex: none; }
+  .header .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 375px) {
+  .header .brand span, .header .project-chip-label { display: none; }
+  .header .project-chip { min-height: 36px; }
 }
 
 /* ---------- Issue links ---------- */

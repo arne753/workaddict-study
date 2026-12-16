@@ -299,7 +299,7 @@ export function Layout() {
   return (
     <div className="app">
       <header className="header">
-        <Link to="/" className="brand">
+        <Link to="/" className="brand" aria-label={t('common.appName')}>
           <img src="./favicon.svg" width={24} height={24} alt="" />
           <span>{t('common.appName')}</span>
         </Link>

@@ -46,16 +46,21 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       const fits = async (label) => {
         const sizes = await page.evaluate(() => {
           const { clientWidth, scrollWidth } = document.documentElement
-          const culprits = scrollWidth > clientWidth ? [...document.querySelectorAll('main *')].filter((node) => {
+          const header = document.querySelector('.header')
+          const headerOverflow = header ? header.scrollWidth - header.clientWidth : 0
+          const culprits = scrollWidth > clientWidth ? [...document.querySelectorAll('.header *, main *, .bottom-nav *')].filter((node) => {
             if (node.getBoundingClientRect().right <= clientWidth + 1) return false
             for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
               if (getComputedStyle(ancestor).overflowX !== 'visible') return false
             }
             return true
           }).slice(0, 10).map((node) => `${node.tagName}.${node.getAttribute('class') ?? ''}`) : []
-          return { clientWidth, scrollWidth, culprits }
+          return { clientWidth, scrollWidth, culprits, headerOverflow }
         })
-        assert.deepEqual(sizes, { clientWidth: viewportWidth, scrollWidth: viewportWidth, culprits: [] }, `${viewportWidth}px ${colorScheme} ${login}: ${label} must fit the page`)
+        const { headerOverflow, ...pageWidth } = sizes
+        const description = `${viewportWidth}px ${colorScheme} ${login}: ${label}`
+        assert.deepEqual(pageWidth, { clientWidth: viewportWidth, scrollWidth: viewportWidth, culprits: [] }, `${description} must fit the page`)
+        assert.ok(headerOverflow <= 1, `${description} header overflow: ${headerOverflow}px`)
       }
       await heading('Tracker').waitFor()
       await fits('Tracker')
