@@ -93,8 +93,8 @@
   padding-top: 8px;
 }
 @media (max-width: 680px) {
-  .range-trigger { max-width: 100%; }
-  .range-trigger > span { min-width: 0; overflow-wrap: anywhere; }
+  .btn.range-trigger { max-width: 100%; white-space: normal; }
+  .btn.range-trigger > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .picker-pop.study-range-pop { width: 410px; }
   .range-panel { grid-template-columns: minmax(0, 1fr); }
   .range-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); border-inline-end: none; border-bottom: 1px solid var(--border); }

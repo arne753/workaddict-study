@@ -54,7 +54,8 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
               if (getComputedStyle(ancestor).overflowX !== 'visible') return false
             }
             return true
-          }).slice(0, 10).map((node) => `${node.tagName}.${node.getAttribute('class') ?? ''}`) : []
+          }).slice(0, 10).map((node) => [node, node.parentElement, node.parentElement?.parentElement]
+            .filter(Boolean).map((part) => `${part.tagName}.${part.getAttribute('class') ?? ''}`).reverse().join(' > ')) : []
           return { clientWidth, scrollWidth, culprits, headerOverflow }
         })
         const { headerOverflow, ...pageWidth } = sizes
