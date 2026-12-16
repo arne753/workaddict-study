@@ -166,7 +166,13 @@ if (pages) {
       }
       await drawer.getByRole('button', { name: 'Jump to latest ↓' }).waitFor({ state: 'hidden' })
       const history = drawer.getByRole('log')
-      await history.evaluate((view) => { view.scrollTop = 0 })
+      await page.waitForFunction(() => {
+        const view = document.querySelector('.messages-history')
+        if (!view || view.scrollHeight <= view.clientHeight) return false
+        if (document.querySelector('.messages-latest')) return true
+        view.scrollTop = 0
+        return false
+      })
       await drawer.getByRole('button', { name: 'Jump to latest ↓' }).waitFor()
       await composer.fill('Still reading this thread')
       if (mobile) await drawer.getByRole('button', { name: 'Send', exact: true }).click()
@@ -179,7 +185,10 @@ if (pages) {
           for (const paragraph of view.querySelectorAll('.messages-bubble > p')) Object.assign(paragraph.style, { maxHeight: '1em', overflow: 'hidden' })
         })
         await page.setViewportSize({ width, height: 1180 })
-        assert.ok(await history.evaluate((view) => view.scrollHeight - view.clientHeight <= 1), 'After resizing all messages fit in the log')
+        await page.waitForFunction(() => {
+          const view = document.querySelector('.messages-history')
+          return !!view && view.scrollHeight - view.clientHeight <= 1
+        })
         const latest = drawer.getByRole('button', { name: 'Jump to latest ↓' })
         await latest.click()
         await latest.waitFor({ state: 'hidden' })
