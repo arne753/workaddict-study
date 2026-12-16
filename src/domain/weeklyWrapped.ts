@@ -5,6 +5,9 @@ import {
 import type { RunningTimer, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
 import { completedStudyWeek, publishedStudyWeek, type WrappedWeek } from './wrappedWeek'
+import { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+
+export { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
 export interface WrappedRank {
   readonly login: string
@@ -206,10 +209,6 @@ export function wrappedRhythm(activity: StudyActivity, days: readonly StudyDay[]
     parts: { morning: timeFrom(hours, 5, 12), afternoon: timeFrom(hours, 12, 17), evening: timeFrom(hours, 17, 20),
       night: timeFrom(hours, 20, 24) + timeFrom(hours, 0, 5) } }
 }
-
-export const WRAPPED_AWARDS = ['grinder', 'comeback', 'peakDay', 'earlyBird', 'nightOwl', 'recordBreaker',
-  'weekendWarrior', 'marathon', 'focusser', 'podiumKing', 'runnerUp', 'specialist', 'babbelaar'] as const
-export type WrappedAwardId = typeof WRAPPED_AWARDS[number]
 
 export interface WrappedWinner {
   login: string

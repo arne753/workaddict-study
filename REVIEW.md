@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Lifetime Trophies — December 16, 2026
+
+- Historical recovery is limited to confirmed award records and the still-published week with verified winners and synchronized openings. An archive replay or timestamp alone is not evidence of a win, including for De Babbelaar's pre-introduction weeks.
+- Focused synthetic coverage checks opening/rollover, Dashboard period independence, active roster and legacy-marker handling, conflict-safe deduplication, and preservation of unknown data. Record independent review, exact-head CI, preview verification and the deployed version in the source PR.
+
 ## Wrapped, export and mobile candidate — December 16, 2026
 
 - An independent reviewer examined the working candidate against base `bdc56c3`. They found no blocker in De Babbelaar's scoring or release gate. Follow-ups suppress provisional export deltas and label provisional CSVs, size the message drawer against the visual viewport in landscape, and retain focus after keyboard navigation in More.

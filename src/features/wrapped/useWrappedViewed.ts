@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { wrappedWeekId, type WrappedViews, type WrappedWeek } from '../../domain/wrappedWeek'
 import type { PersonalPreferences } from '../../storage/types'
 import { useSessionData } from '../auth/AuthContext'
+import { keys } from '../data/hooks'
 import { usePersonalPreferences } from '../data/usePersonalPreferences'
 import { clearSyncedWrappedViews, localWrappedViews, noteSeenWrapped, queueWrappedView, wrappedLocalValue, wrappedPendingKey, wrappedSeenKey } from './seen'
 
@@ -34,9 +35,10 @@ export function useWrappedViewed(week: WrappedWeek) {
     scope: { id: JSON.stringify(key) },
     networkMode: 'always',
     mutationFn: (views: WrappedViews) => adapter.recordWrappedViews(views),
-    onSuccess: async (views) => {
+    onSuccess: async (views, submitted) => {
       await client.cancelQueries({ queryKey: key, exact: true })
       client.setQueryData<PersonalPreferences>(key, (previous) => previous && { ...previous, wrappedViews: { ...previous.wrappedViews, ...views } })
+      if (Object.hasOwn(submitted, id)) void client.invalidateQueries({ queryKey: keys.entriesAll, exact: true }, { cancelRefetch: false })
     },
     onError: () => { void client.invalidateQueries({ queryKey: key, exact: true }) },
   })

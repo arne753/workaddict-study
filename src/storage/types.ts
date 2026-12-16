@@ -10,6 +10,7 @@ import type {
   Workspace,
 } from '../domain/types'
 import type { WrappedViews } from '../domain/wrappedWeek'
+import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import type { WrappedAward } from '../domain/weeklyWrapped'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
@@ -46,6 +47,7 @@ export interface StudyHistorySnapshot {
   timerRevision: string
   historyRevision?: number
   preferenceRevision?: string
+  wrappedAwardsRevision?: string
   displayNameRevision?: string
 }
 
@@ -126,8 +128,11 @@ export interface StorageAdapter {
   setDisplayName(name: string | null, target?: string): Promise<string | null>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
   getWrappedTrophyRosterRevision(): number
-  getWrappedTrophies(): Promise<{ weekId: string; historyRevision: number; rosterRevision: number;
-    awards: readonly WrappedAward[]; viewed: readonly string[] } | null>
+  canShowWrappedTrophies(login: string): boolean
+  getWrappedTrophies(confirm?: boolean): Promise<{ weekId: string; historyRevision: number; rosterRevision: number;
+    awards: readonly WrappedAward[]; viewed: readonly string[]; confirmedAwards?: WrappedAwardLedger;
+    confirmedFromRevision?: string; confirmationPending?: boolean } | null>
+  getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.

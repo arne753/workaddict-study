@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Lifetime Trophies — December 16, 2026
+
+- The Dashboard combines current unlocked awards with the optional branch-local `wrapped/awards.json` ledger. Each category counts once per week per normalized member login; display-name and Dashboard period changes do not affect it. No identity mappings are inferred.
+- The recap archive is calculated on demand. A saved opening establishes visibility but does not identify which categories were won. Recover already-opened awards while their week is still published and verified; do not score older archived weeks to backfill the ledger.
+- Existing history refreshes discover the ledger. A current opening confirms eligible awards from the same Git snapshot and in the same commit as the view marker. Already-opened current awards can be recorded in one guarded batch. No additional polling, per-member history requests, new service, Worker changes or migrations are required.
+
 ## Wrapped, export and mobile candidate — December 16, 2026
 
 - De Babbelaar first applies to the workspace-local week of December 14–20, published December 21 at 07:00. The existing per-winner Wrapped view unlocks the Dashboard trophy; no new API calls or preferences are required.

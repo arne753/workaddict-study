@@ -136,7 +136,8 @@ export function useAllEntries({ enabled = true, live = false }: { enabled?: bool
     retry: live ? false : undefined,
   })
   return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch,
-    historyRevision: query.data?.historyRevision, preferenceRevision: query.data?.preferenceRevision }
+    historyRevision: query.data?.historyRevision, preferenceRevision: query.data?.preferenceRevision,
+    wrappedAwardsRevision: query.data?.wrappedAwardsRevision }
 }
 
 /** Loads all entries outside of render (e.g. before a confirmation), sharing the query cache. */

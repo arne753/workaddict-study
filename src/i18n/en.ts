@@ -957,6 +957,7 @@ const en = {
     calendarScrollHint: 'Swipe or scroll across days, or choose Day for a single column.',
     openTracker: 'Open tracker',
     you: 'You',
+    lifetimeTrophies: 'Lifetime trophies',
     timerStatus: 'Status',
     periodStudy: 'Study time',
     periodDuration: 'Study time in period: {{time}}',

@@ -252,7 +252,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await returning.page.getByRole('button', { name: 'This month', exact: true }).click()
     await trophy(returning.page, 'student-2', 'Weekend Warrior').waitFor()
     await trophy(returning.page, 'student-1', 'De Achtervolger').waitFor()
-    assert.deepEqual(warm.messages, [], 'Seeing a remote marker does not write')
+    assert.deepEqual(warm.messages, ['wrapped: confirm published weekly trophies'], 'Recover the published awards without rewriting remote opening markers')
   } finally { await returning.context.close() }
 
   const worker = await visit(api, 'student-1')
