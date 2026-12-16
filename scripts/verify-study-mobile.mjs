@@ -61,9 +61,12 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await fits('Tracker')
       const dashboard = nav.getByRole('link', { name: 'Dashboard', exact: true })
       await dashboard.waitFor()
-      const hit = await dashboard.boundingBox()
-      assert.ok(hit && hit.width >= 44 && hit.height >= 44 && hit.x >= 0 && hit.x + hit.width <= viewportWidth,
-        `${viewportWidth}px ${colorScheme} ${login}: Dashboard must have a visible 44px touch target`)
+      const hit = await dashboard.evaluate((link) => {
+        const { width, height, left, right, top, bottom } = link.getBoundingClientRect()
+        return { width, height, left, right, visible: link.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }
+      })
+      assert.ok(hit.visible && hit.width >= 44 && hit.height >= 44 && hit.left >= 0 && hit.right <= viewportWidth,
+        `${viewportWidth}px ${colorScheme} ${login}: Dashboard must have a visible 44px touch target: ${JSON.stringify(hit)}`)
       assert.equal(await dashboard.locator('span').innerText(), 'Dashboard')
       await dashboard.tap()
       await heading('Dashboard').waitFor()

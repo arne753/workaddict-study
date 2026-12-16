@@ -59,11 +59,13 @@ describe('Statistics snapshot export', () => {
     const workspace = { ...ws, timeZone: zone }
     const baseline = finishedStats(historical, range, workspace, 'day', 'No project')
     const { summary, memberRows, projectRows, buckets } = withLiveStats(baseline, live, range, workspace, 'day', 'No project')
-    const exported = buildStudyReport({ t, locale: enUS, timeFormat: '24h', filtersText: 'Group: synthetic group', charts: {}, summary,
+    const reportTranslation = ((key: string) => key === 'exports.runningSession' ? 'Running' : key) as TFunction
+    const input = { t: reportTranslation, locale: enUS, timeFormat: '24h', filtersText: 'Group: synthetic group', charts: {}, summary,
       analytics: { entries: [included, ...excluded], timers, range, zone, clock, projects: ws.projects,
         scope: { members: new Set([included.login]), projects: new Set(['web']) } },
       historical, live, period: 'custom', resolution: 'day', buckets, projects: projectRows, members: memberRows,
-      selectedMembers: [included.login], personName: () => 'Synthetic student', incomplete: false, includeInsights: true })
+      selectedMembers: [included.login], personName: () => 'Synthetic student', incomplete: false, includeInsights: true } satisfies Parameters<typeof buildStudyReport>[0]
+    const exported = buildStudyReport(input)
     const sheets = reportSheets(exported)
     const sheet = (name: string) => sheets.find((item) => item.name === name)!
     const total = (columnIndex: number, name: string) => sheet(name).rows.reduce((sum, row) => sum + Number(cellValue(row[columnIndex]!)), 0)
@@ -74,13 +76,16 @@ describe('Statistics snapshot export', () => {
     expect(sheet('exports.histogram').rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(1)
     const csv = reportCsv(exported)
     expect(csv).toContain(`'=study notes,${(3 * H + 1000) / H},`)
-    expect(csv).toContain('exports.runningSession')
+    expect(csv).toContain('Running')
     expect(csv).not.toMatch(/Excluded|owner\/repo#42|meeting/)
     const workbook = await xlsxWorkbook(exported)
     expect(workbook.getWorksheet('exports.entries')?.getCell('H2').value).toBe((3 * H + 1000) / H)
     expect(workbook.getWorksheet('exports.entries')?.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
     expect(odsFiles(exported).find(({ name }) => name === 'content.xml')?.data).toContain(`office:value="${(3 * H + 1000) / H}"`)
-    expect(studyPdf(exported).output()).toContain('exports.runningSession')
+    expect(studyPdf(exported).output()).toContain('(Running) Tj')
+    const partial = buildStudyReport({ ...input, incomplete: true })
+    expect(reportSheets(partial).find(({ name }) => name === 'exports.comparison')?.rows[0]?.slice(4)).toEqual(['', ''])
+    expect(reportCsv(buildStudyReport({ ...input, incomplete: true, includeInsights: false }))).toContain('advancedStats.incomplete')
   })
 })
 
