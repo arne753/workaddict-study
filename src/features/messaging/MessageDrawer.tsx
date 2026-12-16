@@ -145,6 +145,7 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
   const compose = useRef<HTMLTextAreaElement>(null)
   const formId = useId()
   const pinned = useRef<boolean | undefined>(undefined)
+  const historySize = useRef<{ width: number; height: number } | null>(null)
   const writing = useRef(false)
   const generation = () => generations.current.get(peer.login) ?? 0
   const advanceWrite = () => generations.current.set(peer.login, generation() + 1)
@@ -209,11 +210,14 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
   useLayoutEffect(() => {
     const history = list.current
     if (!history || typeof ResizeObserver === 'undefined') return
+    const rememberSize = () => { historySize.current = { width: history.clientWidth, height: history.clientHeight } }
+    rememberSize()
     const observer = new ResizeObserver(() => {
+      rememberSize()
       if (pinned.current) history.scrollTop = history.scrollHeight
     })
     observer.observe(history)
-    return () => observer.disconnect()
+    return () => { historySize.current = null; observer.disconnect() }
   }, [])
 
   async function send(attempt: Delivery) {
@@ -260,6 +264,8 @@ function Thread({ client, login, peer, member, back, denyAccess, refreshInbox, r
     </header>
     <div className="messages-history" ref={list} role="log" aria-label={`Messages with ${name}`} onScroll={(event) => {
       const view = event.currentTarget
+      const size = historySize.current
+      if (size && (size.width !== view.clientWidth || size.height !== view.clientHeight)) return
       const hadScrolledAway = pinned.current === false
       pinned.current = view.scrollHeight - view.clientHeight - view.scrollTop < 80
       if (pinned.current) positions.current.delete(peer.login)

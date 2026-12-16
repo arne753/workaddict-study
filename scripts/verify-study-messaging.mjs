@@ -145,6 +145,7 @@ if (pages) {
       const delivered = drawer.locator('.messages-bubble p').filter({ hasText: note }).first()
       await delivered.waitFor()
       assert.equal(await delivered.textContent(), long)
+      await drawer.locator('.messages-bubble').filter({ hasText: note }).first().getByRole('button', { name: 'Reply', exact: true }).waitFor({ state: 'attached' })
       if (mobile && width === 390) {
         await page.setViewportSize({ width: 844, height: 390 })
         await composer.focus()
