@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Calendar text visibility
+
+- **Show text** affects only day and week event labels. The choice lives in browser-local preferences, not workspace data. Month labels, accessible names, tooltips and entry details remain unchanged.
+- The mobile regression checks layout, colors, tooltips and details with text hidden. The Calendar component regression covers the default, persistence on remount and all three views.
+
 ## Lifetime Trophies — December 16, 2026
 
 - The Dashboard combines current unlocked awards with the optional branch-local `wrapped/awards.json` ledger. Each category counts once per week per normalized member login; display-name and Dashboard period changes do not affect it. No identity mappings are inferred.

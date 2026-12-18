@@ -7,6 +7,7 @@ import { memberName } from '../../domain/displayName'
 import type { TimeEntry } from '../../domain/types'
 import { dateKey, format, fromDateKey } from '../../domain/zoned'
 import { useI18n } from '../../i18n'
+import { usePref } from '../../prefs'
 import { useZone } from '../../timeZone'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useAllEntries, useLookups, useTimers } from '../data/hooks'
@@ -147,6 +148,8 @@ export default function CalendarPage() {
   const [date, setDate] = useState(() => new Date())
   const [member, setMember] = useState(user.login)
   const [zoom, setZoom] = useState(1)
+  const [calendarShowText, setCalendarShowText] = usePref('calendarShowText')
+  const showText = calendarShowText === 'yes'
   const [selectedKey, setSelectedKey] = useState('')
   const [editing, setEditing] = useState(false)
   const running = useMemo(
@@ -224,6 +227,7 @@ export default function CalendarPage() {
         type="button"
         key={`${key}/${start}`}
         style={{ ...position, '--calendar-color': project?.color } as CSSProperties}
+        data-hide-text={position && !showText ? '' : undefined}
         aria-label={label}
         title={`${label}\n${time(start)} – ${time(end)} · ${length}`}
         onClick={() => setSelectedKey(key)}
@@ -311,24 +315,36 @@ export default function CalendarPage() {
               ))}
             </select>
             {view !== 'month' && (
-              <div className="row calendar-zoom" role="group" aria-label={t('study.zoom')}>
+              <div className="row wrap calendar-display-controls">
+                <div className="row calendar-zoom" role="group" aria-label={t('study.zoom')}>
+                  <button
+                    className="btn btn-icon"
+                    type="button"
+                    aria-label={t('study.zoomOut')}
+                    disabled={zoom === 0}
+                    onClick={() => setZoom(zoom - 1)}
+                  >
+                    −
+                  </button>
+                  <button
+                    className="btn btn-icon"
+                    type="button"
+                    aria-label={t('study.zoomIn')}
+                    disabled={zoom === ZOOM_LEVELS.length - 1}
+                    onClick={() => setZoom(zoom + 1)}
+                  >
+                    +
+                  </button>
+                </div>
                 <button
-                  className="btn btn-icon"
+                  className="btn"
                   type="button"
-                  aria-label={t('study.zoomOut')}
-                  disabled={zoom === 0}
-                  onClick={() => setZoom(zoom - 1)}
+                  role="switch"
+                  aria-checked={showText}
+                  onClick={() => setCalendarShowText(showText ? 'no' : 'yes')}
                 >
-                  −
-                </button>
-                <button
-                  className="btn btn-icon"
-                  type="button"
-                  aria-label={t('study.zoomIn')}
-                  disabled={zoom === ZOOM_LEVELS.length - 1}
-                  onClick={() => setZoom(zoom + 1)}
-                >
-                  +
+                  <span className="calendar-text-switch" aria-hidden="true" />
+                  {t('study.calendarShowText')}
                 </button>
               </div>
             )}

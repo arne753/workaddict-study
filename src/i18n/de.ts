@@ -1094,6 +1094,7 @@ const de: Resources = {
     saveAssignments: 'Zuordnungen speichern',
     saved: 'Zuordnungen gespeichert.',
     calendarView: 'Ansicht',
+    calendarShowText: 'Text anzeigen',
     calendarSubtitle: 'Lernzeiten in {{zone}}',
     timeGrid: 'Scrollbares Kalenderraster',
     hours: 'Uhrzeit',

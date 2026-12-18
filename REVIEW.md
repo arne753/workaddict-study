@@ -4,6 +4,10 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Calendar text visibility
+
+- Scope: a browser-local display preference; no calendar math, saved entries, permissions or production data access. See the source PR for exact-head checks, independent review, isolated preview evidence and deployed Pages version.
+
 ## Lifetime Trophies — December 16, 2026
 
 - Historical recovery is limited to confirmed award records and the still-published week with verified winners and synchronized openings. An archive replay or timestamp alone is not evidence of a win, including for De Babbelaar's pre-introduction weeks.
