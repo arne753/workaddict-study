@@ -319,6 +319,79 @@ it('recovers current legacy openings, merges conflicts, and reloads confirmed hi
   await expect(otherWorkspace.getLifetimeWrappedAwards()).resolves.toEqual({})
 })
 
+it('does not publish an early weekly snapshot when fresh workspace verification denies access', async () => {
+  const { github, adapter } = fixture()
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 3), awardEntry('carol', 10)]))
+  github.putRaw('preferences/carol.json', JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  const observer = adapter()
+  await loadWrapped(observer)
+  github.privateRepo = false
+  const onVerified = vi.fn()
+  await expect(observer.getWrappedTrophies(true, onVerified)).rejects.toMatchObject({ kind: 'publicRepo' })
+  expect(onVerified).not.toHaveBeenCalled()
+  expect(github.files.has(ledgerPath)).toBe(false)
+})
+
+it('excludes a marker removed before fresh-head validation from both weekly results and the ledger', async () => {
+  const { github, adapter } = fixture()
+  const marker = 'preferences/carol.json'
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 3), awardEntry('carol', 10)]))
+  github.putRaw(marker, JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  let removeOnFreshHead = false
+  const observer = adapter('worker-token', 0, async (url) => {
+    if (!removeOnFreshHead || !url.endsWith('/git/ref/heads/main')) return
+    removeOnFreshHead = false
+    github.putRaw(marker, JSON.stringify({ wrappedViews: {} }))
+  })
+  await loadWrapped(observer)
+  removeOnFreshHead = true
+  const onVerified = vi.fn()
+  await expect(observer.getWrappedTrophies(true, onVerified)).resolves.toMatchObject({ awards: [], viewed: [] })
+  expect(removeOnFreshHead).toBe(false)
+  expect(onVerified).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ awards: [], viewed: [] }))
+  expect(github.files.has(ledgerPath)).toBe(false)
+})
+
+it('discards the first weekly result when a conflicting marker change cannot be revalidated', async () => {
+  const { github, adapter } = fixture()
+  const marker = 'preferences/carol.json'
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 3), awardEntry('carol', 10)]))
+  github.putRaw(marker, JSON.stringify({ wrappedViews: { [latest]: opened } }))
+  let markerRemoved = false
+  let retryFailed = false
+  let releaseRef = () => {}
+  let signalRetry = () => {}
+  const heldRef = new Promise<void>((resolve) => { releaseRef = resolve })
+  const retryStarted = new Promise<void>((resolve) => { signalRetry = resolve })
+  const observer = adapter('worker-token', 0, async (url) => {
+    if (!markerRemoved || !url.endsWith('/git/ref/heads/main')) return
+    signalRetry()
+    await heldRef
+    retryFailed = true
+    throw new Error('Synthetic head request failure')
+  })
+  await loadWrapped(observer)
+  github.beforeRefUpdate = () => {
+    github.beforeRefUpdate = null
+    github.putRaw(marker, JSON.stringify({ wrappedViews: {} }))
+    markerRemoved = true
+  }
+  const onVerified = vi.fn()
+  const result = observer.getWrappedTrophies(true, onVerified)
+  try {
+    await Promise.race([retryStarted, result.then(() => { throw new Error('Expected a conflicting ref retry') })])
+    expect(onVerified).toHaveBeenNthCalledWith(1, expect.objectContaining({ viewed: ['carol'] }))
+    expect(onVerified).toHaveBeenLastCalledWith(expect.objectContaining({ awards: [], viewed: [] }))
+  } finally {
+    releaseRef()
+  }
+  await expect(result).resolves.toMatchObject({
+    awards: [], viewed: [], confirmationPending: true,
+  })
+  expect(retryFailed).toBe(true)
+  expect(github.files.has(ledgerPath)).toBe(false)
+})
+
 it('does not confirm a stale observed winner or replace an unreadable ledger', async () => {
   const { github, adapter } = fixture()
   const path = 'entries/carol/2026-12.json'

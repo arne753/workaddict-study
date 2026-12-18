@@ -216,7 +216,7 @@
   position: absolute;
   padding-block: 0;
 }
-.calendar-session[data-hide-text] > span {
+.calendar-session[data-hide-description] > .calendar-entry-description {
   opacity: 0;
 }
 

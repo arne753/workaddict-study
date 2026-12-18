@@ -953,6 +953,60 @@ textarea {
   gap: 0;
 }
 
+.entry-session-group:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+.entry-group-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.entry-group-toggle:hover {
+  background: var(--surface-2);
+}
+.entry-group-toggle:focus-visible {
+  outline-offset: -2px;
+}
+.entry-group-toggle[aria-expanded='false'] > svg {
+  transform: rotate(-90deg);
+}
+.entry-group-summary {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+.entry-group-summary > * {
+  max-width: 100%;
+}
+.entry-group-summary > .project-chip > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry-group-count {
+  border-radius: 999px;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.entry-group-sessions {
+  margin-inline-start: 12px;
+  border-inline-start: 2px solid var(--border);
+}
+
 /* Click-to-edit fields: look like text, show an outline on hover/focus. */
 .inline-edit {
   min-height: 32px;

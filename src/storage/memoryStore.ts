@@ -50,11 +50,15 @@ export class MemoryFileStore implements FileStore {
     files: Map<string, unknown>,
     _message: string,
     prepare?: Parameters<FileStore['writeMany']>[2],
+    onConflict?: () => void,
   ): Promise<void> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const version = this.counter
       const deletes = (await prepare?.(() => this.listFiles())) ?? []
-      if (version !== this.counter) continue
+      if (version !== this.counter) {
+        onConflict?.()
+        continue
+      }
       const staged = [...files].map(([path, data]) => ({ path, json: this.encodeWrite(path, data) }))
       for (const path of deletes) if (this.files.delete(path)) this.counter++
       for (const { path, json } of staged) this.put(path, json)

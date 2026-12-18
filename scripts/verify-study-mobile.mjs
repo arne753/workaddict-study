@@ -20,13 +20,36 @@ function fixture(FakeGitHub, opened) {
       const start = `2026-12-${day}T08:00:00Z`, end = `2026-12-${day}T${login === worker && day === '16' ? '08:45' : '09:00'}:00Z`
       return { id: `${login}-${day}`, login, description, projectId, tagIds: [], start, end, createdAt: start, updatedAt: end }
     }
-    api.putRaw(`entries/${login}/2026-12.json`, JSON.stringify(['02', '16', '21'].map(entry)))
+    const earlier = entry('02')
+    api.putRaw(`entries/${login}/2026-12.json`, JSON.stringify([
+      { ...earlier, end: '2026-12-02T08:15:00Z' },
+      { ...earlier, id: `${earlier.id}-later`, start: '2026-12-02T10:00:00Z', end: '2026-12-02T10:45:00Z' },
+      ...['16', '21'].map(entry),
+    ]))
   }
   api.putRaw(`timers/${worker}.json`, JSON.stringify({ id: 'running-worker', login: worker, projectId,
     start: '2026-12-21T11:30:00Z', description: 'Active practice', tagIds: [] }))
   api.putRaw(`preferences/${worker}.json`, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { '2026-W51': at.toISOString() } }))
   if (opened) api.putRaw(`preferences/${manager}.json`, JSON.stringify({ favoriteProjectIds: [], wrappedViews: { '2026-W51': at.toISOString() } }))
   return api
+}
+
+async function checkTrackerGroup(page, touch, verifyExpanded) {
+  const toggle = page.getByRole('button', { name: /Synthetic thermodynamics.*2 sessions.*1:00/ })
+  await toggle.waitFor()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  const bounds = await toggle.boundingBox()
+  assert(bounds && bounds.height >= 44)
+  if (touch) await toggle.tap()
+  else await toggle.press('Enter')
+  const sessions = page.locator('.entry-group-sessions').filter({ has: page.getByRole('button', { name: 'Edit duration' }) })
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+  assert.deepEqual(await sessions.locator('.entry-duration').allTextContents(), ['0:45', '0:15'])
+  assert.equal(await sessions.getByRole('button', { name: 'Delete', exact: true }).count(), 2)
+  await verifyExpanded()
+  if (touch) await toggle.tap()
+  else await toggle.click()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
 }
 
 export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
@@ -73,6 +96,7 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       }
       await heading('Tracker').waitFor()
       await fits('Tracker')
+      await checkTrackerGroup(page, true, () => fits('Tracker expanded sessions'))
       const dashboard = nav.getByRole('link', { name: 'Dashboard', exact: true })
       await page.waitForFunction((expectedWidth) => {
         const link = document.querySelector('.bottom-nav a[href="#/dashboard"]')
@@ -132,7 +156,7 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await nav.getByRole('link', { name: 'Calendar', exact: true }).tap()
       await page.locator('.time-grid-scroll').waitFor()
       await fits('Calendar week')
-      const showText = page.getByRole('switch', { name: 'Show text' })
+      const showDescriptions = page.getByRole('switch', { name: 'Show descriptions' })
       const block = page.locator('.calendar-session').first()
       const blockAppearance = () => block.evaluate((element) => {
         const { backgroundColor, boxShadow } = getComputedStyle(element)
@@ -142,34 +166,34 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
           backgroundColor, boxShadow, title: element.title, label: element.getAttribute('aria-label'),
         }
       })
-      const switchBox = await showText.boundingBox()
+      const switchBox = await showDescriptions.boundingBox()
       assert(switchBox && switchBox.height >= 44 && switchBox.x >= 0 && switchBox.x + switchBox.width <= viewportWidth)
-      const labelOpacity = () => block.locator(':scope > span').evaluateAll((labels) =>
-        labels.map((label) => getComputedStyle(label).opacity))
-      const checkLabelOpacity = async (opacity) => {
-        const values = await labelOpacity()
-        assert(values.length > 0 && values.every((value) => value === opacity), `Expected block label opacity ${opacity}`)
+      const checkDescriptionOpacity = async (opacity) => {
+        assert.equal(await block.locator('.calendar-entry-description').evaluate((label) => getComputedStyle(label).opacity), opacity)
+        const meta = block.locator('.calendar-session-meta')
+        assert.equal(await meta.evaluate((label) => getComputedStyle(label).opacity), '1')
+        assert.match(await meta.innerText(), /Synthetic thermodynamics\s+1:00/)
       }
       const weekAppearance = await blockAppearance()
       assert.match(weekAppearance.title, /Synthetic thermodynamics/)
-      assert.equal(await showText.getAttribute('aria-checked'), 'true')
-      await checkLabelOpacity('1')
-      await showText.tap()
-      await checkLabelOpacity('0')
+      assert.equal(await showDescriptions.getAttribute('aria-checked'), 'true')
+      await checkDescriptionOpacity('1')
+      await showDescriptions.tap()
+      await checkDescriptionOpacity('0')
       assert.deepEqual(await blockAppearance(), weekAppearance)
       const view = page.locator('.calendar-controls select').nth(1)
       await view.selectOption('day')
       await page.locator('.time-grid-single').waitFor()
       await fits('Calendar day')
-      assert.equal(await showText.getAttribute('aria-checked'), 'false')
-      await checkLabelOpacity('0')
+      assert.equal(await showDescriptions.getAttribute('aria-checked'), 'false')
+      await checkDescriptionOpacity('0')
       const dayAppearance = await blockAppearance()
       await block.press('Enter')
       const details = page.getByRole('dialog', { name: 'Entry details' })
       await details.waitFor()
       await details.getByRole('button', { name: 'Close' }).tap()
-      await showText.tap()
-      await checkLabelOpacity('1')
+      await showDescriptions.tap()
+      await checkDescriptionOpacity('1')
       assert.deepEqual(await blockAppearance(), dayAppearance)
       await view.selectOption('month')
       await page.locator('.calendar-month-scroll').waitFor()
@@ -198,6 +222,16 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await context?.close().catch((error) => errors.push(new Error(`${scenario}: context cleanup`, { cause: error })))
     }
   }
+  const desktop = await visit(fixture(FakeGitHub, true), manager, { viewport: { width: 1280, height: 900 }, locale: 'en-US' })
+  try {
+    const { page } = desktop
+    await page.addInitScript(() => localStorage.setItem('workaddict.tour', JSON.stringify({ status: 'declined', laterCount: 0 })))
+    await page.clock.setFixedTime(at)
+    await page.goto(`${origin}/#/`)
+    await checkTrackerGroup(page, false, async () => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280)
+    })
+  } finally { await desktop.context.close() }
   if (errors.length) throw new AggregateError(errors, 'Mobile browser regressions')
-  console.log('Mobile: 16 scenarios across 320/375/390/430 CSS px, light/dark, Administrator/Worker.')
+  console.log('Mobile: 16 scenarios across 320/375/390/430 CSS px, light/dark, Administrator/Worker. Tracker disclosure also checked at 1280px.')
 }

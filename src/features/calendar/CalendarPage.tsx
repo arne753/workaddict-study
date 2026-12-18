@@ -148,8 +148,8 @@ export default function CalendarPage() {
   const [date, setDate] = useState(() => new Date())
   const [member, setMember] = useState(user.login)
   const [zoom, setZoom] = useState(1)
-  const [calendarShowText, setCalendarShowText] = usePref('calendarShowText')
-  const showText = calendarShowText === 'yes'
+  const [descriptionVisibility, setDescriptionVisibility] = usePref('calendarShowText')
+  const showDescriptions = descriptionVisibility === 'yes'
   const [selectedKey, setSelectedKey] = useState('')
   const [editing, setEditing] = useState(false)
   const running = useMemo(
@@ -227,7 +227,7 @@ export default function CalendarPage() {
         type="button"
         key={`${key}/${start}`}
         style={{ ...position, '--calendar-color': project?.color } as CSSProperties}
-        data-hide-text={position && !showText ? '' : undefined}
+        data-hide-description={position && !showDescriptions ? '' : undefined}
         aria-label={label}
         title={`${label}\n${time(start)} – ${time(end)} · ${length}`}
         onClick={() => setSelectedKey(key)}
@@ -340,11 +340,11 @@ export default function CalendarPage() {
                   className="btn"
                   type="button"
                   role="switch"
-                  aria-checked={showText}
-                  onClick={() => setCalendarShowText(showText ? 'no' : 'yes')}
+                  aria-checked={showDescriptions}
+                  onClick={() => setDescriptionVisibility(showDescriptions ? 'no' : 'yes')}
                 >
                   <span className="calendar-text-switch" aria-hidden="true" />
-                  {t('study.calendarShowText')}
+                  {t('study.calendarShowDescriptions')}
                 </button>
               </div>
             )}

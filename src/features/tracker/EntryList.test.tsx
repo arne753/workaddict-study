@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TimeEntry } from '../../domain/types'
 import '../../i18n'
@@ -9,6 +9,7 @@ import {
   type StorageAdapter,
 } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
+import { setTeamZone } from '../../timeZone'
 import { EntryList } from './EntryList'
 
 const alice = { login: 'alice', avatarUrl: null }
@@ -47,6 +48,49 @@ async function setup(me: typeof alice, entries: TimeEntry[]) {
 async function stored(adapter: StorageAdapter) {
   return (await adapter.listAllEntries())[0]!
 }
+
+it('groups exact descriptions and blank notes by project and workspace day in newest-first order', async () => {
+  const project = { id: 'physics', name: 'Physics', color: '#123456', archived: false }
+  const other = { ...project, id: 'chemistry', name: 'Chemistry' }
+  const session = (id: string, start: string, end: string, extra?: Partial<TimeEntry>) =>
+    entry(alice.login, { id, start: `2026-09-${start}:00Z`, end: `2026-09-${end}:00Z`, projectId: project.id, ...extra })
+  const missing = session('missing', '22T05:00', '22T05:15', { projectId: null })
+  Reflect.deleteProperty(missing, 'description')
+  const entries = [
+    session('different-day', '21T20:00', '21T21:00'),
+    session('earlier', '21T22:10', '21T22:40'),
+    session('later', '22T08:00', '22T08:45'),
+    session('different-project', '22T07:00', '22T07:15', { projectId: other.id }),
+    session('different-description', '22T06:00', '22T06:10', { description: 'standup' }),
+    missing,
+    session('empty', '22T04:00', '22T04:15', { projectId: null, description: '' }),
+    session('spaces', '22T03:00', '22T03:15', { projectId: null, description: '  \t' }),
+  ]
+  const adapter = createMemoryAdapter(alice, { store: new MemoryFileStore({
+    'workspace.json': { projects: [project, other], tags: [] },
+  }) })
+  setTeamZone('Europe/Brussels')
+  try {
+    const { container } = await renderWithSession(<EntryList entries={entries} showMember={false} />, adapter)
+    const group = await screen.findByRole('button', { name: /Standup.*Physics.*2 sessions.*1:15/ })
+    const empty = screen.getByRole('button', { name: /No project.*3 sessions.*0:45/ })
+    expect(container.querySelector('.day-group > :nth-child(2)')).toContainElement(group)
+    expect(container.querySelectorAll('.day-group')).toHaveLength(2)
+    expect(container.querySelectorAll('.entry-group-toggle')).toHaveLength(2)
+    expect(container.querySelectorAll('.entry')).toHaveLength(3)
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    expect(empty).not.toHaveTextContent('No description')
+    fireEvent.click(group)
+    const childRows = document.getElementById(group.getAttribute('aria-controls')!)!
+    expect(childRows).toBeVisible()
+    const rows = [...childRows.querySelectorAll('.entry')]
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Edit duration' })).toHaveTextContent('0:45')
+    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Edit duration' })).toHaveTextContent('0:30')
+  } finally {
+    setTeamZone(null)
+  }
+})
 
 describe('inline entry editing', () => {
   it('keeps hidden imported tag IDs, issue references and unknown fields when editing', async () => {

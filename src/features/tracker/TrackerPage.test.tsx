@@ -1,9 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Member, TimeEntry } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
+import { setTeamZone } from '../../timeZone'
+import { keys } from '../data/hooks'
 import { TrackerPage } from './TrackerPage'
 
 const alice = { login: 'alice', avatarUrl: null } // owner → team leader
@@ -36,6 +39,48 @@ function setup(me: Member) {
     admins: ['alice'],
   })
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+  setTeamZone(null)
+})
+
+it('keeps a group expanded through a refresh and immediately updates it on individual edit and deletion', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-09-21T16:30:00Z'))
+  setTeamZone('UTC')
+  const day = new Date().toISOString().slice(0, 10)
+  const entries: TimeEntry[] = [10, 11, 12].map((minute, index) => ({
+    ...entry(alice.login, 'Revision'), id: `session-${index}`,
+    start: `${day}T0${index}:00:00Z`, end: `${day}T0${index}:${minute}:00Z`,
+  }))
+  const adapter = createMemoryAdapter(alice, { store: new MemoryFileStore({
+    'workspace.json': { timeZone: 'UTC', projects: [], tags: [] },
+    [`entries/alice/${day.slice(0, 7)}.json`]: entries,
+  }), admins: ['alice'] })
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await renderWithSession(<TrackerPage />, adapter, cache)
+  const toggle = await screen.findByRole('button', { name: /Revision.*3 sessions.*0:33/ })
+  const childRows = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  fireEvent.click(toggle)
+  await act(async () => { await cache.invalidateQueries({ queryKey: keys.entries }) })
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(within(childRows).getAllByRole('button', { name: 'Continue' })).toHaveLength(3)
+  fireEvent.click(within(childRows).getAllByRole('button', { name: 'Edit' })[0]!)
+  const editor = await screen.findByRole('dialog')
+  fireEvent.change(within(editor).getByRole('textbox', { name: 'Description' }), { target: { value: 'Separate revision' } })
+  fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: /Revision.*2 sessions.*0:21/ })).toBe(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(within(childRows).getAllByRole('button', { name: 'Delete' })[0]!)
+  const confirm = await screen.findByRole('dialog', { name: 'Delete' })
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(toggle).not.toBeInTheDocument())
+  await waitFor(async () => expect((await adapter.listAllEntries()).map(({ id, description }) => [id, description]).sort()).toEqual([
+    ['session-0', 'Revision'], ['session-2', 'Separate revision'],
+  ]))
+  expect(screen.getByText('Total: 0:22')).toBeInTheDocument()
+})
 
 describe('member filter', () => {
   vi.stubGlobal(

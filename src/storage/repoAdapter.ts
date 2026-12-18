@@ -40,6 +40,7 @@ import type {
   TimerPatch,
   TimerTarget,
   WrappedAnalyticsSnapshot,
+  WrappedTrophySnapshot,
 } from './types'
 import {
   decodeWrappedAwardFile,
@@ -511,7 +512,8 @@ export class RepoAdapter implements StorageAdapter {
       .filter(({ winner }) => roster.has(winner.login.toLowerCase()))
     if (rosterRevision !== this.studyRosterRevision || history.historyRevision !== this.studyHistorySnapshot?.historyRevision ||
         timers.timerRevision !== this.studyTimerSnapshot?.timerRevision) return null
-    return { files, zone, weekId, awards, rosterRevision, historyRevision: history.historyRevision }
+    return { files, zone, weekId, awards, rosterRevision, historyRevision: history.historyRevision,
+      preferenceRevision: history.preferenceRevision, timerRevision: timers.timerRevision }
   }
 
   private async wrappedAwardViewers(awards: readonly WrappedAward[], files: Map<string, string>, weekId: string) {
@@ -558,48 +560,75 @@ export class RepoAdapter implements StorageAdapter {
     return weeks
   }
 
-  async getWrappedTrophies(confirm = false) {
+  async getWrappedTrophies(confirm = false, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null> {
     const source = await this.currentWrappedAwardSnapshot()
     if (!source) return null
     const { files, zone, weekId, awards, rosterRevision, historyRevision } = source
+    const inputsCurrent = () => rosterRevision === this.studyRosterRevision &&
+      historyRevision === this.studyHistorySnapshot?.historyRevision &&
+      source.preferenceRevision === this.studyHistorySnapshot?.preferenceRevision &&
+      source.timerRevision === this.studyTimerSnapshot?.timerRevision && !this.hasWrappedInputProblems()
     const opened = await this.wrappedAwardViewers(awards, files, weekId)
-    if (rosterRevision !== this.studyRosterRevision || historyRevision !== this.studyHistorySnapshot?.historyRevision) return null
+    if (!inputsCurrent()) return null
     const publicAwards = awards.filter(({ winner }) => opened.has(winner.login.toLowerCase()))
+    const ownLogin = this.me?.login.toLowerCase()
+    const makeWeekly = (viewed: ReadonlySet<string>): WrappedTrophySnapshot => ({
+      weekId, historyRevision, rosterRevision, viewed: [...viewed],
+      awards: awards.filter(({ winner }) => {
+        const login = winner.login.toLowerCase()
+        return viewed.has(login) || (login === ownLogin && !opened.has(login))
+      }),
+    })
+    const unverified: WrappedTrophySnapshot = { weekId, historyRevision, rosterRevision, awards: [], viewed: [] }
+    let weekly = makeWeekly(opened)
+    const invalidateWeekly = () => {
+      weekly = unverified
+      onVerified?.(weekly)
+    }
     let confirmedAwards
     let confirmationPending = false
     if (confirm && !this.readOnly && publicAwards.length) {
       try {
         const current = await this.readWrappedAwardFile(files)
         if (current && addWrappedAwards(current.weeks, weekId, publicAwards) !== current.weeks) {
+          weekly = unverified
           await this.identity.verifyWorkspace?.(true)
+          if (!inputsCurrent()) return null
           const writes = new Map<string, unknown>()
           await this.store.writeMany(writes, 'wrapped: confirm published weekly trophies', async (snapshot) => {
             writes.clear()
             confirmedAwards = undefined
             const fresh = await snapshot()
-            if (rosterRevision !== this.studyRosterRevision || !sameWrappedInputs(files, fresh) ||
+            if (!inputsCurrent() || !sameWrappedInputs(files, fresh) ||
                 (fresh.get(PATHS.workspace) !== files.get(PATHS.workspace) && await this.wrappedWorkspaceZone(fresh) !== zone)) {
               confirmationPending = true
+              weekly = unverified
+              onVerified?.(weekly)
               return
             }
             const valid = await this.wrappedAwardViewers(publicAwards, fresh, weekId)
             confirmedAwards = await this.stageWrappedAwards(writes, fresh, weekId,
               publicAwards.filter(({ winner }) => valid.has(winner.login.toLowerCase())), rosterRevision)
-          })
+            if (!inputsCurrent()) {
+              writes.clear()
+              confirmedAwards = undefined
+              confirmationPending = true
+              weekly = unverified
+            } else {
+              weekly = makeWeekly(valid)
+            }
+            onVerified?.(weekly)
+          }, invalidateWeekly)
         }
       } catch (error) {
         if (isStorageError(error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(error.kind)) throw error
+        weekly = unverified
         confirmedAwards = undefined
         confirmationPending = true
       }
     }
-    if (rosterRevision !== this.studyRosterRevision) return null
-    const ownLogin = this.me?.login.toLowerCase()
-    return { weekId, historyRevision, rosterRevision, confirmedAwards, confirmedFromRevision: files.get(PATHS.wrappedAwards) ?? '',
-      confirmationPending, awards: awards.filter(({ winner }) => {
-      const login = winner.login.toLowerCase()
-      return login === ownLogin || opened.has(login)
-    }), viewed: [...opened] }
+    if (!inputsCurrent()) return null
+    return { ...weekly, confirmedAwards, confirmedFromRevision: files.get(PATHS.wrappedAwards) ?? '', confirmationPending }
   }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {

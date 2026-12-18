@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Calendar descriptions, Tracker groups and weekly awards
+
+- **Show descriptions** replaces **Show text** in day and week views, using the existing browser-local key. The switch leaves subject, time, member and tooltip information intact.
+- The Tracker groups completed sessions within the existing workspace day buckets. Expansion is held in the UI across refreshes and rows still use their original permissions and mutation paths.
+- The Dashboard can display verified weekly chips once the ledger transaction has checked the fresh branch inputs and opening markers. It does not wait for the commit response or advance the lifetime counter early. No polling or persistence format changed.
+
 ## Calendar text visibility
 
 - **Show text** affects only day and week event labels. The choice lives in browser-local preferences, not workspace data. Month labels, accessible names, tooltips and entry details remain unchanged.

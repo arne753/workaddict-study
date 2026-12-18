@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Calendar descriptions, Tracker groups and weekly awards
+
+- An intercepted synthetic ledger commit reproduced the weekly-chip delay on cold load, same-context reload and background refresh. The exact-candidate PR records the before/after timings and targeted verification. No workspace data or credentials are used.
+- The weekly-only result follows the guarded fresh-head checks. Regressions cover a removed opening marker, late write denial and same-key recovery, and keeping lifetime counts unchanged until the usual result is available. The changes do not modify the Cloudflare migration or deployment configuration.
+
 ## Calendar text visibility
 
 - Scope: a browser-local display preference; no calendar math, saved entries, permissions or production data access. See the source PR for exact-head checks, independent review, isolated preview evidence and deployed Pages version.
