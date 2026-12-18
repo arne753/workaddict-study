@@ -12,6 +12,7 @@ const PREFS = {
   manualTimeInput: ['end', 'duration'],
   /** The entry list's member filter. */
   entryFilter: ['me', 'everyone'],
+  calendarShowText: ['yes', 'no'],
   /** Whether the "Team now" block is collapsed. */
   teamNowHidden: ['no', 'yes'],
   teamNowHideSelf: ['no', 'yes'],

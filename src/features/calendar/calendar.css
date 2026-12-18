@@ -32,6 +32,31 @@
 .calendar-zoom {
   gap: 0.25rem;
 }
+.calendar-display-controls {
+  grid-column: 1 / -1;
+}
+.calendar-text-switch {
+  display: flex;
+  align-items: center;
+  inline-size: 1.8rem;
+  block-size: 1rem;
+  padding-inline: 0.125rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  color: var(--text-muted);
+}
+.calendar-text-switch::before {
+  content: '';
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: currentColor;
+}
+[aria-checked='true'] > .calendar-text-switch {
+  justify-content: flex-end;
+  color: var(--accent);
+}
 
 .calendar-notice {
   padding-inline: 0.75rem;
@@ -190,6 +215,9 @@
 .calendar-session {
   position: absolute;
   padding-block: 0;
+}
+.calendar-session[data-hide-text] > span {
+  opacity: 0;
 }
 
 .calendar-session-meta {

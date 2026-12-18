@@ -1062,6 +1062,7 @@ const en = {
     saveAssignments: 'Save assignments',
     saved: 'Assignments saved.',
     calendarView: 'View',
+    calendarShowText: 'Show text',
     calendarSubtitle: 'Study sessions in {{zone}}',
     timeGrid: 'Scrollable calendar time grid',
     hours: 'Time',

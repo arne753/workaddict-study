@@ -132,10 +132,45 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await nav.getByRole('link', { name: 'Calendar', exact: true }).tap()
       await page.locator('.time-grid-scroll').waitFor()
       await fits('Calendar week')
+      const showText = page.getByRole('switch', { name: 'Show text' })
+      const block = page.locator('.calendar-session').first()
+      const blockAppearance = () => block.evaluate((element) => {
+        const { backgroundColor, boxShadow } = getComputedStyle(element)
+        return {
+          x: element.offsetLeft, y: element.offsetTop,
+          width: element.offsetWidth, height: element.offsetHeight,
+          backgroundColor, boxShadow, title: element.title, label: element.getAttribute('aria-label'),
+        }
+      })
+      const switchBox = await showText.boundingBox()
+      assert(switchBox && switchBox.height >= 44 && switchBox.x >= 0 && switchBox.x + switchBox.width <= viewportWidth)
+      const labelOpacity = () => block.locator(':scope > span').evaluateAll((labels) =>
+        labels.map((label) => getComputedStyle(label).opacity))
+      const checkLabelOpacity = async (opacity) => {
+        const values = await labelOpacity()
+        assert(values.length > 0 && values.every((value) => value === opacity), `Expected block label opacity ${opacity}`)
+      }
+      const weekAppearance = await blockAppearance()
+      assert.match(weekAppearance.title, /Synthetic thermodynamics/)
+      assert.equal(await showText.getAttribute('aria-checked'), 'true')
+      await checkLabelOpacity('1')
+      await showText.tap()
+      await checkLabelOpacity('0')
+      assert.deepEqual(await blockAppearance(), weekAppearance)
       const view = page.locator('.calendar-controls select').nth(1)
       await view.selectOption('day')
       await page.locator('.time-grid-single').waitFor()
       await fits('Calendar day')
+      assert.equal(await showText.getAttribute('aria-checked'), 'false')
+      await checkLabelOpacity('0')
+      const dayAppearance = await blockAppearance()
+      await block.press('Enter')
+      const details = page.getByRole('dialog', { name: 'Entry details' })
+      await details.waitFor()
+      await details.getByRole('button', { name: 'Close' }).tap()
+      await showText.tap()
+      await checkLabelOpacity('1')
+      assert.deepEqual(await blockAppearance(), dayAppearance)
       await view.selectOption('month')
       await page.locator('.calendar-month-scroll').waitFor()
       await fits('Calendar month')

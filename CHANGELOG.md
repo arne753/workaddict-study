@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Calendar text visibility
+
+- Add a **Show text** switch in day and week views. It starts on and remembers the browser's choice. Turning it off leaves event colors, time spans, tooltips and details intact.
+
 ## Lifetime Trophies — unreleased
 
 - Show a compact lifetime trophy count beside each Dashboard member's name, with an accessible per-category breakdown. Keep weekly chips and winner-opening rules unchanged.
