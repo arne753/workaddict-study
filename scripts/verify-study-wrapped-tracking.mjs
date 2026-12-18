@@ -245,6 +245,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     await until(() => warm.calls.some((call) => call.endsWith(`/git/blobs/${remoteBlob}`)), 'A warm Dashboard return did not refresh the remote state')
     await replay(returning.page).waitFor()
     assert.equal(await launcher(returning.page).count(), 0)
+    await returning.page.getByRole('rowheader').filter({ hasText: 'student-2' }).locator('.lifetime-trophies').waitFor()
     await trophy(returning.page, 'student-2', 'Weekend Warrior').hover()
     await returning.page.getByRole('tooltip').filter({ hasText: 'zaterdag en zondag samen' }).waitFor()
     const period = returning.page.locator('.dashboard-head .range-trigger')
