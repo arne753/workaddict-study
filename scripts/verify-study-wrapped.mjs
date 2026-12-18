@@ -8,6 +8,93 @@ const TITLE = 'Jouw studieweek'
 const ARCHIVE = 'Weekarchief'
 const NEXT = 'Volgende'
 
+export async function verifyStudyAwardLatency({ fixture, visit, arrive, until, benchmark = false, baseline = false }) {
+  const api = prepare(fixture)
+  const open = (login) => api.putRaw(`preferences/${login}.json`,
+    JSON.stringify({ wrappedViews: { '2026-W50': MONDAY.toISOString() } }))
+  const ledger = 'wrapped/awards.json'
+  const ledgerMessage = 'wrapped: confirm published weekly trophies'
+  open('student-1')
+  const { page, context } = await visit(api, 'student-2', { reducedMotion: 'reduce' })
+  const row = (login) => page.locator('.study-team-row').filter({ has: page.getByText(login, { exact: true }) })
+  const chips = (login) => row(login).locator('.wrapped-trophy')
+  let releaseWrite = () => {}
+  const measure = async (label, winner, trigger) => {
+    const calls = api.calls.length
+    const saves = api.messages.filter((message) => message === ledgerMessage).length
+    const gate = new Promise((resolve) => { releaseWrite = resolve })
+    let writeDelay
+    const started = performance.now()
+    api.waitForRequest = async (method, path) => {
+      if (method !== 'PATCH' || !path.endsWith('/git/refs/heads/main')) return
+      writeDelay = benchmark ? new Promise((resolve) => setTimeout(resolve, 8_000)) : gate
+      await writeDelay
+    }
+    await trigger()
+    await chips(winner).first().waitFor({ timeout: 20_000 })
+    const chipMs = Math.round(performance.now() - started)
+    const committedBeforeChips = api.messages.filter((message) => message === ledgerMessage).length > saves
+    if (!baseline) {
+      assert.equal(committedBeforeChips, false, `${label}: weekly chips must not wait for the ledger commit`)
+      assert.equal(await row(winner).locator('.lifetime-trophies').count(), 0, `${label}: the early weekly result must not advance lifetime totals`)
+    }
+    releaseWrite()
+    await until(() => writeDelay, `${label}: ledger confirmation attempted`)
+    await writeDelay
+    await until(() => api.messages.filter((message) => message === ledgerMessage).length > saves, `${label}: ledger written`)
+    if (benchmark) console.log(JSON.stringify({ label, chipMs, committedBeforeChips, requests: api.calls.length - calls }))
+  }
+  try {
+    await page.clock.install({ time: MONDAY })
+    await measure('cold Dashboard', 'student-1', () => arrive(page, 'Dashboard', true, api, false))
+    assert.equal(await chips('student-3').count(), 0, 'Another winner is hidden until they open the published recap')
+    api.putRaw(ledger, JSON.stringify({ weeks: {} }))
+    await measure('cached reload', 'student-1', () => page.reload())
+    open('student-3')
+    await measure('background history refresh', 'student-3', () => page.clock.fastForward(30_500))
+    assert.ok(await chips('student-1').count(), 'Already verified chips remain visible after refresh')
+  } finally {
+    releaseWrite()
+    await context.close()
+  }
+  if (!benchmark) await verifyStudyAwardRecovery({ fixture, visit, arrive, until })
+}
+
+async function verifyStudyAwardRecovery({ fixture, visit, arrive, until }) {
+  const api = prepare(fixture)
+  api.putRaw('preferences/student-1.json', JSON.stringify({ wrappedViews: { '2026-W50': MONDAY.toISOString() } }))
+  const unchangedHead = api.head
+  const { page, context } = await visit(api, 'student-2', { reducedMotion: 'reduce' })
+  let releaseWrite
+  const gate = new Promise((resolve) => { releaseWrite = resolve })
+  const ledgerRefUpdate = (method, path) => method === 'PATCH' && path.endsWith('/git/refs/heads/main')
+  let blockedWrite = false
+  api.waitForRequest = async (method, path) => {
+    if (!ledgerRefUpdate(method, path)) return
+    blockedWrite = true
+    await gate
+  }
+  api.fail = (method, path) => ledgerRefUpdate(method, path) ? 403 : undefined
+  const chips = page.locator('.wrapped-trophy').first()
+  try {
+    await page.clock.install({ time: MONDAY })
+    await arrive(page, 'Dashboard', true, api, false)
+    await chips.waitFor({ timeout: 15_000 })
+    await until(() => blockedWrite, 'late access rejection is waiting at the ledger ref update')
+    releaseWrite()
+    await chips.waitFor({ state: 'hidden' })
+    assert.equal(api.head, unchangedHead)
+    assert.equal(api.json('wrapped/awards.json'), undefined)
+    api.fail = undefined
+    await page.clock.fastForward(30_500)
+    await chips.waitFor({ timeout: 15_000 })
+    await until(() => api.messages.includes('wrapped: confirm published weekly trophies'), 'weekly award query recovered without input changes')
+  } finally {
+    releaseWrite()
+    await context.close()
+  }
+}
+
 export async function verifyStudyTrophyStability({ fixture, visit, arrive }) {
   const api = prepare(fixture)
   for (const login of ['student-1', 'student-3']) {

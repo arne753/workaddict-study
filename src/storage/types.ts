@@ -15,6 +15,16 @@ import type { WrappedAward } from '../domain/weeklyWrapped'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
+export interface WrappedTrophySnapshot {
+  weekId: string
+  historyRevision: number
+  rosterRevision: number
+  awards: readonly WrappedAward[]
+  viewed: readonly string[]
+  confirmedAwards?: WrappedAwardLedger
+  confirmedFromRevision?: string
+  confirmationPending?: boolean
+}
 export interface ProjectDeletionPreview {
   id: string
   projects: Pick<Project, 'id' | 'name'>[]
@@ -129,9 +139,7 @@ export interface StorageAdapter {
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
   getWrappedTrophyRosterRevision(): number
   canShowWrappedTrophies(login: string): boolean
-  getWrappedTrophies(confirm?: boolean): Promise<{ weekId: string; historyRevision: number; rosterRevision: number;
-    awards: readonly WrappedAward[]; viewed: readonly string[]; confirmedAwards?: WrappedAwardLedger;
-    confirmedFromRevision?: string; confirmationPending?: boolean } | null>
+  getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null>
   getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
@@ -219,6 +227,7 @@ export interface FileStore {
     files: Map<string, unknown>,
     message: string,
     prepare?: (snapshot: () => Promise<Map<string, string>>) => Promise<string[] | void>,
+    onConflict?: () => void,
   ): Promise<void>
   commitIsolatedProjectDeletion?(files: Map<string, unknown>, expected: Map<string, string>, projectIds: readonly string[]): Promise<void>
   /** Drops any cached snapshot so the next read sees the latest remote state. */

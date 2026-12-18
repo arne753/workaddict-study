@@ -8,7 +8,7 @@ import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyStudyMobile } from './verify-study-mobile.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
-import { verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
+import { verifyStudyAwardLatency, verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
 import { verifyWrappedTracking } from './verify-study-wrapped-tracking.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
 import { verifyStudyRestart } from './verify-study-restart.mjs'
@@ -52,7 +52,7 @@ try {
     `${engine} ${browser.version()}; simulated ${latency}ms per REST request; ${verifyCacheScope ? '' : `${samples} sample(s); `}${fixtureLabel}`)
 
   const routes = {
-    Tracker: ['', '.entry'],
+    Tracker: ['', '.entry, .entry-group-toggle'],
     Dashboard: ['dashboard', '.team-sync[data-live]'],
     Calendar: ['calendar', '.calendar-session'],
     Statistics: ['stats', '.kpis'],
@@ -222,7 +222,11 @@ try {
     await runRestart(samples, process.env.STUDY_BENCH_EXPECT_CACHE === '1')
   } else if (process.env.STUDY_BENCH_TROPHY_STABILITY === '1') {
     await verifyStudyTrophyStability({ fixture, visit, arrive: arrived })
+  } else if (process.env.STUDY_BENCH_AWARD_LATENCY) {
+    await verifyStudyAwardLatency({ fixture, visit, arrive: arrived, until, benchmark: true,
+      baseline: process.env.STUDY_BENCH_AWARD_LATENCY === 'baseline' })
   } else if (process.env.STUDY_BENCH_WRAPPED_RELEASE === '1') {
+    await verifyStudyAwardLatency({ fixture, visit, arrive: arrived, until })
     await verifyStudyTrophyStability({ fixture, visit, arrive: arrived })
     await verifyStudyWrappedRelease({ fixture, visit, arrive: arrived })
     await verifyWrappedTracking({ FakeGitHub, visit, origin, arrive: arrived, until })

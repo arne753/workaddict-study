@@ -150,7 +150,7 @@ describe('study periods across midnight and daylight saving', () => {
     expect(screen.getAllByRole('button', { name: /Overnight revision/ })).toHaveLength(3)
   })
 
-  it('remembers whether day and week blocks show text without changing month entries', async () => {
+  it('remembers the description switch without removing project, duration or month labels', async () => {
     setTeamZone('Europe/Brussels')
     const adapter = createMemoryAdapter(
       { login: 'alice', avatarUrl: null },
@@ -163,28 +163,32 @@ describe('study periods across midnight and daylight saving', () => {
     }
     const blocks = () => screen.findAllByRole('button', { name: /Overnight revision/ })
     const expectHidden = async () => {
-      for (const block of await blocks()) expect(block).toHaveAttribute('data-hide-text')
+      for (const block of await blocks()) {
+        expect(block).toHaveAttribute('data-hide-description')
+        expect(block.querySelector('.calendar-session-meta')).toHaveTextContent(/No project.*\d:\d\d/)
+        expect(block).toHaveAttribute('title', expect.stringContaining('Overnight revision'))
+      }
     }
     const { unmount } = await renderCalendar()
-    const toggle = screen.getByRole('switch', { name: 'Show text' })
+    const toggle = screen.getByRole('switch', { name: 'Show descriptions' })
     expect(toggle).toBeChecked()
-    expect((await blocks())[0]).not.toHaveAttribute('data-hide-text')
+    expect((await blocks())[0]).not.toHaveAttribute('data-hide-description')
     fireEvent.click(toggle)
     expect(toggle).not.toBeChecked()
     await expectHidden()
     unmount()
 
     await renderCalendar()
-    expect(screen.getByRole('switch', { name: 'Show text' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Show descriptions' })).not.toBeChecked()
     await expectHidden()
     const view = screen.getByRole('combobox', { name: 'View' })
     fireEvent.change(view, { target: { value: 'month' } })
-    expect(screen.queryByRole('switch', { name: 'Show text' })).toBeNull()
-    for (const block of await blocks()) expect(block).not.toHaveAttribute('data-hide-text')
+    expect(screen.queryByRole('switch', { name: 'Show descriptions' })).toBeNull()
+    for (const block of await blocks()) expect(block).not.toHaveAttribute('data-hide-description')
     fireEvent.change(view, { target: { value: 'day' } })
     await expectHidden()
-    fireEvent.click(screen.getByRole('switch', { name: 'Show text' }))
-    expect((await blocks())[0]).not.toHaveAttribute('data-hide-text')
+    fireEvent.click(screen.getByRole('switch', { name: 'Show descriptions' }))
+    expect((await blocks())[0]).not.toHaveAttribute('data-hide-description')
   })
 
   it('shows a live timer without offering the completed-entry edit action', async () => {

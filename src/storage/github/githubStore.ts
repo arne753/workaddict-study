@@ -341,6 +341,7 @@ export class GitHubFileStore implements FileStore {
     files: Map<string, unknown>,
     message: string,
     prepare?: Parameters<FileStore['writeMany']>[2],
+    onConflict?: () => void,
   ): Promise<void> {
     const branch = encodeURIComponent(this.opts.branch)
     for (let attempt = 0; ; attempt++) {
@@ -371,6 +372,7 @@ export class GitHubFileStore implements FileStore {
         })
       } catch (e) {
         if (!isStorageError(e, 'conflict')) throw e
+        onConflict?.()
         this.invalidate()
         if (attempt >= MAX_WRITE_RETRIES) {
           throw new StorageError('conflict', `Could not commit after ${attempt + 1} attempts`)

@@ -14,12 +14,14 @@ CI uses Ubuntu 24.04, Node 22 and the same lockfile-pinned Playwright and bundle
 
 | Command | Synthetic coverage |
 |---|---|
-| `npm run test:regression -- mobile` | Both engines; Tracker and Dashboard overflow, 44px navigation, leaderboard, trophy visibility, Statistics controls and Calendar. Four widths × two themes × two roles per engine. |
+| `npm run test:regression -- mobile` | Both engines; Tracker (including group touch and desktop keyboard disclosure) and Dashboard overflow, 44px navigation, leaderboard, trophy visibility, Statistics controls and Calendar. Four mobile widths × two themes × two roles per engine. |
 | `npm run test:regression -- statistics` | Statistics interactions and filtered export downloads. Supplement with `npm test -- src/features/export/export.test.ts` for writer values. |
 | `npm run test:regression -- messaging` | Isolated preview. Both engines exercise unread indicators, drawer and keyboard geometry across four widths × two themes, plus one complete lifecycle at 390px per engine, including the scroll/resize regression. |
 | `npm run test:regression -- wrapped` | Wrapped release boundary, publication, replay and archive against the synthetic workspace. The mobile matrix also observes Babbelaar visibility from another account. |
 
 Pass multiple names to run them together, or no names for all four. `--browser=webkit` and `--browser=chromium` narrow an iteration. The runner builds at most one app and one isolated preview, continues independent scenarios after a failure, and exits nonzero if any fail. Use `--built` only with fresh assets from the exact candidate (an app build in `dist`, and a credential-free, already isolated preview in `dist-preview` for messaging).
+
+For weekly chip latency, set `STUDY_BENCH_AWARD_LATENCY=1` and run `node scripts/benchmark-study.mjs` with a fresh credential-free app build. The synthetic fixture delays the ledger commit by eight seconds and measures cold load, warm reload and background refresh separately. Use `STUDY_BENCH_AWARD_LATENCY=baseline` only with the pre-fix app build for comparison. The Wrapped release CI also checks that weekly chips render with the write still held, and that lifetime counts do not advance early.
 
 For messaging changes that may depend on width or theme, retain the expanded lifecycle check: set `STUDY_MOBILE_MATRIX=1` and `STUDY_BROWSER=webkit` (then `chromium`), and run `node scripts/verify-study-messaging.mjs --local` against the fresh isolated preview. For hosted verification, use the matching preview origin via `STUDY_MESSAGING_PAGES` instead of `--local`; `--split-coverage` selects the geometry/lifecycle split. Never point these commands at a production workspace or service.
 

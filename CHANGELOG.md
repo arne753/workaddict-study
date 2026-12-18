@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Calendar descriptions, Tracker groups and weekly awards
+
+- The Calendar switch now hides descriptions only. Subject, time, colors and tooltips stay visible, and the saved browser preference is retained.
+- The Tracker collapses matching completed sessions by workspace day, project and description. Expand a group to view or act on individual entries; no records are combined.
+- Eligible weekly award chips no longer wait for the separate lifetime trophy ledger write. Publication, winner-opened visibility and authorization checks still apply.
+
 ## Calendar text visibility
 
 - Add a **Show text** switch in day and week views. It starts on and remembers the browser's choice. Turning it off leaves event colors, time spans, tooltips and details intact.

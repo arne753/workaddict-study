@@ -1,5 +1,5 @@
 import { dateKey, format, isToday, isYesterday, startOfDay } from '../../domain/zoned'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import { MemberLabel, ProjectChip } from '../../components/bits'
 import { Icon } from '../../components/Icon'
 import { useConfirm } from '../../components/Modal'
@@ -7,13 +7,15 @@ import { useToast } from '../../components/Toasts'
 import {
   applyInlineTime,
   durationMs,
+  formatClock,
   formatHM,
   moveToDate,
   type InlineTimeField,
 } from '../../domain/time'
-import type { TimeEntry } from '../../domain/types'
+import type { Project, TimeEntry } from '../../domain/types'
 import { availableProjects, isProjectAllowed } from '../../domain/study'
 import { useI18n } from '../../i18n'
+import { useZone } from '../../timeZone'
 import { useSessionData } from '../auth/AuthContext'
 import { useAccess, useDeleteEntry, useLookups, useSaveEntry } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
@@ -28,10 +30,10 @@ interface DayGroup {
   totalMs: number
 }
 
-export function groupByDay(entries: TimeEntry[]): DayGroup[] {
+export function groupByDay(entries: TimeEntry[], zone?: string): DayGroup[] {
   const groups = new Map<number, DayGroup>()
   for (const e of entries) {
-    const day = startOfDay(new Date(e.start))
+    const day = startOfDay(new Date(e.start), zone)
     const g = groups.get(day.getTime()) ?? { day, entries: [], totalMs: 0 }
     g.entries.push(e)
     g.totalMs += durationMs(e.start, e.end)
@@ -40,6 +42,61 @@ export function groupByDay(entries: TimeEntry[]): DayGroup[] {
   return [...groups.values()]
     .sort((a, b) => b.day.getTime() - a.day.getTime())
     .map((g) => ({ ...g, entries: g.entries.sort((a, b) => b.start.localeCompare(a.start)) }))
+}
+
+interface GroupedSessions {
+  key: string
+  projectId: TimeEntry['projectId']
+  description: string
+  entries: TimeEntry[]
+  totalMs: number
+}
+
+function groupSessions(entries: TimeEntry[]) {
+  const groups = new Map<string, GroupedSessions>()
+  for (const entry of entries) {
+    const description = entry.description?.trim() ? entry.description : ''
+    const key = JSON.stringify([entry.projectId, description])
+    const group = groups.get(key) ?? { key, projectId: entry.projectId, description, entries: [], totalMs: 0 }
+    group.entries.push(entry)
+    group.totalMs += durationMs(entry.start, entry.end)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+function SessionGroup({ description, project, count, totalMs, children }: {
+  description: string
+  project: Project | undefined
+  count: number
+  totalMs: number
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  const [expanded, setExpanded] = useState(false)
+  const sessionsId = useId()
+  return (
+    <div className="entry-session-group">
+      <button
+        className="entry-group-toggle"
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={sessionsId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Icon name="chevron" size={14} />
+        <span className="entry-group-summary">
+          {description && <span className="entry-desc">{description}</span>}
+          <ProjectChip project={project} />
+        </span>
+        <span className="entry-group-count">{t('entries.sessionCount', { count })}</span>
+        <span className="entry-duration">{totalMs % 60_000 === 0 ? formatHM(totalMs) : formatClock(totalMs)}</span>
+      </button>
+      <div className="entry-group-sessions" id={sessionsId} hidden={!expanded}>
+        {expanded && children}
+      </div>
+    </div>
+  )
 }
 
 type InlineField = 'description' | 'date' | InlineTimeField
@@ -225,13 +282,28 @@ const EntryRow = memo(function EntryRow({
 
 export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showMember: boolean }) {
   const { t, locale } = useI18n()
+  const zone = useZone()
   const { adapter, user } = useSessionData()
   const canEditOthers = useAccess().can('editOthersEntries')
   const lookups = useLookups()
   const { startTimer, busy } = useTimerActions()
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null)
   const closeEditor = useCallback(() => setEditingEntry(null), [])
-  const groups = useMemo(() => groupByDay(entries), [entries])
+  const groups = useMemo(() => groupByDay(entries, zone).map((day) => ({
+    ...day, sessions: groupSessions(day.entries),
+  })), [entries, zone])
+  const renderEntry = (entry: TimeEntry) => (
+    <EntryRow
+      key={JSON.stringify([entry.login, entry.id])}
+      entry={entry}
+      showMember={showMember}
+      onEdit={setEditingEntry}
+      lookups={lookups}
+      editable={!adapter.readOnly && (entry.login === user.login || canEditOthers)}
+      startTimer={startTimer}
+      busy={busy}
+    />
+  )
 
   const dayLabel = (d: Date) =>
     isToday(d)
@@ -254,17 +326,16 @@ export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showM
               {t('entries.total')}: {formatHM(g.totalMs)}
             </span>
           </div>
-          {g.entries.map((e) => (
-            <EntryRow
-              key={e.id}
-              entry={e}
-              showMember={showMember}
-              onEdit={setEditingEntry}
-              lookups={lookups}
-              editable={!adapter.readOnly && (e.login === user.login || canEditOthers)}
-              startTimer={startTimer}
-              busy={busy}
-            />
+          {g.sessions.map((group) => group.entries.length === 1 ? renderEntry(group.entries[0]!) : (
+            <SessionGroup
+              key={group.key}
+              description={group.description}
+              project={lookups.project(group.projectId)}
+              count={group.entries.length}
+              totalMs={group.totalMs}
+            >
+              {group.entries.map(renderEntry)}
+            </SessionGroup>
           ))}
         </section>
       ))}
