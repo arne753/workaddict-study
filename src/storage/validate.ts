@@ -2,7 +2,7 @@ import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
 import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
-import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
+import { confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import {
   EMPTY_WORKSPACE,
   PROJECT_COLORS,
@@ -56,7 +56,7 @@ export function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && HEX_COLOR.test(value)
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -102,7 +102,12 @@ export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
   return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
 }
 
-export function decodeWrappedAwardFile(raw: unknown): { raw: Record<string, unknown>; weeks: WrappedAwardLedger } | null {
+export function decodeWrappedAwardFile(raw: unknown): {
+  raw: Record<string, unknown>
+  weeks: WrappedAwardLedger
+  babbelaarWords: BabbelaarWordConfirmations
+  confirmed: WrappedAwardLedger
+} | null {
   if (!isObject(raw) || !isObject(raw.weeks)) return null
   for (const [id, week] of Object.entries(raw.weeks)) {
     if (!isWrappedWeekId(id) || !isObject(week)) return null
@@ -110,7 +115,12 @@ export function decodeWrappedAwardFile(raw: unknown): { raw: Record<string, unkn
       if (!isLogin(login) || login !== login.toLowerCase() || !isStringArray(awards)) return null
     }
   }
-  return { raw, weeks: raw.weeks as WrappedAwardLedger }
+  const weeks = raw.weeks as WrappedAwardLedger
+  const babbelaarWords: BabbelaarWordConfirmations = isObject(raw.babbelaarWords)
+    ? Object.fromEntries(Object.entries(raw.babbelaarWords).flatMap(([id, logins]) =>
+      isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
+    : {}
+  return { raw, weeks, babbelaarWords, confirmed: confirmedWrappedAwards(weeks, babbelaarWords) }
 }
 
 /**

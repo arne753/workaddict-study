@@ -138,6 +138,7 @@ export interface StorageAdapter {
   setDisplayName(name: string | null, target?: string): Promise<string | null>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
   getWrappedTrophyRosterRevision(): number
+  getWrappedTrophyMembers(): ReadonlySet<string> | undefined
   canShowWrappedTrophies(login: string): boolean
   getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null>
   getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>

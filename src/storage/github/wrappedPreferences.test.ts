@@ -154,6 +154,15 @@ it('includes every collaborator page but reads only preferences that exist', asy
   expect(github.count('GET /repos/team/data/git/blobs/')).toBe(1)
 })
 
+it('uses the entire verified Dashboard roster for Doorzetter', async () => {
+  const { github, adapter } = fixture()
+  for (let index = 1; index <= 100; index++) github.users[`synthetic-${index}`] = `student-${index}`
+  const observer = adapter()
+  await loadWrapped(observer)
+  expect(observer.getWrappedTrophyMembers()?.size).toBe(103)
+  expect(github.count('GET /repos/team/data/collaborators')).toBe(2)
+})
+
 it('adds one own preference blob read against a warm tree and one branch commit for a known opening', async () => {
   const { github, adapter } = fixture()
   const worker = adapter('worker-token', 30_000)
@@ -303,7 +312,9 @@ it('recovers current legacy openings, merges conflicts, and reloads confirmed hi
   const categories = result!.awards.map(({ id }) => id)
   expect(categories).toContain('babbelaar')
   const weeks = { ...concurrent.weeks, [weekWithBabbelaar]: { carol: categories } }
-  expect(github.json(ledgerPath)).toEqual({ ...concurrent, weeks })
+  expect(github.json(ledgerPath)).toEqual({ ...concurrent,
+    weeks: { ...concurrent.weeks, [weekWithBabbelaar]: { carol: categories.filter((id) => id !== 'babbelaar') } },
+    babbelaarWords: { [weekWithBabbelaar]: ['carol'] } })
   const version = github.files.get(ledgerPath)?.sha
   await observer.listStudyHistory(true)
   await observer.getWrappedTrophies(true)
@@ -317,6 +328,90 @@ it('recovers current legacy openings, merges conflicts, and reloads confirmed hi
   const otherWorkspace = fixture('different-workspace').adapter()
   await loadWrapped(otherWorkspace)
   await expect(otherWorkspace.getLifetimeWrappedAwards()).resolves.toEqual({})
+})
+
+it('recovers older openings and serves confirmed W51 awards without fetching the winner’s preferences again', async () => {
+  const release = Date.parse('2026-12-21T06:00:00Z')
+  const { github, adapter } = fixture()
+  const requests: string[] = []
+  const observer = adapter('owner-token', 0, async (url) => { requests.push(url) })
+  const winner = adapter()
+  const short = { ...awardEntry('bob', 15, 'Één\t woord 🎉'), start: '2026-12-15T14:00:00Z', end: '2026-12-15T17:00:00Z' }
+  for (const login of ['alice', 'carol']) {
+    const shared = { ...awardEntry(login, 15, 'supercalifragilisticexpialidocious'),
+      start: '2026-12-15T09:00:00Z', end: '2026-12-15T15:00:00Z' }
+    github.putRaw(`entries/${login}/2026-12.json`, JSON.stringify([shared]))
+  }
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([awardEntry('bob', 10), short]))
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'] }))
+  const before = github.files.get(preference)!.sha
+  const earlier = { [latest]: { alice: ['grinder', 'unknown-category'] } }
+  const stale = { carol: ['babbelaar'] }
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: { ...earlier, [weekWithBabbelaar]: stale }, extra: { preserve: true } }))
+  vi.mocked(Date.now).mockReturnValue(release - 1)
+  await loadWrapped(observer)
+  await expect(observer.getWrappedTrophies(true)).resolves.toMatchObject({ weekId: latest, awards: [] })
+  await expect(winner.recordWrappedViews({ [weekWithBabbelaar]: null })).rejects.toMatchObject({ kind: 'invalid' })
+  vi.mocked(Date.now).mockReturnValue(release)
+  requests.length = 0
+  const unopened = await observer.getWrappedTrophies(true)
+  expect(unopened?.weekId).toBe(weekWithBabbelaar)
+  expect(unopened?.awards.some(({ id }) => id === 'babbelaar' || id === 'doorzetter')).toBe(false)
+  expect(requests.filter((url) => url.endsWith(before))).toHaveLength(1)
+
+  // An older client can sync a valid opening while only knowing the former rule.
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['physics'], wrappedViews: { [weekWithBabbelaar]: null } }))
+  await observer.listStudyHistory(true)
+  const recovered = await observer.getWrappedTrophies(true)
+  expect(recovered?.awards.filter(({ winner }) => winner.login === 'bob').map(({ id }) => id)).toEqual(['babbelaar', 'doorzetter'])
+  const published = { ...stale, bob: ['doorzetter'] }
+  expect(github.json(ledgerPath)).toEqual({
+    weeks: { ...earlier, [weekWithBabbelaar]: published }, extra: { preserve: true }, babbelaarWords: { [weekWithBabbelaar]: ['bob'] },
+  })
+  const after = github.files.get(preference)!.sha
+  const freshObserver = adapter('owner-token', 0, async (url) => { requests.push(url) })
+  await loadWrapped(freshObserver)
+  requests.length = 0
+  const ledger = await freshObserver.getLifetimeWrappedAwards()
+  expect(ledger[weekWithBabbelaar]).toEqual({ carol: [], bob: ['doorzetter', 'babbelaar'] })
+  const snapshot = await freshObserver.getWrappedTrophies(true)
+  expect(snapshot?.awards.filter(({ winner }) => winner.login === 'bob')).toEqual([
+    { id: 'babbelaar', winner: { login: 'bob', score: 2 } },
+    { id: 'doorzetter', winner: { login: 'bob', score: 120 } },
+  ])
+  expect(requests.map((url) => url.split('/').at(-1))).toEqual([github.files.get(ledgerPath)!.sha])
+  expect(requests.some((url) => url.endsWith(after))).toBe(false)
+})
+
+it('records the opening without Doorzetter when the roster changes during the ledger read', async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2026-12-21T06:00:00Z'))
+  const { github, adapter } = fixture()
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([awardEntry('bob', 10), awardEntry('bob', 15, 'two words')]))
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 16)]))
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: {} }))
+  const ledgerVersion = github.files.get(ledgerPath)!.sha
+  let markReading = () => {}
+  let releaseRead = () => {}
+  const started = new Promise<void>((resolve) => { markReading = resolve })
+  const held = new Promise<void>((resolve) => { releaseRead = resolve })
+  const winner = adapter('worker-token', 0, async (url) => {
+    if (!url.endsWith(`/git/blobs/${ledgerVersion}`)) return
+    markReading()
+    await held
+  })
+  await loadWrapped(winner)
+  const opening = winner.recordWrappedViews({ [weekWithBabbelaar]: null })
+  try {
+    await Promise.race([started, opening.then(() => { throw new Error('Expected the opening to read the ledger') })])
+    delete github.users['owner-token']
+    delete github.users['leader-token']
+    await winner.listMembers()
+    expect(winner.getWrappedTrophyMembers()?.size).toBe(1)
+  } finally { releaseRead() }
+  await expect(opening).resolves.toEqual({ [weekWithBabbelaar]: null })
+  expect(github.json(ledgerPath)).toMatchObject({ babbelaarWords: { [weekWithBabbelaar]: ['bob'] } })
+  const saved = github.json(ledgerPath) as { weeks: Record<string, { bob?: string[] }> }
+  expect(saved.weeks[weekWithBabbelaar]?.bob).not.toContain('doorzetter')
 })
 
 it('does not publish an early weekly snapshot when fresh workspace verification denies access', async () => {

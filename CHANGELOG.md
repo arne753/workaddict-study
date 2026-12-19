@@ -1,5 +1,11 @@
 # Study edition changelog
 
+## Weekly Wrapped awards — December 21, 2026
+
+- For the December 14–20 study week, De Babbelaar counts Unicode words in saved descriptions of completed sessions. Standalone punctuation and emoji contribute no points.
+- De Doorzetter awards elapsed study minutes weighted by how many eligible members study at the same time. It appears in Weekly Wrapped, Dashboard trophies and the Lifetime Trophy breakdown.
+- Both rules begin with the December 21 publication at 07:00 in the workspace time zone. Published earlier weeks and their confirmed trophies remain intact.
+
 ## Calendar descriptions, Tracker groups and weekly awards
 
 - The Calendar switch now hides descriptions only. Subject, time, colors and tooltips stay visible, and the saved browser preference is retained.
@@ -21,7 +27,6 @@
 
 ## Weekly Wrapped, Statistics exports and mobile — unreleased
 
-- Add De Babbelaar starting with the December 21, 2026 07:00 workspace-local release. Count trimmed saved descriptions of completed sessions by completion week; break ties by weekly study time and then login. Earlier recaps keep their existing awards.
 - Export the selected Statistics snapshot as Excel, OpenDocument, PDF or entries-only CSV. Reports include elapsed insights, project and member breakdowns, comparisons and session detail without legacy tag or issue columns.
 - Keep Dashboard prominent on small screens, with readable leaderboard rows, touch controls, mobile project breakdowns and a message composer that follows the visual viewport.
 
