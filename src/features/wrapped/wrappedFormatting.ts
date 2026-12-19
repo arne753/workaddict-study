@@ -5,7 +5,8 @@ import { format } from '../../domain/zoned'
 import { wrappedCopy } from './wrappedCopy'
 
 const percentage = new Intl.NumberFormat('nl-BE', { style: 'percent', maximumFractionDigits: 1 })
-const characters = new Intl.NumberFormat('nl-BE')
+const wholeNumber = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 })
+const points = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 2 })
 export const wrappedPercent = (fraction: number) => percentage.format(fraction)
 
 export function formattedChange(ms: number, previous: number | null) {
@@ -20,7 +21,8 @@ export function formattedChange(ms: number, previous: number | null) {
 const awardTime = (ms: number) => ms % 60_000 === 0 ? formatHM(ms) : formatClock(ms)
 export function formattedAward({ id, winner }: WrappedAward, zone: string, projectName: (id: string) => string | undefined) {
   switch (id) {
-    case 'babbelaar': return { score: characters.format(winner.score) }
+    case 'babbelaar': return { score: wholeNumber.format(winner.score) }
+    case 'doorzetter': return { score: winner.score < 0.005 ? '< 0,01' : points.format(winner.score) }
     case 'specialist': return { score: wrappedPercent(winner.score), detail: wrappedCopy.awardTimeShare(
       awardTime(winner.actual!), awardTime(winner.total!), projectName(winner.projectId!) ?? wrappedCopy.historicalProject(winner.projectId!)) }
     case 'podiumKing': return { score: wrappedCopy.awardDays(winner.score) }

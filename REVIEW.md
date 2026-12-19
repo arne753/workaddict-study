@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Weekly Wrapped awards — December 21, 2026
+
+- W51 activates both changes for the full December 14–20 study week at Monday 07:00 workspace-local publication. W50 and earlier awards follow their existing rules.
+- Synthetic regressions exercise exact weights, overlaps, clock changes, winner opening, and stale-client character claims in the same ledger. The observer uses confirmed ledger entries first and falls back to existing preference reads for unconfirmed openings.
+
 ## Calendar descriptions, Tracker groups and weekly awards
 
 - An intercepted synthetic ledger commit reproduced the weekly-chip delay on cold load, same-context reload and background refresh. The exact-candidate PR records the before/after timings and targeted verification. No workspace data or credentials are used.

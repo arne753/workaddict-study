@@ -39,3 +39,6 @@ A REQUEST (not a condition of the license)
 If you publish a version of Workaddict or build on its code, please let me
 know by opening an issue at https://github.com/Workaddict/workaddict/issues.
 I would love to see what you made.
+
+The Unicode word boundary and property dependencies are distributed under the MIT license.
+Their notices and the Unicode data license appear in public/unicode-word-boundary-LICENSE.txt.
