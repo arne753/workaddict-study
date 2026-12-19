@@ -1,11 +1,16 @@
+import pictographic from '@unicode/unicode-16.0.0/Binary_Property/Extended_Pictographic/regex.mjs'
+import decimalNumber from '@unicode/unicode-16.0.0/General_Category/Decimal_Number/regex.mjs'
+import letter from '@unicode/unicode-16.0.0/General_Category/Letter/regex.mjs'
+import { split } from 'unicode-default-word-boundary'
 import {
   combineStudy, HOUR_MS, measureStudy, studyDays, studySnapshot, studyTimers,
   type StudyActivity, type StudyDay, type StudySession, type StudyWindow,
 } from './studyAnalytics'
 import type { RunningTimer, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
-import { completedStudyWeek, publishedStudyWeek, type WrappedWeek } from './wrappedWeek'
-import { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+import { completedStudyWeek, publishedStudyWeek, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
+import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+import { scoreDoorzetter } from './doorzetter'
 
 export { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
@@ -48,27 +53,38 @@ function windowSessions(sessions: readonly StudySession[], window: StudyWindow) 
 
 interface WeeklyMeasurement {
   days: readonly StudyDay[]
+  sessions: readonly StudySession[]
   team: StudyActivity
   people: ReadonlyMap<string, StudyActivity>
   completed: ReadonlyMap<string, CompletedStudy>
 }
 
-interface CompletedStudy { count: number; ms: number; longest: number; characters: number }
+interface CompletedStudy { count: number; ms: number; longest: number; descriptionScore: number }
 
-const FIRST_BABBELAAR_WEEK = '2026-12-14'
+const emoji = new RegExp(`${pictographic.source}|[0-9#*]\\uFE0F?\\u20E3`, 'g')
+
+function descriptionWordCount(description: string) {
+  let words = 0
+  for (const span of split(description)) {
+    const text = span.replace(emoji, '')
+    if (letter.test(text) || decimalNumber.test(text)) words++
+  }
+  return words
+}
 
 function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calendar: readonly StudyDay[], zone: string): WeeklyMeasurement {
   const byLogin = new Map<string, StudySession[]>()
   const completed = new Map<string, CompletedStudy>()
+  const countWords = wrappedWeekId(week) >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
   for (const session of sessions) {
     if (!session.running && session.end >= week.start && session.end < week.end) {
       const duration = session.end - session.start
-      const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0, characters: 0 }
+      const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0, descriptionScore: 0 }
       total.count++
       total.ms += duration
       total.longest = Math.max(total.longest, duration)
-      if (week.key >= FIRST_BABBELAAR_WEEK && typeof session.description === 'string') {
-        total.characters += [...session.description.trim()].length
+      if (countWords && typeof session.description === 'string') {
+        total.descriptionScore += descriptionWordCount(session.description)
       }
       completed.set(session.login, total)
     }
@@ -78,7 +94,7 @@ function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calen
       else byLogin.set(session.login, [session])
     }
   }
-  return { days: calendar, completed, team: measureStudy(sessions, week, calendar, zone, { hourly: false }),
+  return { days: calendar, sessions, completed, team: measureStudy(sessions, week, calendar, zone, { hourly: false }),
     people: new Map([...byLogin].map(([login, list]) => [login, measureStudy(list, week, calendar, zone)])) }
 }
 
@@ -231,16 +247,22 @@ function pastHistory(archive: WrappedArchive, before: number) {
   return low === null ? [] : [...archive.weeks].filter(([start]) => start >= low && start < before)
 }
 
-const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, readonly WrappedAward[]>>()
+const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, {
+  roster: ReadonlySet<string> | undefined
+  awards: readonly WrappedAward[]
+}>>()
 const noAwards: readonly WrappedAward[] = []
 
 function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek,
-  priorAvailable: boolean): readonly WrappedAward[] {
+  priorAvailable: boolean, eligibleMembers?: ReadonlySet<string>): readonly WrappedAward[] {
   let byArchive = awardCache.get(current)
   if (!byArchive) { byArchive = new WeakMap(); awardCache.set(current, byArchive) }
   const cached = byArchive.get(archive)
-  if (cached) return cached
+  if (cached && cached.roster === eligibleMembers) return cached.awards
   const scores = new Map<WrappedAwardId, WrappedWinner>()
+  const newRules = wrappedWeekId(week) >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
+  const weeklyTieBreak = (login: string, best: string) =>
+    (current.people.get(login)?.ms ?? 0) - (current.people.get(best)?.ms ?? 0) || best.localeCompare(login, 'en')
   const add = (id: WrappedAwardId, winner: WrappedWinner) => {
     if (!(winner.score > 0)) return
     const best = scores.get(id)
@@ -249,8 +271,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
       ? Number(BigInt(winner.actual!) * BigInt(best.count ?? best.total!) - BigInt(best.actual!) * BigInt(winner.count ?? winner.total!))
       : winner.score - best.score
     const tieBreak = () => (id === 'focusser' ? winner.count! - best.count! : id === 'specialist' ? winner.actual! - best.actual! : 0)
-      || (current.people.get(winner.login)?.ms ?? 0) - (current.people.get(best.login)?.ms ?? 0)
-      || best.login.localeCompare(winner.login, 'en')
+      || weeklyTieBreak(winner.login, best.login)
     if (delta > 0 || (delta === 0 && tieBreak() > 0)) scores.set(id, winner)
   }
   const records = new Map<string, number>()
@@ -296,7 +317,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
   }
   for (const [login, completed] of current.completed) {
     add('marathon', { login, score: completed.longest })
-    add('babbelaar', { login, score: completed.characters })
+    add('babbelaar', { login, score: completed.descriptionScore })
     if (completed.count >= 5 && (current.people.get(login)?.ms ?? 0) >= 10 * HOUR_MS) {
       add('focusser', { login, score: completed.ms / completed.count, actual: completed.ms, count: completed.count })
     }
@@ -304,11 +325,26 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
   for (const rank of rankedMembers(current.team.members)) {
     if (rank.rank === 2) add('runnerUp', { login: rank.login, score: 2, actual: rank.ms })
   }
+  if (newRules) {
+    const { scores: weighted, denominator } = scoreDoorzetter(current.sessions, week, eligibleMembers)
+    let winner: string | undefined
+    let best = 0n
+    let bestStudyMs = 0
+    for (const [login, { numerator, studyMs }] of weighted) {
+      if (numerator > best || (numerator === best && winner !== undefined &&
+          (studyMs - bestStudyMs || winner.localeCompare(login, 'en')) > 0)) {
+        winner = login
+        best = numerator
+        bestStudyMs = studyMs
+      }
+    }
+    if (winner !== undefined) add('doorzetter', { login: winner, score: Number(best) / denominator })
+  }
   const awards = WRAPPED_AWARDS.flatMap((id) => {
     const winner = scores.get(id)
     return winner ? [{ id, winner }] : []
   })
-  byArchive.set(archive, awards)
+  byArchive.set(archive, { roster: eligibleMembers, awards })
   return awards
 }
 
@@ -346,6 +382,7 @@ function personalRecords(activity: StudyActivity, projects: readonly WrappedProj
 interface WrappedInput {
   entries: readonly TimeEntry[]; timers: readonly RunningTimer[]; now: number
   zone: string; week: WrappedWeek; verified: boolean
+  eligibleMembers?: ReadonlySet<string>
 }
 function recapMeasurements({ entries, timers, now, zone, week, verified }: WrappedInput) {
   const latest = publishedStudyWeek(now, zone)
@@ -369,7 +406,7 @@ function recapMeasurements({ entries, timers, now, zone, week, verified }: Wrapp
 export function weeklyWrappedAwards(input: WrappedInput) {
   if (!input.verified) return noAwards
   const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
-  return availability === 'ready' ? awardsFor(current, previous, archive, input.week, priorAvailable) : noAwards
+  return availability === 'ready' ? awardsFor(current, previous, archive, input.week, priorAvailable, input.eligibleMembers) : noAwards
 }
 export function weeklyWrapped(input: WrappedInput & { login: string }) {
   const { entries, login, zone, week } = input
@@ -395,7 +432,7 @@ export function weeklyWrapped(input: WrappedInput & { login: string }) {
     if (difference < gap) { gap = difference; rivals.length = 0 }
     if (difference === gap) rivals.push(other)
   }
-  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable) : noAwards
+  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable, input.eligibleMembers) : noAwards
   const rhythm = wrappedRhythm(own, current.days)
   const priorMs = priorAvailable ? previous.people.get(login)?.ms ?? 0 : null
   return {

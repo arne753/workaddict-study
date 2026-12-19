@@ -520,4 +520,99 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(await counter.innerText(), count, 'Reloading after rollover reuses the saved lifetime total')
   } finally { await context.close() }
   console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence, archive and lifetime tally passed.')
+  await verifyStudyAwardRollout({ fixture, visit, arrive })
+}
+
+async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
+  const release = Date.parse('2026-12-21T06:00:00Z')
+  const week = '2026-W51'
+  const api = prepare(fixture)
+  for (const [path] of api.files) {
+    if (path.startsWith('timers/')) api.putRaw(path, 'null')
+    if (path.endsWith('/2026-12.json')) {
+      api.putRaw(path, JSON.stringify(api.json(path).filter(({ end }) => end < '2026-12-13T23:00:00Z')))
+    }
+  }
+  for (const [login, from, until, description] of [
+    ['student-1', '09', '15', 'supercalifragilisticexpialidocious'],
+    ['student-2', '14', '17', 'Één\t woord 🎉'],
+    ['student-3', '09', '15', 'single'],
+  ]) {
+    const path = `entries/${login}/2026-12.json`
+    const start = `2026-12-15T${from}:00:00Z`, end = `2026-12-15T${until}:00:00Z`
+    api.putRaw(path, JSON.stringify([...api.json(path), { id: `award-release-${login}`, login, start, end,
+      description, projectId: 'synthetic-subject', tagIds: [], createdAt: start, updatedAt: end }]))
+  }
+  const past = 'entries/student-2/2026-12.json'
+  api.putRaw(past, JSON.stringify(api.json(past).map((entry) => entry.start.startsWith('2026-12-09')
+    ? { ...entry, end: '2026-12-09T13:00:00Z' } : entry)))
+  const historical = { '2026-W50': { 'student-1': ['grinder'] } }
+  api.putRaw('wrapped/awards.json', JSON.stringify({ weeks: historical }))
+  const preference = 'preferences/student-2.json'
+  api.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['synthetic-subject'] }))
+  const observer = await visit(api, 'student-1', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = observer.page
+  const newAwards = page.getByRole('button', { name: /^(De Babbelaar|De Doorzetter)$/ })
+  const setInitialTime = (tab, time) => tab.addInitScript((instant) => {
+    const now = Number(sessionStorage.getItem('award-rollout-time') ?? instant)
+    Date.now = () => now
+  }, time)
+  const reloadAt = async (tab, time) => {
+    await tab.evaluate((instant) => sessionStorage.setItem('award-rollout-time', String(instant)), time)
+    await tab.reload()
+  }
+  try {
+    await setInitialTime(page, release - 1)
+    await arrive(page, 'Dashboard', true, api, false)
+    await freshButton(page).waitFor()
+    assert.equal(await newAwards.count(), 0)
+    await reloadAt(page, release)
+    await freshButton(page).waitFor()
+    assert.equal(await newAwards.count(), 0)
+
+    const winner = await visit(api, 'student-2', { reducedMotion: 'reduce' })
+    try {
+      await setInitialTime(winner.page, release)
+      await arrive(winner.page, 'Dashboard', true, api, false)
+      await openAndMeasure(freshButton(winner.page))
+      const story = storyFor(winner.page)
+      await story.and(winner.page.locator('[data-recap-availability="ready"]')).waitFor()
+      assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-13T23:00:00Z'))
+      const awarded = new Map()
+      for (let step = 0; step < 24; step++) {
+        const scene = story.locator('[data-award]')
+        if (await scene.count()) awarded.set(await scene.getAttribute('data-award'), await scene.locator('.wrapped-award-stat').innerText())
+        if ((await story.getAttribute('data-scene')) === 'summary') break
+        await story.getByRole('button', { name: NEXT, exact: true }).click()
+      }
+      assert.equal(awarded.get('babbelaar'), '2')
+      assert.equal(awarded.get('doorzetter'), '120')
+      await winner.page.keyboard.press('Escape')
+      await replayButton(winner.page).waitFor()
+      for (let attempt = 0; attempt < 30 && !api.json('wrapped/awards.json')?.weeks?.[week]; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+    } finally { await winner.context.close() }
+
+    const saved = api.json('wrapped/awards.json')
+    assert.deepEqual(saved.weeks, { ...historical, [week]: { 'student-2': ['doorzetter'] } })
+    assert.deepEqual(saved.babbelaarWords, { [week]: ['student-2'] })
+    const first = api.calls.length
+    const confirmedPreference = api.files.get(preference).sha
+    await page.reload()
+    const doorzetter = page.getByRole('button', { name: 'De Doorzetter', exact: true })
+    await doorzetter.hover()
+    const tip = page.getByRole('tooltip')
+    await tip.getByText(/120 punten voor studeren/).waitFor()
+    assert.equal(await newAwards.count(), 2)
+    assert.ok(!api.calls.slice(first).some((path) => path.endsWith(confirmedPreference)), 'Observers reuse the confirmed ledger')
+    const lifetime = page.getByRole('button', { name: /Lifetime trophies.*student-2: 2/ })
+    await lifetime.hover()
+    await tip.getByText('De Doorzetter', { exact: true }).waitFor()
+    await tip.getByText('De Babbelaar', { exact: true }).waitFor()
+    await reloadAt(page, Date.parse('2026-12-28T06:00:00Z'))
+    await lifetime.waitFor()
+    assert.equal(await newAwards.count(), 0)
+  } finally { await observer.context.close() }
+  console.log('2026-W51 award rollout: Dutch word and weighted scores, winner-opened visibility, ledger and desktop trophies passed.')
 }

@@ -8,10 +8,11 @@ import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
 
-export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting, view }: {
+export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting, view, eligibleMembers }: {
   zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
   timers: readonly RunningTimer[] | undefined; verified: boolean; waiting: boolean
   view: ReturnType<typeof useWrappedViewed>
+  eligibleMembers?: ReadonlySet<string>
 }) {
   const { user } = useSessionData()
   const { seenKey, unread, sync, syncFailed, noteOpened, retry } = view
@@ -56,6 +57,7 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
     {opening && <Spinner label={copy.opening} />}
     {failed && <p className="small muted" role="status">{copy.openingFailed}</p>}
     {dialog?.preference === seenKey && <dialog.Story login={user.login} workspace={workspace} entries={entries} timers={timers}
-      now={dialog.at} zone={zone} verified={verified} waiting={waiting} onClose={close} onOpen={noteOpened} />}
+      now={dialog.at} zone={zone} verified={verified} waiting={waiting} eligibleMembers={eligibleMembers}
+      onClose={close} onOpen={noteOpened} />}
   </div>
 })

@@ -5,6 +5,7 @@ const manager = 'student-1'
 const worker = 'student-2'
 const projectId = 'synthetic-subject'
 const memo = 'Synthetic thermodynamics lab notes'
+const memoWords = 4
 
 function fixture(FakeGitHub, opened) {
   const api = new FakeGitHub('synthetic', 'study-benchmark')
@@ -35,11 +36,11 @@ function fixture(FakeGitHub, opened) {
 }
 
 async function checkTrackerGroup(page, touch, verifyExpanded) {
-  const toggle = page.getByRole('button', { name: /Synthetic thermodynamics.*2 sessions.*1:00/ })
-  await toggle.waitFor()
-  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-  const bounds = await toggle.boundingBox()
-  assert(bounds && bounds.height >= 44)
+  const label = /Synthetic thermodynamics.*2 sessions.*1:00/
+  const toggle = page.getByRole('button', { name: label })
+  await page.waitForFunction((pattern) => [...document.querySelectorAll('.entry-group-toggle')].some((button) =>
+    new RegExp(pattern).test(button.textContent ?? '') && button.getAttribute('aria-expanded') === 'false' &&
+    button.getBoundingClientRect().height >= 44), label.source)
   if (touch) await toggle.tap()
   else await toggle.press('Enter')
   const sessions = page.locator('.entry-group-sessions').filter({ has: page.getByRole('button', { name: 'Edit duration' }) })
@@ -116,6 +117,7 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
       await page.getByRole('tooltip').getByText('Synthetic thermodynamics', { exact: true }).waitFor()
       await heading('Dashboard').tap()
       const babbelaar = button('De Babbelaar')
+      const doorzetter = button('De Doorzetter')
       if (checkPublication) {
         const observer = await visit(api, worker, { ...device, viewport: { width: viewportWidth, height: 844 }, period: 'thisMonth' })
         try {
@@ -131,16 +133,29 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
           await story.waitFor()
           const award = story.locator('[data-award="babbelaar"]')
           for (let step = 0; step < 24 && !(await award.isVisible()); step++) await story.locator('.wrapped-navigation button').last().tap()
-          assert.equal(await award.locator('.wrapped-award-stat').innerText(), String(memo.length))
+          assert.equal(await award.locator('.wrapped-award-stat').innerText(), String(memoWords))
+          await story.locator('.wrapped-navigation button').last().tap()
+          const persistence = story.locator('[data-award="doorzetter"]')
+          assert.equal(await persistence.locator('.wrapped-award-stat').innerText(), '15')
+          assert.match(await persistence.innerText(), /minder anderen tegelijk studeren/)
           await story.locator('.wrapped-close').tap()
           await babbelaar.waitFor()
           await observer.page.reload()
           await publicAward.waitFor()
+          await observer.page.getByRole('button', { name: 'De Doorzetter', exact: true }).waitFor()
         } finally { await observer.context.close() }
       }
       await babbelaar.waitFor()
       await babbelaar.tap()
-      await page.getByRole('tooltip').getByText(new RegExp(`${memo.length}.*tekens`)).waitFor()
+      await page.getByRole('tooltip').getByText(new RegExp(`${memoWords}.*woorden`)).waitFor()
+      await heading('Dashboard').tap()
+      await doorzetter.tap()
+      await page.getByRole('tooltip').getByText(/15 punten voor studeren/).waitFor()
+      await heading('Dashboard').tap()
+      if (checkPublication) {
+        await page.getByRole('button', { name: /Lifetime trophies.*student-1/ }).tap()
+        await page.getByRole('tooltip').getByText('De Doorzetter', { exact: true }).waitFor()
+      }
       await heading('Dashboard').tap()
       await fits('Dashboard')
 

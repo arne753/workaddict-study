@@ -5,7 +5,7 @@ import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { WRAPPED_AWARDS, type WrappedAwardId } from '../../domain/wrappedAwardIds'
 import { useI18n } from '../../i18n'
-import { wrappedAwardCopy } from './wrappedCopy'
+import { doorzetterIcon, wrappedAwardCopy } from './wrappedCopy'
 import { formattedAward } from './wrappedFormatting'
 import './wrappedTrophies.css'
 
@@ -14,6 +14,7 @@ const appearances: Record<WrappedAwardId, readonly [IconName, string]> = {
   earlyBird: ['sparkle', 'rhythm'], nightOwl: ['moon', 'study'], recordBreaker: ['chart', 'growth'],
   weekendWarrior: ['calendar', 'rhythm'], marathon: ['clock', 'focus'], focusser: ['search', 'focus'],
   podiumKing: ['star', 'rhythm'], runnerUp: ['users', 'study'], specialist: ['tag', 'focus'], babbelaar: ['message', 'study'],
+  doorzetter: [doorzetterIcon, 'growth'],
 }
 type Project = (id: string) => { name: string } | undefined
 

@@ -1,7 +1,8 @@
 import type { WrappedAward } from './weeklyWrapped'
-import { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
 export type WrappedAwardLedger = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
+export type BabbelaarWordConfirmations = Readonly<Record<string, readonly string[]>>
 export type LifetimeTrophyCounts = ReadonlyMap<WrappedAwardId, number>
 const knownAwards = new Set<string>(WRAPPED_AWARDS)
 
@@ -17,6 +18,31 @@ export function addWrappedAwards(ledger: WrappedAwardLedger, weekId: string, awa
   return week === original ? ledger : { ...ledger, [weekId]: week }
 }
 
+// Word-based wins are stored separately so each release only reads the results of its own rule.
+export function confirmedWrappedAwards(ledger: WrappedAwardLedger, babbelaarWords: BabbelaarWordConfirmations): WrappedAwardLedger {
+  let confirmed = ledger
+  for (const [weekId, week] of Object.entries(ledger)) {
+    if (weekId < FIRST_WORDS_AND_DOORZETTER_WEEK_ID) continue
+    let updated = week
+    for (const [login, categories] of Object.entries(week)) {
+      if (categories.includes('babbelaar')) {
+        updated = { ...updated, [login]: categories.filter((id) => id !== 'babbelaar') }
+      }
+    }
+    if (updated !== week) confirmed = { ...confirmed, [weekId]: updated }
+  }
+  for (const [weekId, winners] of Object.entries(babbelaarWords)) {
+    if (weekId < FIRST_WORDS_AND_DOORZETTER_WEEK_ID) continue
+    const week = { ...confirmed[weekId] }
+    for (const login of winners) {
+      const categories = Object.hasOwn(week, login) ? week[login] : undefined
+      week[login] = [...(categories ?? []), 'babbelaar']
+    }
+    confirmed = { ...confirmed, [weekId]: week }
+  }
+  return confirmed
+}
+
 export function lifetimeTrophyCounts(ledger: WrappedAwardLedger, latest: string) {
   const totals = new Map<string, Map<WrappedAwardId, number>>()
   for (const [weekId, week] of Object.entries(ledger)) {
@@ -25,6 +51,7 @@ export function lifetimeTrophyCounts(ledger: WrappedAwardLedger, latest: string)
       const login = member.toLowerCase()
       for (const category of new Set(awards)) {
         if (!knownAwards.has(category)) continue
+        if (category === 'doorzetter' && weekId < FIRST_WORDS_AND_DOORZETTER_WEEK_ID) continue
         const id = category as WrappedAwardId
         let counts = totals.get(login)
         if (!counts) { counts = new Map(); totals.set(login, counts) }

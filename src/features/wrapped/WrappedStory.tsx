@@ -26,11 +26,12 @@ interface WrappedStoryProps {
   zone: string
   verified: boolean
   waiting: boolean
+  eligibleMembers?: ReadonlySet<string>
   onClose: () => void
   onOpen: (week: WrappedWeek) => void
 }
 
-export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, onClose, onOpen }: WrappedStoryProps) {
+export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, onClose, onOpen }: WrappedStoryProps) {
   const { data: members } = useMembers()
   const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
   const ownName = display(login)
@@ -46,8 +47,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const [analysis, setAnalysis] = useState<{ input: Parameters<typeof weeklyWrapped>[0]; result: WeeklyWrapped; ms: number }>()
   const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
-  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified } : null,
-    [entries, timers, login, now, zone, week, verified])
+  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers } : null,
+    [entries, timers, login, now, zone, week, verified, eligibleMembers])
   useEffect(() => {
     if (!input) return
     const frame = requestAnimationFrame(() => {
