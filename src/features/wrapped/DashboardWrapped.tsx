@@ -157,7 +157,7 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   return <>
     <WrappedEntry zone={zone} workspace={workspace} entries={history.data} view={view}
       timers={recapTimers?.timers} verified={verified} waiting={history.isPending && !paused}
-      eligibleMembers={eligibleMembers} memberships={olderAwardHistory ? undefined : awardHistory?.memberships} />
+      eligibleMembers={eligibleMembers} memberships={awardHistory?.memberships} />
     {children(trophies, lifetime)}
   </>
 })

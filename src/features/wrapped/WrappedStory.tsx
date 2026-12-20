@@ -62,6 +62,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   }, [input])
   const applied = input === analysis?.input ? analysis : undefined
   const recap = applied?.result ?? null
+  const recalculating = !recap && analysis !== undefined
   const slides = storySlides(recap)
   const index = Math.max(0, slides.indexOf(requestedSlide))
   const slide = slides[index] ?? 'welcome'
@@ -212,7 +213,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
     <footer className="wrapped-navigation">
       <button className="wrapped-button" type="button" disabled={!index} onClick={() => move(-1)}>{copy.back}</button>
       <span aria-live="polite">{position}</span>
-      {index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button" onClick={() => move(1)}>{copy.next}</button>
+      {recalculating || index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button"
+        disabled={recalculating} onClick={() => move(1)}>{copy.next}</button>
         : <button className="wrapped-button wrapped-primary" type="button" onClick={onClose}>{copy.done}</button>}
     </footer>
   </dialog>

@@ -8,7 +8,7 @@ import { dateKey } from '../domain/zoned'
 import { browserZone, isValidZone, reportsUtc } from '../domain/zoneNames'
 import { publishedStudyWeek, wrappedWeekId, type WrappedViews, type WrappedWeek } from '../domain/wrappedWeek'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../domain/wrappedAwardIds'
-import { confirmedComebacks, eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK } from '../domain/comeback'
+import { confirmedComebacks, eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from '../domain/comeback'
 import { addWrappedAwards, confirmedWrappedAwards } from '../domain/lifetimeTrophies'
 import type { WrappedAward } from '../domain/weeklyWrapped'
 import {
@@ -84,6 +84,7 @@ const sameWrappedInputs = (first: Map<string, string>, second: Map<string, strin
 }
 const includesCorrectedComeback = (weekId: string, awards: readonly WrappedAward[]) =>
   weekId >= FIRST_COMEBACK_MEMBERSHIP_WEEK && awards.some(({ id }) => id === 'comeback')
+const emptyMemberships: MembershipHistory = new Map()
 
 function assertEntryTimes({ start, end }: TimeEntry): void {
   const valid = (time: string) => isIsoTimestamp(time) &&
@@ -182,6 +183,7 @@ export class RepoAdapter implements StorageAdapter {
   private studyRosterVerified = false
   private studyRosterRevision = 0
   private wrappedAwardFile?: { version: string; decoded: Promise<ReturnType<typeof decodeWrappedAwardFile>> }
+  private wrappedMemberships = { revision: '[]', history: emptyMemberships }
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
@@ -571,10 +573,18 @@ export class RepoAdapter implements StorageAdapter {
 
   private readWrappedAwardFile(files: Map<string, string>): Promise<ReturnType<typeof decodeWrappedAwardFile>> {
     const version = files.get(PATHS.wrappedAwards)
-    if (!version) return Promise.resolve({ raw: {}, weeks: {}, babbelaarWords: {}, comebackWinners: {}, memberships: new Map(),
+    if (!version) return Promise.resolve({ raw: {}, weeks: {}, babbelaarWords: {}, comebackWinners: {}, memberships: emptyMemberships,
       membershipRevision: '[]', confirmed: {} })
     if (this.wrappedAwardFile?.version === version) return this.wrappedAwardFile.decoded
-    const decoded = this.store.read<unknown>(PATHS.wrappedAwards, files).then(decodeWrappedAwardFile).catch((error: unknown) => {
+    const decoded = this.store.read<unknown>(PATHS.wrappedAwards, files).then((raw) => {
+      const current = decodeWrappedAwardFile(raw)
+      if (!current) return current
+      if (current.membershipRevision === this.wrappedMemberships.revision) {
+        return { ...current, memberships: this.wrappedMemberships.history }
+      }
+      this.wrappedMemberships = { revision: current.membershipRevision, history: current.memberships }
+      return current
+    }).catch((error: unknown) => {
       if (this.wrappedAwardFile?.version === version) this.wrappedAwardFile = undefined
       if (isStorageError(error, 'corruptData')) return null
       throw error

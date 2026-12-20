@@ -398,7 +398,8 @@ it('confirms the eligible W51 Comeback after opening and preserves historical an
   vi.mocked(Date.now).mockReturnValue(release)
   await loadWrapped(observer)
   await loadWrapped(member)
-  expect((await observer.getWrappedAwardHistory()).memberships?.has('invalid')).toBe(false)
+  const initialMemberships = (await observer.getWrappedAwardHistory()).memberships
+  expect(initialMemberships?.has('invalid')).toBe(false)
   expect((await observer.getWrappedTrophies(true))?.awards.some(({ id }) => id === 'comeback')).toBe(false)
   github.collaboratorsForbidden = true
   await member.listMembers()
@@ -412,6 +413,7 @@ it('confirms the eligible W51 Comeback after opening and preserves historical an
     weeks, memberships, extra: true, comebackWinners: { [weekWithBabbelaar]: { bob: week51Window } },
   })
   await observer.listStudyHistory(true)
+  expect((await observer.getWrappedAwardHistory()).memberships).toBe(initialMemberships)
   expect((await observer.getWrappedTrophies(true))?.awards.find(({ id }) => id === 'comeback')?.winner.login).toBe('bob')
   const confirmed = await observer.getLifetimeWrappedAwards()
   expect(confirmed[latest]?.carol).toEqual(['comeback'])
@@ -421,6 +423,7 @@ it('confirms the eligible W51 Comeback after opening and preserves historical an
   const saved = github.json(ledgerPath) as Record<string, unknown>
   github.putRaw(ledgerPath, JSON.stringify({ ...saved, memberships: { ...memberships, bob: admission('2026-12-15T00:00:00.000Z') } }))
   await observer.listStudyHistory(true)
+  expect((await observer.getWrappedAwardHistory()).memberships).not.toBe(initialMemberships)
   expect((await observer.getLifetimeWrappedAwards())[weekWithBabbelaar]?.bob).not.toContain('comeback')
 
   const laterMemberships = { ...memberships, bob: [
