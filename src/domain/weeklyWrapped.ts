@@ -11,6 +11,7 @@ import { addWeeks, startOfDay, startOfWeek } from './zoned'
 import { completedStudyWeek, publishedStudyWeek, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 import { scoreDoorzetter } from './doorzetter'
+import { eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from './comeback'
 
 export { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
@@ -249,18 +250,20 @@ function pastHistory(archive: WrappedArchive, before: number) {
 
 const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, {
   roster: ReadonlySet<string> | undefined
+  memberships: MembershipHistory | undefined
   awards: readonly WrappedAward[]
 }>>()
 const noAwards: readonly WrappedAward[] = []
 
 function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek,
-  priorAvailable: boolean, eligibleMembers?: ReadonlySet<string>): readonly WrappedAward[] {
+  priorAvailable: boolean, eligibleMembers?: ReadonlySet<string>, memberships?: MembershipHistory): readonly WrappedAward[] {
   let byArchive = awardCache.get(current)
   if (!byArchive) { byArchive = new WeakMap(); awardCache.set(current, byArchive) }
   const cached = byArchive.get(archive)
-  if (cached && cached.roster === eligibleMembers) return cached.awards
+  if (cached && cached.roster === eligibleMembers && cached.memberships === memberships) return cached.awards
   const scores = new Map<WrappedAwardId, WrappedWinner>()
   const newRules = wrappedWeekId(week) >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
+  const requireComebackMembership = wrappedWeekId(week) >= FIRST_COMEBACK_MEMBERSHIP_WEEK
   const weeklyTieBreak = (login: string, best: string) =>
     (current.people.get(login)?.ms ?? 0) - (current.people.get(best)?.ms ?? 0) || best.localeCompare(login, 'en')
   const add = (id: WrappedAwardId, winner: WrappedWinner) => {
@@ -291,7 +294,9 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     const projects = topProjects(activity)
     const top = projects[0]
     add('grinder', { login, score: activity.ms })
-    if (priorAvailable) {
+    const member = login.toLowerCase()
+    if (priorAvailable && (!requireComebackMembership ||
+        (eligibleMembers?.has(member) && eligibleForComeback(memberships, member, week)))) {
       const earlier = previous.people.get(login)?.ms ?? 0
       add('comeback', { login, score: activity.ms - earlier, actual: activity.ms, previous: earlier })
     }
@@ -344,7 +349,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     const winner = scores.get(id)
     return winner ? [{ id, winner }] : []
   })
-  byArchive.set(archive, { roster: eligibleMembers, awards })
+  byArchive.set(archive, { roster: eligibleMembers, memberships, awards })
   return awards
 }
 
@@ -383,6 +388,7 @@ interface WrappedInput {
   entries: readonly TimeEntry[]; timers: readonly RunningTimer[]; now: number
   zone: string; week: WrappedWeek; verified: boolean
   eligibleMembers?: ReadonlySet<string>
+  memberships?: MembershipHistory
 }
 function recapMeasurements({ entries, timers, now, zone, week, verified }: WrappedInput) {
   const latest = publishedStudyWeek(now, zone)
@@ -406,7 +412,9 @@ function recapMeasurements({ entries, timers, now, zone, week, verified }: Wrapp
 export function weeklyWrappedAwards(input: WrappedInput) {
   if (!input.verified) return noAwards
   const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
-  return availability === 'ready' ? awardsFor(current, previous, archive, input.week, priorAvailable, input.eligibleMembers) : noAwards
+  return availability === 'ready'
+    ? awardsFor(current, previous, archive, input.week, priorAvailable, input.eligibleMembers, input.memberships)
+    : noAwards
 }
 export function weeklyWrapped(input: WrappedInput & { login: string }) {
   const { entries, login, zone, week } = input
@@ -432,7 +440,7 @@ export function weeklyWrapped(input: WrappedInput & { login: string }) {
     if (difference < gap) { gap = difference; rivals.length = 0 }
     if (difference === gap) rivals.push(other)
   }
-  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable, input.eligibleMembers) : noAwards
+  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable, input.eligibleMembers, input.memberships) : noAwards
   const rhythm = wrappedRhythm(own, current.days)
   const priorMs = priorAvailable ? previous.people.get(login)?.ms ?? 0 : null
   return {

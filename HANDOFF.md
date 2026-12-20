@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Weekly Wrapped award corrections — December 21, 2026
+
+- The renamed De Vroege Vogel and De Nachtuil retain their award IDs. Comeback's December 14–20 eligibility uses verified membership timestamps from the existing branch-local award file. An unknown date excludes the candidate until the owner can verify it.
+- Corrected Comeback confirmations use an optional `comebackWinners` field. Lifetime Trophies retains earlier confirmed results and uses the corrected confirmations from W51 onward. The file preserves a previous browser's raw entries.
+
 ## Weekly Wrapped awards — December 21, 2026
 
 - The December 14–20 study week publishes December 21 at 07:00 workspace-local time. De Babbelaar uses Unicode default word boundaries so different browser versions score the same descriptions. De Doorzetter uses exact weighted elapsed time and merges overlapping sessions for each eligible member.

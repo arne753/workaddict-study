@@ -12,6 +12,7 @@ import type {
 import type { WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import type { WrappedAward } from '../domain/weeklyWrapped'
+import type { MembershipHistory } from '../domain/comeback'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
@@ -19,6 +20,7 @@ export interface WrappedTrophySnapshot {
   weekId: string
   historyRevision: number
   rosterRevision: number
+  membershipRevision?: string
   awards: readonly WrappedAward[]
   viewed: readonly string[]
   confirmedAwards?: WrappedAwardLedger
@@ -142,6 +144,7 @@ export interface StorageAdapter {
   canShowWrappedTrophies(login: string): boolean
   getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null>
   getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>
+  getWrappedAwardHistory(): Promise<{ awards: WrappedAwardLedger; memberships?: MembershipHistory; membershipRevision?: string }>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
   /**
    * Applies a pure update function to projects and tags; it may be re-run on write conflicts.
@@ -244,7 +247,7 @@ export interface Identity {
   verifyWorkspace?(fresh?: boolean): Promise<void>
   getCurrentUser(): Promise<Member>
   /** Team members, or null if they cannot be listed with the current credentials. */
-  listCollaborators(options?: { all?: boolean; writable?: boolean }): Promise<Collaborator[] | null>
+  listCollaborators(options?: { all?: boolean; writable?: boolean; fresh?: boolean }): Promise<Collaborator[] | null>
   /** Whether the current user has admin permission on the data repository. */
   isAdmin(fresh?: boolean): Promise<boolean>
 }

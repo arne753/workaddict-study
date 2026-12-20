@@ -1,6 +1,7 @@
 import { nlBE } from 'date-fns/locale'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
 import { memberName } from '../../domain/displayName'
+import type { MembershipHistory } from '../../domain/comeback'
 import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
@@ -27,11 +28,12 @@ interface WrappedStoryProps {
   verified: boolean
   waiting: boolean
   eligibleMembers?: ReadonlySet<string>
+  memberships?: MembershipHistory
   onClose: () => void
   onOpen: (week: WrappedWeek) => void
 }
 
-export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, onClose, onOpen }: WrappedStoryProps) {
+export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
   const { data: members } = useMembers()
   const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
   const ownName = display(login)
@@ -47,8 +49,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const [analysis, setAnalysis] = useState<{ input: Parameters<typeof weeklyWrapped>[0]; result: WeeklyWrapped; ms: number }>()
   const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
-  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers } : null,
-    [entries, timers, login, now, zone, week, verified, eligibleMembers])
+  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers, memberships } : null,
+    [entries, timers, login, now, zone, week, verified, eligibleMembers, memberships])
   useEffect(() => {
     if (!input) return
     const frame = requestAnimationFrame(() => {

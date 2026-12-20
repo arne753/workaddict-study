@@ -3,6 +3,8 @@ import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
 import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
 import { confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
+import { confirmedComebacks, type ComebackConfirmations, type MembershipHistory } from '../domain/comeback'
+import type { StudyWindow } from '../domain/studyAnalytics'
 import {
   EMPTY_WORKSPACE,
   PROJECT_COLORS,
@@ -102,10 +104,35 @@ export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
   return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
 }
 
+function canonicalUtc(value: unknown): number {
+  return isIsoTimestamp(value) && new Date(value).toISOString() === value ? Date.parse(value) : NaN
+}
+
+function decodeMemberships(raw: unknown): MembershipHistory {
+  const memberships = new Map<string, StudyWindow[]>()
+  if (!isObject(raw)) return memberships
+  for (const [login, history] of Object.entries(raw).sort(([first], [second]) => first.localeCompare(second, 'en'))) {
+    if (!isLogin(login) || login !== login.toLowerCase() || !Array.isArray(history)) continue
+    const periods = history.flatMap((period: unknown) => {
+      if (!isObject(period)) return []
+      const start = canonicalUtc(period.joinedAt)
+      const end = period.leftAt === undefined ? Infinity : canonicalUtc(period.leftAt)
+      return start < end ? [{ start, end }] : []
+    }).sort((first, second) => first.start - second.start)
+    if (periods.length === history.length && periods.length && periods.every(({ start }, index) => index === 0 || periods[index - 1]!.end <= start)) {
+      memberships.set(login, periods)
+    }
+  }
+  return memberships
+}
+
 export function decodeWrappedAwardFile(raw: unknown): {
   raw: Record<string, unknown>
   weeks: WrappedAwardLedger
   babbelaarWords: BabbelaarWordConfirmations
+  comebackWinners: ComebackConfirmations
+  memberships: MembershipHistory
+  membershipRevision: string
   confirmed: WrappedAwardLedger
 } | null {
   if (!isObject(raw) || !isObject(raw.weeks)) return null
@@ -120,7 +147,21 @@ export function decodeWrappedAwardFile(raw: unknown): {
     ? Object.fromEntries(Object.entries(raw.babbelaarWords).flatMap(([id, logins]) =>
       isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
     : {}
-  return { raw, weeks, babbelaarWords, confirmed: confirmedWrappedAwards(weeks, babbelaarWords) }
+  const comebackWinners: ComebackConfirmations = isObject(raw.comebackWinners)
+    ? Object.fromEntries(Object.entries(raw.comebackWinners).flatMap(([id, result]) => {
+      if (!isWrappedWeekId(id) || !isObject(result)) return []
+      const winners = Object.fromEntries(Object.entries(result).flatMap(([login, window]) => {
+        if (!isLogin(login) || login !== login.toLowerCase() || !isObject(window)) return []
+        const start = canonicalUtc(window.start)
+        const end = canonicalUtc(window.end)
+        return start < end ? [[login, { start, end }] as const] : []
+      }))
+      return [[id, winners] as const]
+    }))
+    : {}
+  const memberships = decodeMemberships(raw.memberships)
+  return { raw, weeks, babbelaarWords, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
+    confirmed: confirmedComebacks(confirmedWrappedAwards(weeks, babbelaarWords), comebackWinners, memberships) }
 }
 
 /**

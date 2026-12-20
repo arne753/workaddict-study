@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped award corrections — December 21, 2026
+
+- De Vroege Vogel and De Nachtuil use Dutch names in the recap, Dashboard and Lifetime Trophies. Their existing scores and saved trophies still apply.
+- Starting with the December 14–20 study week, Comeback requires a verified workspace admission date before the local start of the week. Established members with zero study hours in the previous week can still win.
+
 ## Weekly Wrapped awards — December 21, 2026
 
 - For the December 14–20 study week, De Babbelaar counts Unicode words in saved descriptions of completed sessions. Standalone punctuation and emoji contribute no points.
