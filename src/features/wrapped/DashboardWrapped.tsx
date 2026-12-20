@@ -3,6 +3,7 @@ import { keepPreviousData, skipToken, useQuery, useQueryClient } from '@tanstack
 import type { Workspace } from '../../domain/types'
 import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { addWrappedAwards, lifetimeTrophyCounts, type LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
+import { FIRST_COMEBACK_MEMBERSHIP_WEEK } from '../../domain/comeback'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../../domain/wrappedAwardIds'
 import { publishedStudyWeek, wrappedWeekFromId, wrappedWeekId } from '../../domain/wrappedWeek'
 import { isStorageError } from '../../storage/errors'
@@ -16,13 +17,16 @@ import { useWrappedViewed } from './useWrappedViewed'
 const accessDenied = (error: unknown) => isStorageError(error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(error.kind)
 const EMPTY_ROSTER: ReadonlySet<string> = new Set()
 
-function unlockedAwards(snapshot: WrappedTrophySnapshot | null, ownLogin: string, ownViewed: boolean) {
-  const viewed = new Set(snapshot?.viewed)
-  if (ownViewed) viewed.add(ownLogin)
+function unlockedAwards(snapshot: WrappedTrophySnapshot | null, ownLogin: string, ownViewed: boolean, membershipRevision: string | undefined) {
   const unlocked = new Map<string, WrappedAward[]>()
-  for (const award of snapshot?.awards ?? []) {
+  if (!snapshot) return unlocked
+  const viewed = new Set(snapshot.viewed)
+  if (ownViewed) viewed.add(ownLogin)
+  for (const award of snapshot.awards) {
     const login = award.winner.login.toLowerCase()
     if (!viewed.has(login)) continue
+    if (award.id === 'comeback' && snapshot.weekId >= FIRST_COMEBACK_MEMBERSHIP_WEEK &&
+        (membershipRevision === undefined || membershipRevision !== snapshot.membershipRevision)) continue
     const current = unlocked.get(login)
     if (current) current.push(award)
     else unlocked.set(login, [award])
@@ -75,8 +79,8 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   const eligibleMembers = adapter.getWrappedTrophyMembers() ?? EMPTY_ROSTER
   const awardTimers = recapTimers?.timers.map(({ login, id, start, projectId }) => JSON.stringify([login, id, start, projectId])).sort()
   const ledgerKey = useMemo(() => ['wrapped-lifetime', history.wrappedAwardsRevision], [history.wrappedAwardsRevision])
-  const { data: ledger, error: ledgerError } = useQuery({
-    queryKey: ledgerKey, queryFn: () => adapter.getLifetimeWrappedAwards(),
+  const { data: awardHistory, error: ledgerError, isPlaceholderData: olderAwardHistory } = useQuery({
+    queryKey: ledgerKey, queryFn: () => adapter.getWrappedAwardHistory(),
     enabled: !unauthorized && history.wrappedAwardsRevision !== undefined,
     staleTime: Infinity, placeholderData: keepPreviousData, retry: false,
   })
@@ -122,8 +126,9 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
     }
   }, [verified, remote?.confirmationPending, refetch])
   useEffect(() => {
-    if (remote?.confirmedAwards && remote.confirmedFromRevision === history.wrappedAwardsRevision && !unauthorized) {
-      cache.setQueryData(ledgerKey, remote.confirmedAwards)
+    const confirmedAwards = remote?.confirmedAwards
+    if (confirmedAwards && remote.confirmedFromRevision === history.wrappedAwardsRevision && !unauthorized) {
+      cache.setQueryData<typeof awardHistory>(ledgerKey, (previous) => previous && { ...previous, awards: confirmedAwards })
     }
   }, [cache, history.wrappedAwardsRevision, ledgerKey, remote, unauthorized])
   const ownLogin = user.login.toLowerCase()
@@ -139,18 +144,20 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   else if (candidate && candidate !== previous) setConfirmed({ adapter, scope, snapshot: candidate })
   const snapshot = candidate ?? previous
   const display = (fetchingTrophies ? eligible(pendingWeekly) : null) ?? snapshot
-  const trophies = useMemo(() => unlockedAwards(display, ownLogin, view.viewed), [display, ownLogin, view.viewed])
+  const membershipRevision = olderAwardHistory ? undefined : awardHistory?.membershipRevision
+  const trophies = useMemo(() => unlockedAwards(display, ownLogin, view.viewed, membershipRevision),
+    [display, ownLogin, view.viewed, membershipRevision])
   const lifetime = useMemo(() => {
     if (unauthorized || accessDenied(remoteError) || accessDenied(ledgerError)) return undefined
-    const confirmedTrophies = display === snapshot ? trophies : unlockedAwards(snapshot, ownLogin, view.viewed)
-    const published = addWrappedAwards(ledger ?? {}, weekId, [...confirmedTrophies.values()].flat())
+    const confirmedTrophies = display === snapshot ? trophies : unlockedAwards(snapshot, ownLogin, view.viewed, membershipRevision)
+    const published = addWrappedAwards(awardHistory?.awards ?? {}, weekId, [...confirmedTrophies.values()].flat())
     const counts = lifetimeTrophyCounts(published, weekId)
     return new Map([...counts].filter(([login]) => login === ownLogin || eligibleMembers.has(login)))
-  }, [ledger, trophies, display, snapshot, ownLogin, view.viewed, weekId, unauthorized, remoteError, ledgerError, eligibleMembers])
+  }, [awardHistory, trophies, display, snapshot, ownLogin, view.viewed, weekId, unauthorized, remoteError, ledgerError, eligibleMembers, membershipRevision])
   return <>
     <WrappedEntry zone={zone} workspace={workspace} entries={history.data} view={view}
       timers={recapTimers?.timers} verified={verified} waiting={history.isPending && !paused}
-      eligibleMembers={eligibleMembers} />
+      eligibleMembers={eligibleMembers} memberships={awardHistory?.memberships} />
     {children(trophies, lifetime)}
   </>
 })

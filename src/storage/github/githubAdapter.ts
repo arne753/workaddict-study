@@ -105,13 +105,14 @@ export class GitHubIdentity implements Identity {
     return this.user
   }
 
-  async listCollaborators({ all = false, writable = false }: { all?: boolean; writable?: boolean } = {}): Promise<Collaborator[] | null> {
+  async listCollaborators({ all = false, writable = false, fresh = false }: Parameters<Identity['listCollaborators']>[0] = {}): Promise<Collaborator[] | null> {
     try {
       const collaborators: Collaborator[] = []
       for (let page = 1; ; page += 1) {
-        const users = await this.client.getConditional<GitHubCollaborator[]>(
-          `${this.base}/collaborators?per_page=100${page === 1 ? '' : `&page=${page}`}`,
-        )
+        const path = `${this.base}/collaborators?per_page=100${page === 1 ? '' : `&page=${page}`}`
+        const users = fresh
+          ? await this.client.request<GitHubCollaborator[]>('GET', path)
+          : await this.client.getConditional<GitHubCollaborator[]>(path)
         for (const user of users) {
           if (writable && user.permissions?.push !== true) continue
           collaborators.push({

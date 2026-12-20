@@ -1,6 +1,7 @@
 import { nlBE } from 'date-fns/locale'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
 import { memberName } from '../../domain/displayName'
+import type { MembershipHistory } from '../../domain/comeback'
 import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
@@ -27,11 +28,12 @@ interface WrappedStoryProps {
   verified: boolean
   waiting: boolean
   eligibleMembers?: ReadonlySet<string>
+  memberships?: MembershipHistory
   onClose: () => void
   onOpen: (week: WrappedWeek) => void
 }
 
-export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, onClose, onOpen }: WrappedStoryProps) {
+export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
   const { data: members } = useMembers()
   const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
   const ownName = display(login)
@@ -47,8 +49,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const [analysis, setAnalysis] = useState<{ input: Parameters<typeof weeklyWrapped>[0]; result: WeeklyWrapped; ms: number }>()
   const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
-  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers } : null,
-    [entries, timers, login, now, zone, week, verified, eligibleMembers])
+  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers, memberships } : null,
+    [entries, timers, login, now, zone, week, verified, eligibleMembers, memberships])
   useEffect(() => {
     if (!input) return
     const frame = requestAnimationFrame(() => {
@@ -60,6 +62,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   }, [input])
   const applied = input === analysis?.input ? analysis : undefined
   const recap = applied?.result ?? null
+  const recalculating = !recap && analysis !== undefined
   const slides = storySlides(recap)
   const index = Math.max(0, slides.indexOf(requestedSlide))
   const slide = slides[index] ?? 'welcome'
@@ -210,7 +213,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
     <footer className="wrapped-navigation">
       <button className="wrapped-button" type="button" disabled={!index} onClick={() => move(-1)}>{copy.back}</button>
       <span aria-live="polite">{position}</span>
-      {index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button" onClick={() => move(1)}>{copy.next}</button>
+      {recalculating || index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button"
+        disabled={recalculating} onClick={() => move(1)}>{copy.next}</button>
         : <button className="wrapped-button wrapped-primary" type="button" onClick={onClose}>{copy.done}</button>}
     </footer>
   </dialog>

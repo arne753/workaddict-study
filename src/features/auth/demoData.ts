@@ -137,10 +137,13 @@ export function createDemoAdapter() {
     'tracker.json': { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOString() },
     'workspace.json': workspace,
     'roles.json': { roles: { alex: 'leader' } },
-    'wrapped/awards.json': { weeks: {
-      [awardWeek(1)]: { sam: ['grinder', 'peakDay'], kim: ['earlyBird'], alex: ['specialist'] },
-      [awardWeek(2)]: { sam: ['grinder'], you: ['focusser'] },
-    } },
+    'wrapped/awards.json': {
+      weeks: {
+        [awardWeek(1)]: { sam: ['grinder', 'peakDay'], kim: ['earlyBird'], alex: ['specialist'] },
+        [awardWeek(2)]: { sam: ['grinder'], you: ['focusser'] },
+      },
+      memberships: Object.fromEntries(demoMembers.map((login) => [login, [{ joinedAt: addDays(now, -30).toISOString() }]])),
+    },
   }
   for (const e of sampleEntries()) {
     const path = `entries/${e.login}/${monthKey(e.start)}.json`

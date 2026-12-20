@@ -4,6 +4,10 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Weekly Wrapped award corrections — December 21, 2026
+
+- Synthetic verification covers the workspace-local start boundary, documented and unknown admissions, older imported records, returning members, zero-hour baseline, historical confirmation, and a membership edit racing an award write. Production membership dates require authoritative owner evidence.
+
 ## Weekly Wrapped awards — December 21, 2026
 
 - W51 activates both changes for the full December 14–20 study week at Monday 07:00 workspace-local publication. W50 and earlier awards follow their existing rules.

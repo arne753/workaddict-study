@@ -161,6 +161,45 @@ describe('personal and team recaps', () => {
 })
 
 describe('weekly awards', () => {
+  it('uses verified admission dates for Comeback from the December 21 publication', () => {
+    const now = Date.parse('2026-12-21T06:00:00Z')
+    const week = publishedStudyWeek(now, BRUSSELS)
+    const entries = [...archive,
+      study('new-member', december(17, 7), 12), study('new-member', december(4, 9), 2),
+      study('exact-start', december(17, 8), 11),
+      study('unknown', december(17, 9), 10), study('unknown', december(4, 9), 3),
+      study('departed', december(17, 6), 13),
+      study('returning', december(17, 10), 8), study('returning', december(4, 10), 2),
+      study('returning', december(10, 10), 3), study('zero-week', december(17, 10), 6)]
+    const eligibleMembers = new Set(['new-member', 'exact-start', 'unknown', 'returning', 'zero-week'])
+    const activeSince = (start: number) => [{ start, end: Infinity }]
+    const memberships = new Map([
+      ['new-member', [{ start: Date.parse(ANCHOR), end: week.start }, ...activeSince(week.start + 1)]],
+      ['exact-start', activeSince(week.start)], ['departed', activeSince(week.start - 1)],
+      ['returning', activeSince(Date.parse(ANCHOR))], ['zero-week', activeSince(week.start - 1)],
+    ])
+    const input = { entries, now, zone: BRUSSELS, week, eligibleMembers, memberships }
+    expect(winner(recap(input), 'comeback')).toEqual({ login: 'zero-week', score: 6 * HOUR_MS, actual: 6 * HOUR_MS, previous: 0 })
+    expect(winner(recap({ ...input, eligibleMembers: new Set([...eligibleMembers].filter((login) => login !== 'zero-week')) }), 'comeback'))
+      .toEqual({ login: 'returning', score: 5 * HOUR_MS, actual: 8 * HOUR_MS, previous: 3 * HOUR_MS })
+    const afterBreak = entries.filter(({ login, start }) => login !== 'returning' || start !== december(10, 10))
+    expect(winner(recap({ ...input, entries: afterBreak }), 'comeback'))
+      .toEqual({ login: 'returning', score: 8 * HOUR_MS, actual: 8 * HOUR_MS, previous: 0 })
+    expect(winner(recap({ ...input, memberships: undefined }), 'comeback')).toBeUndefined()
+  })
+
+  it('keeps the existing Comeback tie-break for returning members with equal increases', () => {
+    const now = Date.parse('2026-12-21T06:00:00Z')
+    const week = publishedStudyWeek(now, BRUSSELS)
+    const eligibleMembers = new Set(['time', 'alpha', 'zeta'])
+    const memberships = new Map([...eligibleMembers].map((login) => [login, [{ start: Date.parse(ANCHOR), end: Infinity }]]))
+    const entries = [...archive, study('time', december(17, 11), 4), study('time', december(10, 11), 1),
+      study('zeta', december(17, 11), 3), study('alpha', december(17, 11), 3)]
+    const input = { entries, now, zone: BRUSSELS, week, eligibleMembers, memberships }
+    expect(winner(recap(input), 'comeback')?.login).toBe('time')
+    expect(winner(recap({ ...input, entries: entries.filter(({ login }) => login !== 'time').reverse() }), 'comeback')?.login).toBe('alpha')
+  })
+
   it('preserves the original 12 awards in older published editions', () => {
     const result = recap()
     expect(WRAPPED_AWARDS).toHaveLength(14)

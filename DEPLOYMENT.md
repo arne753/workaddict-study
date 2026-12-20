@@ -10,6 +10,12 @@ This is a Pages-only source release. Verify the count and breakdown in the isola
 
 Ship the reviewed Pages build before December 21, 2026 at 07:00 workspace-local time, when the December 14–20 recap publishes. Verify the word score, weighted score, winner-opened visibility and both trophy categories against the matching isolated preview. For recovery, use the normal source-only Pages rollback and retain the award ledger.
 
+### Comeback membership evidence
+
+GitHub's collaborator list is a current roster. In the optional `memberships` object at the root of `wrapped/awards.json`, the owner can record membership periods by lowercase login. Each login maps to an array of periods with a verified `joinedAt` and an optional `leftAt`, both UTC ISO timestamps with milliseconds. A dated record that establishes the member already had access can supply the earliest verified time. Preserve `weeks` and other fields. Close a period when access ends and append the new period when a member rejoins. Keep verified earlier periods so their trophies remain credited. Study sessions and imports do not establish a membership date.
+
+Comeback considers an account only if its latest membership during the evaluated week began before local Monday midnight and the account is in the verified roster. An owner with a documented prior admission roster can add that evidence before publication. Applying it to production requires separate authorization for the named data repository and operation.
+
 ## Wrapped, Statistics and mobile release
 
 1. Publish only through the source PR. Require green exact-head CI, a recorded independent review, and successful checks of the matching `study-synthetic-preview` artifact on the isolated preview origin. The preview must block API connections and use only synthetic data.
