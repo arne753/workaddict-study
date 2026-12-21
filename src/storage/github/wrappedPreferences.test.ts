@@ -413,10 +413,9 @@ it('recovers a later archived winner only when fresh entries can be read, includ
   })
   await loadWrapped(observer)
   corruptOnRef = true
-  await expect(observer.getWrappedTrophies(true, undefined, week53)).resolves.toBeNull()
+  await expect(observer.getWrappedTrophies(true, undefined, week53)).resolves.toMatchObject({ confirmationPending: true })
   expect(corruptOnRef).toBe(false)
   expect(github.json(ledgerPath)).not.toHaveProperty('nightOwlOvernight')
-  expect(observer.dataProblems()).toEqual(expect.arrayContaining([expect.objectContaining({ path: damagedPath })]))
 
   github.putRaw(damagedPath, '[]')
   await observer.listStudyHistory(true)

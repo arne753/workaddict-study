@@ -756,6 +756,18 @@ export class RepoAdapter implements StorageAdapter {
     return !!at && Date.parse(at) <= Date.now() && week.end <= publishedStudyWeek(Date.parse(at), zone).end
   }
 
+  private async matchesOvernightRecoveryInputs(files: Map<string, string>, expected: readonly TimeEntry[], week: WrappedWeek) {
+    // Completed sessions start in this week. Decode their UTC month shards independently
+    // of the shared entries cache so another reader cannot mask an invalid candidate blob.
+    const months = monthKeysInRange(new Date(week.start), new Date(week.end - 1))
+    const paths = [...files.keys()].filter((path) => isEntryPath(path) && months.some((month) => path.endsWith(`/${month}.json`)))
+    const decoded = await Promise.all(paths.map(async (path) => entriesCodec.decode(await this.store.read<unknown>(path, files), path)))
+    if (decoded.some(({ unreadable, issues }) => unreadable || issues > 0)) return false
+    const weekSignature = (entries: readonly TimeEntry[]) =>
+      wrappedEntrySignature(entries.filter(({ start }) => Date.parse(start) >= week.start), week.end)
+    return weekSignature(dedupe(decoded.flatMap(({ value }) => value))) === weekSignature(expected)
+  }
+
   async getWrappedTrophies(confirm = false, onVerified?: (snapshot: WrappedTrophySnapshot) => void, targetWeekId?: string): Promise<WrappedTrophySnapshot | null> {
     if (targetWeekId !== undefined && targetWeekId !== WRAPPED_RECOVERY_WEEK_ID && targetWeekId < FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID) return null
     const source = await this.currentWrappedAwardSnapshot(Date.now(), targetWeekId)
@@ -786,8 +798,7 @@ export class RepoAdapter implements StorageAdapter {
               const fresh = await snapshot()
               if (!await this.refreshWrappedRoster() ||
                   (fresh.get(PATHS.workspace) !== files.get(PATHS.workspace) && await this.wrappedWorkspaceZone(fresh) !== zone) ||
-                  (!sameWrappedInputs(files, fresh, false) &&
-                    wrappedEntrySignature(await this.entriesAt(fresh), week.end) !== wrappedEntrySignature(source.entries, week.end)) ||
+                  !await this.matchesOvernightRecoveryInputs(fresh, source.entries, week) ||
                   !inputsCurrent()) {
                 confirmationPending = true
                 return
