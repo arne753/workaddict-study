@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Dashboard feature suggestions
+
+- Members can propose up to two active features and cast a transparent support, neutral or against vote on each. Workspace owners can complete or delete proposals directly from the Dashboard.
+
 ## Weekly Wrapped W52 publication — December 28, 2026
 
 - From W52 onward, Wrapped publishes at 07:00 local time from verified saved history. Sessions spanning two workspace weeks contribute no time, rankings, milestones or awards to Wrapped, even after the timer stops.

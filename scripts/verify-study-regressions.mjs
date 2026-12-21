@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 
-const suites = ['mobile', 'statistics', 'messaging', 'wrapped']
+const suites = ['mobile', 'statistics', 'messaging', 'wrapped', 'suggestions']
+const isolated = ['messaging', 'suggestions']
 const engines = ['webkit', 'chromium']
 const args = process.argv.slice(2)
 const selected = args.filter((arg) => !arg.startsWith('--'))
@@ -8,7 +9,7 @@ const options = args.filter((arg) => arg.startsWith('--'))
 const browser = options.find((arg) => arg.startsWith('--browser='))?.split('=')[1]
 if (selected.some((name) => !suites.includes(name)) ||
     options.some((arg) => arg !== '--built' && !engines.some((engine) => arg === `--browser=${engine}`))) {
-  throw new Error('Usage: npm run test:regression -- [mobile statistics messaging wrapped] [--built] [--browser=webkit|chromium]')
+  throw new Error('Usage: npm run test:regression -- [mobile statistics messaging wrapped suggestions] [--built] [--browser=webkit|chromium]')
 }
 const active = selected.length ? [...new Set(selected)] : suites
 const browsers = browser ? [browser] : engines
@@ -28,8 +29,8 @@ const run = (label, command, overrides = {}) => {
 const built = options.includes('--built')
 const npm = process.env.npm_execpath
 if (!built && !npm) throw new Error('Run via npm or supply --built with prebuilt synthetic assets.')
-const appReady = built || active.every((name) => name === 'messaging') || run('Build app', [npm, 'run', 'build'])
-const previewReady = !active.includes('messaging') || built || (
+const appReady = built || active.every((name) => isolated.includes(name)) || run('Build app', [npm, 'run', 'build'])
+const previewReady = !active.some((name) => isolated.includes(name)) || built || (
   run('Build synthetic preview', [npm, 'run', 'build', '--', '--mode', 'study-preview', '--outDir', 'dist-preview']) &&
   run('Isolate synthetic preview', ['scripts/isolate-study-preview.mjs'])
 )
@@ -37,6 +38,8 @@ const flags = { mobile: 'STUDY_MOBILE_MATRIX', statistics: 'STUDY_BENCH_STATISTI
 for (const name of active) for (const engine of browsers) {
   if (name === 'messaging') {
     if (previewReady) run(`${engine} messaging`, ['scripts/verify-study-messaging.mjs', '--local', '--split-coverage'], { STUDY_BROWSER: engine })
+  } else if (name === 'suggestions') {
+    if (previewReady) run(`${engine} suggestions`, ['scripts/verify-study-suggestions.mjs', '--local'], { STUDY_BROWSER: engine })
   } else if (appReady) {
     run(`${engine} ${name}`, ['scripts/benchmark-study.mjs'], { STUDY_BROWSER: engine, [flags[name]]: '1' })
   }

@@ -46,6 +46,7 @@ export const keys = {
   teamTimerTransition: ['team-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
   dashboardDiagnostics: ['dashboard-diagnostics'] as const,
+  featureSuggestions: ['feature-suggestions'] as const,
   syncDiagnostics: ['sync-diagnostics'] as const,
   studyTimerSnapshot: ['study-timer-snapshot'] as const,
   access: ['access'] as const,
@@ -111,11 +112,13 @@ const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
   structuralSharing: !weeklyWrappedEnabled,
   queryFn: async (): Promise<ConfirmedStudyHistory> => {
-    if (!weeklyWrappedEnabled) return { entries: await adapter.listAllEntries() }
-    const observed = cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+    const observed = weeklyWrappedEnabled ? cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot) : undefined
     const cached = cache.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
     const fresh = !!observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
     const history = await adapter.listStudyHistory(fresh)
+    if (cached?.featureSuggestionsRevision !== history.featureSuggestionsRevision) {
+      void cache.invalidateQueries({ queryKey: keys.featureSuggestions })
+    }
     if (cached?.displayNameRevision !== undefined && cached.displayNameRevision !== history.displayNameRevision) {
       void cache.invalidateQueries({ queryKey: keys.members })
       void cache.invalidateQueries({ queryKey: keys.roles })

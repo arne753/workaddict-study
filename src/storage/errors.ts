@@ -13,6 +13,8 @@ export type StorageErrorKind =
   | 'forbiddenRole' // the user's role does not allow this change
   | 'invalid' // validation failed
   | 'projectNotAssigned'
+  | 'suggestionLimit'
+  | 'suggestionClosed'
   | 'reassignChanged'
   | 'reassignCollision'
   | 'reassignTarget'

@@ -57,6 +57,7 @@ import { tokenKind } from '../auth/session'
 import { messagingPreviewMode, sessionMessagingClient } from '../messaging/client'
 import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
 import { memberName } from '../../domain/displayName'
+import { FeatureSuggestions } from '../suggestions/FeatureSuggestions'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -267,6 +268,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
             isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
           {renderTable}</DashboardWrapped>
       : renderTable()}
+    {showPageHeader && <FeatureSuggestions members={members} owner={access.owner && !access.isError} />}
     </>
   )
 }

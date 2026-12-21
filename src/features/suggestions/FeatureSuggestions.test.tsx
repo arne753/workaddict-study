@@ -1,0 +1,46 @@
+import { QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import '../../i18n'
+import { createMemoryAdapter, MemoryFileStore } from '../../storage'
+import { renderWithSession } from '../../test/renderWithSession'
+import { keys } from '../data/hooks'
+import { TeamNow } from '../tracker/TeamNow'
+
+it('refreshes the shared board on the existing Dashboard history refresh and resolves workspace names', async () => {
+  const alice = { login: 'alice', avatarUrl: null }
+  const bob = { login: 'bob', avatarUrl: null }
+  const store = new MemoryFileStore({
+    'preferences/workspace/display-names.json': { names: { alice: 'Alice Example', bob: 'Bob Example' } },
+  })
+  const options = { store, collaborators: [alice, bob], admins: ['alice'] }
+  const owner = createMemoryAdapter(alice, options)
+  const worker = createMemoryAdapter(bob, options)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await renderWithSession(<TeamNow showPageHeader />, worker, client)
+  const suggest = await screen.findByRole('button', { name: 'Suggest' })
+  const empty = suggest.closest('section')!
+  expect(empty).toHaveTextContent(/^Suggest$/)
+  expect(within(empty).queryByRole('heading')).not.toBeInTheDocument()
+  await waitFor(() => expect(client.getQueryData(keys.entriesAll)).toMatchObject({ featureSuggestionsRevision: '' }))
+
+  const refresh = () => act(async () => { await client.refetchQueries({ queryKey: keys.entriesAll, exact: true }) })
+  const [proposal] = await owner.addFeatureSuggestion('Study notes', 'Keep notes beside calendar blocks.')
+  await owner.setFeatureSuggestionVote(proposal!.id, 'support')
+  await refresh()
+  const board = await screen.findByRole('region', { name: 'Feature suggestions' })
+  expect(within(board).getByText('Alice Example')).toBeInTheDocument()
+  expect(within(board).queryByRole('button', { name: 'Complete Study notes' })).not.toBeInTheDocument()
+  expect(within(board).queryByRole('button', { name: 'Delete Study notes' })).not.toBeInTheDocument()
+  fireEvent.click(within(board).getByRole('button', { name: 'Support votes (1)' }))
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Alice Example')
+  fireEvent.keyDown(document, { key: 'Escape' })
+
+  fireEvent.click(within(board).getByRole('button', { name: 'Neutral' }))
+  const neutral = await within(board).findByRole('button', { name: 'Neutral votes (1)' })
+  fireEvent.click(neutral)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Bob Example')
+  await owner.closeFeatureSuggestion(proposal!.id, 'complete')
+  await refresh()
+  expect(await screen.findByRole('button', { name: 'Suggest' })).toBeVisible()
+  await waitFor(() => expect(empty).toHaveTextContent(/^Suggest$/))
+})

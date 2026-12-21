@@ -34,6 +34,7 @@ if (typeof document !== 'undefined') {
 }
 
 type TouchMode = 'tap' | 'longPress'
+type TipOptions = { touch: TouchMode; interactive?: boolean; tipClassName?: string }
 
 /**
  * A tip next to a trigger element. It opens on mouse hover and keyboard focus; on touch screens
@@ -43,7 +44,7 @@ type TouchMode = 'tap' | 'longPress'
  */
 export function useTip<T extends HTMLElement>(
   content: ReactNode,
-  { touch, interactive = false, tipClassName }: { touch: TouchMode; interactive?: boolean; tipClassName?: string },
+  { touch, interactive = false, tipClassName }: TipOptions,
 ) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -202,11 +203,12 @@ function mergeRefs<T>(...refs: (Ref<T> | undefined)[]) {
 }
 
 /**
- * An icon-only button with a tip. The tip text is also the accessible label unless
+ * A button with a tip. A text tip is also the accessible label unless
  * `aria-label` says more. Use instead of a `title` attribute.
  */
 export function TipButton({
   tip,
+  tipOptions,
   ref,
   onClick,
   onPointerEnter,
@@ -217,15 +219,15 @@ export function TipButton({
   type = 'button',
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tip: string; ref?: Ref<HTMLButtonElement> }) {
-  const t = useTip<HTMLButtonElement>(tip, { touch: 'longPress' })
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tip: ReactNode; tipOptions?: TipOptions; ref?: Ref<HTMLButtonElement> }) {
+  const t = useTip<HTMLButtonElement>(tip, tipOptions ?? { touch: 'longPress' })
   const p = t.props
   return (
     <>
       <button
         {...rest}
         type={type}
-        aria-label={rest['aria-label'] ?? tip}
+        aria-label={rest['aria-label'] ?? (typeof tip === 'string' ? tip : undefined)}
         ref={mergeRefs(t.setTrigger, ref)}
         aria-describedby={p['aria-describedby'] ?? rest['aria-describedby']}
         onPointerEnter={(e) => {

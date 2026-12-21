@@ -13,6 +13,7 @@ import type { WrappedOpeningProof, WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import type { WrappedTrophyAward } from '../domain/weeklyWrapped'
 import type { MembershipHistory } from '../domain/comeback'
+import type { FeatureSuggestion, SuggestionReaction } from '../domain/featureSuggestions'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
@@ -61,6 +62,7 @@ export interface StudyHistorySnapshot {
   preferenceRevision?: string
   wrappedAwardsRevision?: string
   displayNameRevision?: string
+  featureSuggestionsRevision?: string
 }
 
 export interface StudyTimerSnapshot {
@@ -91,6 +93,10 @@ export interface StorageAdapter {
 
   getCurrentUser(): Promise<Member>
   listMembers(): Promise<Member[]>
+  getFeatureSuggestions(): Promise<FeatureSuggestion[]>
+  addFeatureSuggestion(name: string, description: string): Promise<FeatureSuggestion[]>
+  setFeatureSuggestionVote(id: string, vote: SuggestionReaction | null): Promise<FeatureSuggestion[]>
+  closeFeatureSuggestion(id: string, reason: 'complete' | 'delete'): Promise<FeatureSuggestion[]>
 
   /** The current user's effective role and owner status (owners = repository admins). */
   getAccess(): Promise<Access>

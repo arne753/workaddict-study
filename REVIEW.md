@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Dashboard feature suggestions
+
+- Fake GitHub tests cover optional storage, same-account limits, conflicting creation and votes, a vote racing closure, and fresh owner authorization. The isolated browser suite checks the compact board, transparent counts and owner actions on desktop and narrow mobile widths in both themes.
+- Record independent review, exact-head CI, matched isolated preview and the served Pages version in the source PR.
+
 ## Weekly Wrapped W52 publication — December 28, 2026
 
 - Synthetic fixtures cover the 07:00 boundary with two active crossing timers, completed crossing sessions, individual award unlocks, duplicate-free persistence, and full comparison-week membership across a clock change. W51 uses the original rule and recovery tests.

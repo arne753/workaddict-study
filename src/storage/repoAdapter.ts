@@ -1,5 +1,6 @@
 import { newId } from '../domain/ids'
 import { displayNameKey, normalizeDisplayName } from '../domain/displayName'
+import { activeSuggestionLimit, isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type FeatureSuggestion, type SuggestionReaction } from '../domain/featureSuggestions'
 import { accessFor, can, isRole, type Action } from '../domain/permissions'
 import { isProjectAllowed } from '../domain/study'
 import { monthKey, monthKeysInRange } from '../domain/month'
@@ -49,6 +50,7 @@ import {
   decodeWrappedAwardFile,
   decodeWrappedViews,
   entriesCodec,
+  featureSuggestionsCodec,
   hasWrappedViewMarker,
   isIsoTimestamp,
   isLogin,
@@ -70,6 +72,7 @@ export const PATHS = {
   timer: (login: string) => `timers/${login}.json`,
   preferences: (login: string) => `preferences/${login.toLowerCase()}.json`,
   displayNames: 'preferences/workspace/display-names.json',
+  featureSuggestions: 'suggestions.json',
   wrappedAwards: 'wrapped/awards.json',
 }
 
@@ -855,6 +858,73 @@ export class RepoAdapter implements StorageAdapter {
     return result
   }
 
+  async getFeatureSuggestions(): Promise<FeatureSuggestion[]> {
+    return (await this.readFile(PATHS.featureSuggestions, featureSuggestionsCodec))?.active ?? []
+  }
+
+  async addFeatureSuggestion(name: string, description: string): Promise<FeatureSuggestion[]> {
+    const author = await this.suggestionActor()
+    const trimmedName = typeof name === 'string' ? name.trim() : ''
+    const trimmedDescription = typeof description === 'string' ? description.trim() : ''
+    if (!trimmedName || !trimmedDescription || trimmedName.length > suggestionNameMax ||
+        trimmedDescription.length > suggestionDescriptionMax) throw new StorageError('invalid')
+    const suggestion: FeatureSuggestion = {
+      id: newId(),
+      name: trimmedName,
+      description: trimmedDescription,
+      author,
+      createdAt: new Date().toISOString(),
+      votes: {},
+    }
+    return this.updateFeatureSuggestions('suggestions: add', (active) => {
+      if (active.filter((item) => item.author.toLowerCase() === author).length >= activeSuggestionLimit) {
+        throw new StorageError('suggestionLimit')
+      }
+      return [...active, suggestion]
+    })
+  }
+
+  async setFeatureSuggestionVote(id: string, vote: SuggestionReaction | null): Promise<FeatureSuggestion[]> {
+    const login = await this.suggestionActor()
+    if (vote !== null && !isSuggestionReaction(vote)) throw new StorageError('invalid')
+    return this.updateFeatureSuggestions('suggestions: vote', (active) => {
+      if (!active.some((item) => item.id === id)) throw new StorageError('suggestionClosed')
+      return active.map((item) => {
+        if (item.id !== id) return item
+        const votes = { ...item.votes }
+        if (vote === null) delete votes[login]
+        else votes[login] = vote
+        return { ...item, votes }
+      })
+    })
+  }
+
+  async closeFeatureSuggestion(id: string, reason: 'complete' | 'delete'): Promise<FeatureSuggestion[]> {
+    await this.suggestionActor()
+    if (reason !== 'complete' && reason !== 'delete') throw new StorageError('invalid')
+    const owner = await this.identity.isAdmin(true).catch((error: unknown) => {
+      if (isStorageError(error, 'forbidden')) return false
+      throw error
+    })
+    if (!owner) throw new StorageError('forbiddenRole')
+    return this.updateFeatureSuggestions(`suggestions: ${reason}`, (active) => {
+      if (!active.some((item) => item.id === id)) throw new StorageError('suggestionClosed')
+      return active.filter((item) => item.id !== id)
+    })
+  }
+
+  private async suggestionActor() {
+    const { login } = await this.assertWritable()
+    if (!isLogin(login)) throw new StorageError('invalid')
+    return login.toLowerCase()
+  }
+
+  private async updateFeatureSuggestions(message: string, update: (active: FeatureSuggestion[]) => FeatureSuggestion[]) {
+    const { active } = await this.writeFile(PATHS.featureSuggestions, featureSuggestionsCodec,
+      (current) => ({ active: update(current?.active ?? []) }), message)
+    return active
+  }
+
   async listMembers(): Promise<Member[]> {
     const { members, verifiedRoster } = await this.team(true)
     this.rememberWrappedRoster(members, verifiedRoster)
@@ -999,8 +1069,10 @@ export class RepoAdapter implements StorageAdapter {
     const historyRevision = previous?.entries === entries ? previous.historyRevision : (previous?.historyRevision ?? 0) + 1
     const preferenceRevision = JSON.stringify([...files].filter(([path]) => /^preferences\/[a-z\d-]+\.json$/.test(path)).sort())
     const displayNameRevision = files.get(PATHS.displayNames) ?? ''
+    const featureSuggestionsRevision = files.get(PATHS.featureSuggestions) ?? ''
     const wrappedAwardsRevision = files.get(PATHS.wrappedAwards) ?? ''
-    const snapshot = { entries, historyRevision, preferenceRevision, displayNameRevision, wrappedAwardsRevision, timerRevision: timerRevision(files) }
+    const snapshot = { entries, historyRevision, preferenceRevision, displayNameRevision, featureSuggestionsRevision,
+      wrappedAwardsRevision, timerRevision: timerRevision(files) }
     this.studyHistorySnapshot = { ...snapshot, files }
     return snapshot
   }
