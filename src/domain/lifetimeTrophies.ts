@@ -1,4 +1,4 @@
-import type { WrappedAward } from './weeklyWrapped'
+import type { WrappedTrophyAward } from './weeklyWrapped'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
 export type WrappedAwardLedger = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
@@ -6,7 +6,7 @@ export type BabbelaarWordConfirmations = Readonly<Record<string, readonly string
 export type LifetimeTrophyCounts = ReadonlyMap<WrappedAwardId, number>
 const knownAwards = new Set<string>(WRAPPED_AWARDS)
 
-export function addWrappedAwards(ledger: WrappedAwardLedger, weekId: string, awards: readonly WrappedAward[]): WrappedAwardLedger {
+export function addWrappedAwards(ledger: WrappedAwardLedger, weekId: string, awards: readonly WrappedTrophyAward[]): WrappedAwardLedger {
   const original = ledger[weekId] ?? {}
   let week = original
   for (const { id, winner } of awards) {

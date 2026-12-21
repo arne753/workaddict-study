@@ -1,7 +1,7 @@
 import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
-import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
+import { isWrappedWeekId, usesCompletedWrappedSessions, type WrappedViews } from '../domain/wrappedWeek'
 import { confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import { confirmedComebacks, type ComebackConfirmations, type MembershipHistory } from '../domain/comeback'
 import type { StudyWindow } from '../domain/studyAnalytics'
@@ -104,6 +104,11 @@ export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
   return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
 }
 
+export function decodeCompletedWeekViews(raw: unknown): WrappedViews | null {
+  const views = decodeWrappedViews(raw)
+  return views && Object.entries(views).every(([week, at]) => usesCompletedWrappedSessions(week) && at !== null) ? views : null
+}
+
 function canonicalUtc(value: unknown): number {
   return isIsoTimestamp(value) && new Date(value).toISOString() === value ? Date.parse(value) : NaN
 }
@@ -129,6 +134,7 @@ function decodeMemberships(raw: unknown): MembershipHistory {
 export function decodeWrappedAwardFile(raw: unknown): {
   raw: Record<string, unknown>
   weeks: WrappedAwardLedger
+  completedWeekAwards: WrappedAwardLedger
   babbelaarWords: BabbelaarWordConfirmations
   comebackWinners: ComebackConfirmations
   memberships: MembershipHistory
@@ -143,6 +149,16 @@ export function decodeWrappedAwardFile(raw: unknown): {
     }
   }
   const weeks = raw.weeks as WrappedAwardLedger
+  // Blobs written by clients with the former session rules remain readable,
+  // but do not confirm trophies for the new calculation.
+  const completedWeekAwards: WrappedAwardLedger = isObject(raw.completedWeekAwards)
+    ? Object.fromEntries(Object.entries(raw.completedWeekAwards).flatMap(([id, week]) => {
+      if (!isWrappedWeekId(id) || !usesCompletedWrappedSessions(id) || !isObject(week)) return []
+      const members = Object.entries(week).flatMap(([login, awards]) =>
+        isLogin(login) && login === login.toLowerCase() && isStringArray(awards) ? [[login, awards] as const] : [])
+      return [[id, Object.fromEntries(members)] as const]
+    }))
+    : {}
   const babbelaarWords: BabbelaarWordConfirmations = isObject(raw.babbelaarWords)
     ? Object.fromEntries(Object.entries(raw.babbelaarWords).flatMap(([id, logins]) =>
       isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
@@ -154,14 +170,17 @@ export function decodeWrappedAwardFile(raw: unknown): {
         if (!isLogin(login) || login !== login.toLowerCase() || !isObject(window)) return []
         const start = canonicalUtc(window.start)
         const end = canonicalUtc(window.end)
-        return start < end ? [[login, { start, end }] as const] : []
+        const zone = typeof window.zone === 'string' && isValidZone(window.zone) ? window.zone : undefined
+        return start < end ? [[login, { start, end, ...(zone && { zone }) }] as const] : []
       }))
       return [[id, winners] as const]
     }))
     : {}
   const memberships = decodeMemberships(raw.memberships)
-  return { raw, weeks, babbelaarWords, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
-    confirmed: confirmedComebacks(confirmedWrappedAwards(weeks, babbelaarWords), comebackWinners, memberships) }
+  const legacyWeeks = Object.fromEntries(Object.entries(weeks).filter(([id]) => !usesCompletedWrappedSessions(id)))
+  const legacyBabbelaar = Object.fromEntries(Object.entries(babbelaarWords).filter(([id]) => !usesCompletedWrappedSessions(id)))
+  return { raw, weeks, completedWeekAwards, babbelaarWords, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
+    confirmed: confirmedComebacks({ ...confirmedWrappedAwards(legacyWeeks, legacyBabbelaar), ...completedWeekAwards }, comebackWinners, memberships) }
 }
 
 /**

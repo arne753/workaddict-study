@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { HOUR_MS, measureStudy, studyDays, studySnapshot } from './studyAnalytics'
 import { WRAPPED_AWARDS, weeklyWrapped, weeklyWrappedAwards, wrappedRhythm, type WeeklyWrapped } from './weeklyWrapped'
-import { completedStudyWeek, nextStudyWeekRelease, publishedStudyWeek } from './wrappedWeek'
+import { completedStudyWeek, nextStudyWeekRelease, publishedStudyWeek, wrappedWeekFromId } from './wrappedWeek'
+import { eligibleForComeback } from './comeback'
 import type { TimeEntry } from './types'
 
 const UTC = 'UTC'
@@ -76,6 +77,27 @@ describe('completed workspace weeks', () => {
     expect(result.personal).toMatchObject({ ms: 4 * HOUR_MS, sessions: 3, activeDays: 1 })
     expect(result.personal.rhythm.hours[2]).toBe(0)
     expect(result.awards).toEqual([])
+  })
+
+  it('publishes W52 at 07:00 with crossing timers and keeps the recap and winners stable when they stop', () => {
+    const now = Date.parse('2026-12-28T06:00:00Z')
+    const week = wrappedWeekFromId('2026-W52', BRUSSELS)!
+    const entries = [...archive, study('grind', december(23, 8), 3),
+      study('runner-up', december(23, 8), 2), study('grind', december(27, 22), 1)]
+    const crossesStart = study('crossing-one', december(20, 17), 10)
+    const crossesEnd = { ...study('crossing-two', december(27, 12), 21), description: 'these words do not count for any award' }
+    const crossesEndToo = study('crossing-three', december(27, 22), 13)
+    const newWeek = study('already-new', '2026-12-27T23:00:00Z', 2)
+    const input = { entries, now, zone: BRUSSELS, week }
+    const expected = recap(input)
+    expect(recap({ ...input, now: now - 60_000 }).availability).toBe('unavailable')
+    expect(recap({ ...input, verified: false }).availability).toBe('provisional')
+    expect(expected).toMatchObject({ availability: 'ready', personal: { ms: 4 * HOUR_MS, rank: { rank: 1 } }, team: { members: 2 } })
+    expect(winner(expected, 'marathon')?.login).toBe('grind')
+    expect(recap({ ...input, timers: [crossesEnd, crossesEndToo, newWeek] })).toEqual(expected)
+    expect(recap({ ...input, entries: [...entries, crossesStart] })).toEqual(expected)
+    expect(recap({ ...input, entries: [...entries, crossesStart, crossesEnd, crossesEndToo, newWeek] })).toEqual(expected)
+    expect(studySnapshot([crossesEnd]).sessions[0]!.end - studySnapshot([crossesEnd]).sessions[0]!.start).toBe(21 * HOUR_MS)
   })
 
   it('excludes future activity and refuses to generate an unavailable recap', () => {
@@ -198,6 +220,51 @@ describe('weekly awards', () => {
     const input = { entries, now, zone: BRUSSELS, week, eligibleMembers, memberships }
     expect(winner(recap(input), 'comeback')?.login).toBe('time')
     expect(winner(recap({ ...input, entries: entries.filter(({ login }) => login !== 'time').reverse() }), 'comeback')?.login).toBe('alpha')
+  })
+
+  it('requires membership from the start of the full W52 comparison week, including a zero-hour baseline', () => {
+    const now = Date.parse('2026-12-28T06:00:00Z')
+    const week = publishedStudyWeek(now, BRUSSELS)
+    const joined = (at: string) => [{ start: Date.parse(at), end: Infinity }]
+    const memberships = new Map([
+      ['before', joined('2026-12-10T00:00:00Z')],
+      ['exact', joined('2026-12-13T23:00:00Z')],
+      ['friday', joined('2026-12-18T08:00:00Z')],
+      ['tuesday', joined('2026-12-22T08:00:00Z')],
+      ['rejoined', [{ start: Date.parse(ANCHOR), end: Date.parse('2026-12-16T08:00:00Z') },
+        ...joined('2026-12-17T08:00:00Z')]],
+    ])
+    const eligibleMembers = new Set([...memberships.keys(), 'unknown'])
+    const entrants = [...eligibleMembers].map((login, index) => study(login, december(23, 8), index + 4))
+    const input = { entries: [...archive, ...entrants, study('before', december(17, 8), 1)],
+      now, zone: BRUSSELS, week, eligibleMembers, memberships }
+    const eligibility = [...eligibleMembers].filter((login) => eligibleForComeback(memberships, login, '2026-W52', { ...week, zone: BRUSSELS }))
+    expect(eligibility).toEqual(['before', 'exact'])
+    expect(winner(recap(input), 'comeback')).toMatchObject({ login: 'exact', previous: 0, score: 5 * HOUR_MS })
+    expect(winner(recap({ ...input, eligibleMembers: new Set(['before']) }), 'comeback')).toMatchObject({ login: 'before', previous: HOUR_MS })
+  })
+
+  it('uses the 167-hour local comparison week when validating Comeback across the spring clock change', () => {
+    const week = wrappedWeekFromId('2027-W13', BRUSSELS)!
+    const membership = new Map([['member', [{ start: Date.parse('2027-03-21T22:45:00Z'), end: Infinity }]]])
+    expect(week.start).toBe(Date.parse('2027-03-28T22:00:00Z'))
+    expect(eligibleForComeback(membership, 'member', '2027-W13', { ...week, zone: BRUSSELS })).toBe(true)
+    membership.set('member', [{ start: Date.parse('2027-03-21T23:00:01Z'), end: Infinity }])
+    expect(eligibleForComeback(membership, 'member', '2027-W13', { ...week, zone: BRUSSELS })).toBe(false)
+  })
+
+  it('accepts adjoining membership records at the start of W52, even without saved comparison-week study', () => {
+    const now = Date.parse('2026-12-28T06:00:00Z')
+    const week = publishedStudyWeek(now, BRUSSELS)
+    const memberships = new Map([['grind', [{ start: Date.parse(ANCHOR), end: week.start }, { start: week.start, end: Infinity }]]])
+    const crossingOnly = study('other', december(20, 20), 8)
+    const result = recap({ entries: [crossingOnly, study('grind', december(22, 8), 3)], now, zone: BRUSSELS, week,
+      eligibleMembers: new Set(['grind']), memberships })
+    expect(result.oldest).toBe(Date.parse(crossingOnly.start))
+    expect(winner(result, 'comeback')).toMatchObject({ login: 'grind', previous: 0 })
+    memberships.set('grind', [{ start: Date.parse(ANCHOR), end: week.start }, { start: week.start + HOUR_MS, end: Infinity }])
+    expect(winner(recap({ entries: [study('grind', december(22, 8), 3)], now, zone: BRUSSELS, week,
+      eligibleMembers: new Set(['grind']), memberships }), 'comeback')?.login).toBe('grind')
   })
 
   it('preserves the original 12 awards in older published editions', () => {

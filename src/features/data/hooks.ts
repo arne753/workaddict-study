@@ -407,7 +407,8 @@ export function usePendingTimerHistoryStart(timers: readonly RunningTimer[] | un
     return Math.min(timerStart(user.login), start ? Date.parse(start) : Infinity)
   })
   const teamStart = team.map((change) => timerStart(('target' in change ? change.target : change).login))
-  return Math.min(...ownStart, ...teamStart, ...entries.map((entry) => Date.parse(entry.start)))
+  const pendingEntryStart = Math.min(...entries.map((entry) => Date.parse(entry.start)))
+  return { pendingStart: Math.min(...ownStart, ...teamStart, pendingEntryStart), pendingEntryStart }
 }
 
 export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {

@@ -6,10 +6,10 @@ import { monthKey, monthKeysInRange } from '../domain/month'
 import { durationMs, formatHM, MAX_ENTRY_MS } from '../domain/time'
 import { dateKey } from '../domain/zoned'
 import { browserZone, isValidZone, reportsUtc } from '../domain/zoneNames'
-import { publishedStudyWeek, WRAPPED_RECOVERY_WEEK_ID, wrappedTimerSignature, wrappedWeekFromId, wrappedWeekId, type WrappedViews, type WrappedWeek } from '../domain/wrappedWeek'
-import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../domain/wrappedAwardIds'
-import { confirmedComebacks, eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from '../domain/comeback'
-import { addWrappedAwards, confirmedWrappedAwards } from '../domain/lifetimeTrophies'
+import { publishedStudyWeek, usesCompletedWrappedSessions, WRAPPED_RECOVERY_WEEK_ID, wrappedOpeningProof, wrappedTimerSignature, wrappedWeekFromId, wrappedWeekId, type WrappedOpeningProof, type WrappedViews, type WrappedWeek } from '../domain/wrappedWeek'
+import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS } from '../domain/wrappedAwardIds'
+import { eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from '../domain/comeback'
+import { addWrappedAwards } from '../domain/lifetimeTrophies'
 import type { WrappedAward } from '../domain/weeklyWrapped'
 import {
   EMPTY_WORKSPACE,
@@ -45,6 +45,7 @@ import type {
   WrappedTrophySnapshot,
 } from './types'
 import {
+  decodeCompletedWeekViews,
   decodeWrappedAwardFile,
   decodeWrappedViews,
   entriesCodec,
@@ -351,7 +352,8 @@ export class RepoAdapter implements StorageAdapter {
     const path = PATHS.preferences(await this.preferenceOwner())
     const files = refresh ? await (this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true)) : undefined
     const { value, raw } = await this.readProjectFavorites(path, files)
-    return { favoriteProjectIds: [...value], wrappedViews: decodeWrappedViews(raw.wrappedViews) }
+    return { favoriteProjectIds: [...value], wrappedViews: decodeWrappedViews(raw.wrappedViews),
+      ...(Object.hasOwn(raw, 'completedWeekViews') && { completedWeekViews: decodeCompletedWeekViews(raw.completedWeekViews) }) }
   }
 
   private async displayNameFile(files: Map<string, string>) {
@@ -425,12 +427,14 @@ export class RepoAdapter implements StorageAdapter {
     return decoded.value.timeZone ?? 'UTC'
   }
 
-  async recordWrappedViews(views: WrappedViews): Promise<WrappedViews> {
+  async recordWrappedViews(views: WrappedViews, proof?: WrappedOpeningProof): Promise<WrappedViews> {
     if (this.readOnly) throw new StorageError('readOnly')
+    if (proof) return this.recordCompletedWeekView(views, proof)
     const submitted = decodeWrappedViews(views)
     const records = submitted && Object.entries(submitted)
     const now = Date.now()
-    if (!records?.length || records.length > 32 || records.some(([, time]) => time !== null && Date.parse(time) > now)) {
+    if (!records?.length || records.length > 32 || records.some(([id, time]) =>
+      usesCompletedWrappedSessions(id) || (time !== null && Date.parse(time) > now))) {
       throw new StorageError('invalid', 'Invalid Wrapped opening records')
     }
     const path = PATHS.preferences(await this.preferenceOwner())
@@ -473,10 +477,64 @@ export class RepoAdapter implements StorageAdapter {
       }
       const rosterAvailable = !includesCorrectedComeback(latest, evidence.awards) || await this.refreshWrappedRoster()
       const awards = rosterAvailable ? evidence.awards : evidence.awards.filter(({ id }) => id !== 'comeback')
-      if (awards.length && !await this.stageWrappedAwards(writes, files, evidence.week, awards,
+      if (awards.length && !await this.stageWrappedAwards(writes, files, evidence.week, zone, awards,
         { revision: evidence.rosterRevision, opening: true, membershipRevision: evidence.membershipRevision })) {
         throw new StorageError('corruptData', 'Wrapped award history cannot be read', { path: PATHS.wrappedAwards })
       }
+    })
+    return result
+  }
+
+  private async recordCompletedWeekView(views: WrappedViews, proof: WrappedOpeningProof): Promise<WrappedViews> {
+    const records = Object.entries(decodeCompletedWeekViews(views) ?? {})
+    const [weekId, at] = records[0] ?? []
+    if (records.length !== 1 || !weekId || !at || Date.parse(at) > Date.now()) {
+      throw new StorageError('invalid', 'Invalid verified Wrapped opening')
+    }
+    const login = (await this.preferenceOwner()).toLowerCase()
+    const path = PATHS.preferences(login)
+    await this.identity.verifyWorkspace?.(true)
+    const writes = new Map<string, unknown>()
+    let result: WrappedViews = {}
+    await this.store.writeMany(writes, 'preferences: record Weekly Wrapped openings', async (snapshot) => {
+      writes.clear()
+      const files = await snapshot()
+      const { raw } = await this.readProjectFavorites(path, files)
+      const stored = decodeCompletedWeekViews(raw.completedWeekViews)
+      const legacy = decodeWrappedViews(raw.wrappedViews)
+      if (!stored) throw new StorageError('corruptData', 'Verified Wrapped openings cannot be read', { path })
+      result = stored
+      if (Object.hasOwn(stored, weekId)) return
+      const zone = await this.wrappedWorkspaceZone(files)
+      const week = wrappedWeekFromId(weekId, zone)!
+      if (week.end > publishedStudyWeek(Date.parse(at), zone).end) {
+        throw new StorageError('invalid', 'This Wrapped week has not been published')
+      }
+      if (!await this.refreshWrappedRoster()) throw new StorageError('conflict', 'Wrapped membership is awaiting verification')
+      const rosterRevision = this.studyRosterRevision
+      const roster = this.studyMemberLogins!
+      const [entries, ledger, { verifiedWeeklyWrappedAwards }] = await Promise.all([
+        this.entriesAt(files), this.readWrappedAwardFile(files), import('../domain/weeklyWrapped'),
+      ])
+      if (!ledger || this.hasWrappedInputProblems(false)) throw new StorageError('corruptData', 'Wrapped history cannot be verified')
+      const awards = verifiedWeeklyWrappedAwards({ entries, timers: [], week, zone, now: Date.now(),
+        verified: true, eligibleMembers: roster, memberships: ledger.memberships })
+      const own = awards?.filter(({ winner }) => winner.login.toLowerCase() === login)
+      const expected = wrappedOpeningProof(week, own?.map(({ id }) => id) ?? [])
+      if (!own || expected.start !== proof.start || expected.end !== proof.end ||
+          expected.awardIds.join(',') !== proof.awardIds.join(',')) {
+        throw new StorageError('conflict', 'The verified Wrapped changed before its opening was saved')
+      }
+      if (own.length && !await this.stageWrappedAwards(writes, files, week, zone, own,
+        { revision: rosterRevision, opening: true, membershipRevision: ledger.membershipRevision })) {
+        throw new StorageError('conflict', 'Wrapped eligibility changed before the opening was saved')
+      }
+      if (rosterRevision !== this.studyRosterRevision) throw new StorageError('conflict', 'Wrapped membership changed')
+      result = { ...stored, [weekId]: at }
+      // Older browsers can read their usual opening record and preserve the
+      // additional verification evidence on future preference updates.
+      writes.set(path, { ...raw, ...(legacy && !Object.hasOwn(legacy, weekId) && { wrappedViews: { ...legacy, [weekId]: at } }),
+        completedWeekViews: result })
     })
     return result
   }
@@ -500,7 +558,11 @@ export class RepoAdapter implements StorageAdapter {
         const person = name ? { ...member, displayName: name } : member
         try {
           const { raw } = await this.readProjectFavorites(PATHS.preferences(member.login), files)
-          return { member: person, views: decodeWrappedViews(raw.wrappedViews) }
+          const legacy = decodeWrappedViews(raw.wrappedViews)
+          const completed = decodeCompletedWeekViews(raw.completedWeekViews)
+          return { member: person, views: legacy && completed && {
+            ...Object.fromEntries(Object.entries(legacy).filter(([id]) => !usesCompletedWrappedSessions(id))), ...completed,
+          } }
         } catch (error) {
           if (!isStorageError(error, 'corruptData')) throw error
           return { member: person, views: null }
@@ -520,43 +582,47 @@ export class RepoAdapter implements StorageAdapter {
     return identity === this.me?.login.toLowerCase() || this.studyMemberLogins?.has(identity) === true
   }
 
-  private hasWrappedInputProblems() {
-    return [...this.problems.keys()].some((path) => path === PATHS.workspace || isEntryPath(path) || isTimerPath(path))
+  private hasWrappedInputProblems(includeTimers = true) {
+    return [...this.problems.keys()].some((path) => path === PATHS.workspace || isEntryPath(path) || (includeTimers && isTimerPath(path)))
   }
+
   private async currentWrappedAwardSnapshot(now = Date.now(), targetWeekId?: string) {
     const history = this.studyHistorySnapshot
     const timers = this.studyTimerSnapshot
     const roster = this.studyMemberLogins
     const rosterVerified = this.studyRosterVerified
     const rosterRevision = this.studyRosterRevision
-    if (!history || !timers || !roster || this.hasWrappedInputProblems()) return null
+    if (!history || !roster) return null
     const { entries, files } = history
     const zone = await this.wrappedWorkspaceZone(files)
     const latest = publishedStudyWeek(now, zone)
     const week = targetWeekId ? wrappedWeekFromId(targetWeekId, zone) : latest
     if (!week || week.end > latest.end) return null
     const weekId = wrappedWeekId(week)
+    const completedOnly = usesCompletedWrappedSessions(weekId)
+    if ((!completedOnly && !timers) || this.hasWrappedInputProblems(!completedOnly)) return null
     const membershipChecked = weekId >= FIRST_COMEBACK_MEMBERSHIP_WEEK
     if (membershipChecked && !rosterVerified) return null
-    const timerSignature = wrappedTimerSignature(timers.timers, week.end)
-    if (history.timerRevision !== timers.timerRevision) {
+    const timerSignature = !completedOnly && timers ? wrappedTimerSignature(timers.timers, week.end) : undefined
+    if (!completedOnly && timers && history.timerRevision !== timers.timerRevision) {
       const pinned = await this.listWrappedHistoryTimers(history.timerRevision)
       if (!pinned || wrappedTimerSignature(pinned, week.end) !== timerSignature) return null
     }
-    const timersCurrent = () => this.studyTimerSnapshot !== undefined &&
-      wrappedTimerSignature(this.studyTimerSnapshot.timers, week.end) === timerSignature
+    const timersCurrent = () => completedOnly || (this.studyTimerSnapshot !== undefined &&
+      wrappedTimerSignature(this.studyTimerSnapshot.timers, week.end) === timerSignature &&
+      history.timerRevision === this.studyHistorySnapshot?.timerRevision)
     const ledger = membershipChecked ? await this.readWrappedAwardFile(files) : undefined
     if (membershipChecked && !ledger) return null
     const { weeklyWrappedAwards } = await import('../domain/weeklyWrapped')
-    const awards = weeklyWrappedAwards({ entries, timers: timers.timers, week, zone, now, verified: true, eligibleMembers: roster,
+    const awards = weeklyWrappedAwards({ entries, timers: completedOnly ? [] : timers!.timers, week, zone, now, verified: true, eligibleMembers: roster,
       memberships: rosterVerified ? ledger?.memberships : undefined })
       .filter(({ winner }) => roster.has(winner.login.toLowerCase()))
     if (rosterRevision !== this.studyRosterRevision || history.historyRevision !== this.studyHistorySnapshot?.historyRevision ||
-        !timersCurrent() || history.timerRevision !== this.studyHistorySnapshot?.timerRevision ||
+        !timersCurrent() ||
         (membershipChecked && history.wrappedAwardsRevision !== this.studyHistorySnapshot?.wrappedAwardsRevision)) return null
     return { files, zone, week, weekId, entries, awards, rosterRevision, historyRevision: history.historyRevision,
       membershipRevision: ledger?.membershipRevision, checkedLedgerRevision: membershipChecked ? history.wrappedAwardsRevision : undefined,
-      preferenceRevision: history.preferenceRevision, timerSignature, timersCurrent }
+      preferenceRevision: history.preferenceRevision, timerSignature, timersCurrent, confirmedWeek: ledger?.confirmed[weekId] }
   }
 
   private async wrappedAwardViewers(awards: readonly WrappedAward[], files: Map<string, string>, weekId: string) {
@@ -587,7 +653,7 @@ export class RepoAdapter implements StorageAdapter {
 
   private readWrappedAwardFile(files: Map<string, string>): Promise<ReturnType<typeof decodeWrappedAwardFile>> {
     const version = files.get(PATHS.wrappedAwards)
-    if (!version) return Promise.resolve({ raw: {}, weeks: {}, babbelaarWords: {}, comebackWinners: {}, memberships: emptyMemberships,
+    if (!version) return Promise.resolve({ raw: {}, weeks: {}, completedWeekAwards: {}, babbelaarWords: {}, comebackWinners: {}, memberships: emptyMemberships,
       membershipRevision: '[]', confirmed: {} })
     if (this.wrappedAwardFile?.version === version) return this.wrappedAwardFile.decoded
     const decoded = this.store.read<unknown>(PATHS.wrappedAwards, files).then((raw) => {
@@ -616,18 +682,19 @@ export class RepoAdapter implements StorageAdapter {
     return { awards: history?.confirmed ?? {}, memberships: history?.memberships, membershipRevision: history?.membershipRevision }
   }
 
-  private async stageWrappedAwards(writes: Map<string, unknown>, files: Map<string, string>, week: WrappedWeek, awards: readonly WrappedAward[],
+  private async stageWrappedAwards(writes: Map<string, unknown>, files: Map<string, string>, week: WrappedWeek, zone: string, awards: readonly WrappedAward[],
     roster: { revision: number; opening?: boolean; membershipRevision?: string }) {
     if (!awards.length) return
     const weekId = wrappedWeekId(week)
+    const completedOnly = usesCompletedWrappedSessions(weekId)
     const current = await this.readWrappedAwardFile(files)
     if (!current) return
     if (roster.revision !== this.studyRosterRevision) {
-      if (!roster.opening) return
+      if (!roster.opening || completedOnly) return
       awards = awards.filter(({ id }) => id !== 'doorzetter' && !(id === 'comeback' && weekId >= FIRST_COMEBACK_MEMBERSHIP_WEEK))
     }
     if (includesCorrectedComeback(weekId, awards) && roster.membershipRevision !== current.membershipRevision) {
-      if (!roster.opening) return
+      if (!roster.opening || completedOnly) return
       awards = awards.filter(({ id }) => id !== 'comeback')
     }
     const wordWinner = weekId >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
@@ -644,11 +711,11 @@ export class RepoAdapter implements StorageAdapter {
     const savedWindow = comebackWinner !== undefined && Object.hasOwn(knownComebacks, comebackWinner)
       ? knownComebacks[comebackWinner] : undefined
     const newComeback = comebackWinner !== undefined &&
-      (!savedWindow || !eligibleForComeback(current.memberships, comebackWinner, savedWindow))
-    const comebackWinners = newComeback
-      ? { ...current.comebackWinners, [weekId]: { ...knownComebacks, [comebackWinner]: { start: week.start, end: week.end } } }
-      : current.comebackWinners
-    if (weeks === current.weeks && babbelaarWords === current.babbelaarWords && comebackWinners === current.comebackWinners) return current.confirmed
+      (!savedWindow || !eligibleForComeback(current.memberships, comebackWinner, weekId, savedWindow))
+    const completedWeekAwards = completedOnly ? addWrappedAwards(current.completedWeekAwards, weekId,
+      awards.filter(({ id }) => id !== 'comeback')) : current.completedWeekAwards
+    if (weeks === current.weeks && babbelaarWords === current.babbelaarWords && !newComeback &&
+        completedWeekAwards === current.completedWeekAwards) return current.confirmed
     const raw = { ...current.raw, weeks }
     if (babbelaarWords !== current.babbelaarWords) {
       const existing = isObject(current.raw.babbelaarWords) ? current.raw.babbelaarWords : {}
@@ -657,11 +724,16 @@ export class RepoAdapter implements StorageAdapter {
     if (newComeback) {
       const existing = isObject(current.raw.comebackWinners) ? current.raw.comebackWinners : {}
       const currentWeek = isObject(existing[weekId]) ? existing[weekId] : {}
-      const window = { start: new Date(week.start).toISOString(), end: new Date(week.end).toISOString() }
+      const window = { start: new Date(week.start).toISOString(), end: new Date(week.end).toISOString(), ...(completedOnly && { zone }) }
       Object.assign(raw, { comebackWinners: { ...existing, [weekId]: { ...currentWeek, [comebackWinner]: window } } })
     }
+    if (completedWeekAwards !== current.completedWeekAwards) {
+      const existing = isObject(current.raw.completedWeekAwards) ? current.raw.completedWeekAwards : {}
+      const currentWeek = isObject(existing[weekId]) ? existing[weekId] : {}
+      Object.assign(raw, { completedWeekAwards: { ...existing, [weekId]: { ...currentWeek, ...completedWeekAwards[weekId] } } })
+    }
     writes.set(PATHS.wrappedAwards, raw)
-    return confirmedComebacks(confirmedWrappedAwards(weeks, babbelaarWords), comebackWinners, current.memberships)
+    return decodeWrappedAwardFile(raw)?.confirmed
   }
 
   async getWrappedTrophies(confirm = false, onVerified?: (snapshot: WrappedTrophySnapshot) => void, targetWeekId?: string): Promise<WrappedTrophySnapshot | null> {
@@ -673,11 +745,21 @@ export class RepoAdapter implements StorageAdapter {
       historyRevision === this.studyHistorySnapshot?.historyRevision &&
       source.preferenceRevision === this.studyHistorySnapshot?.preferenceRevision &&
       (source.checkedLedgerRevision === undefined || source.checkedLedgerRevision === this.studyHistorySnapshot?.wrappedAwardsRevision) &&
-      source.timersCurrent() && !this.hasWrappedInputProblems()
+      source.timersCurrent() && !this.hasWrappedInputProblems(!usesCompletedWrappedSessions(weekId))
+    const ownLogin = this.me?.login.toLowerCase()
+    if (usesCompletedWrappedSessions(weekId)) {
+      if (!inputsCurrent()) return null
+      const { confirmedWeek = {} } = source
+      const viewed = new Set(Object.keys(confirmedWeek))
+      const unlocked = [...viewed].filter((login) => this.canShowWrappedTrophies(login)).flatMap((login) =>
+        WRAPPED_AWARDS.filter((id) => confirmedWeek[login]?.includes(id)).map((id) =>
+          awards.find((award) => award.id === id && award.winner.login.toLowerCase() === login) ?? { id, winner: { login } }))
+      return { weekId, historyRevision, rosterRevision, membershipRevision, viewed: [...viewed],
+        awards: [...unlocked, ...awards.filter(({ winner }) => winner.login.toLowerCase() === ownLogin && !viewed.has(ownLogin))] }
+    }
     const opened = await this.wrappedAwardViewers(awards, files, weekId)
     if (!inputsCurrent()) return null
     const publicAwards = awards.filter(({ winner }) => opened.has(winner.login.toLowerCase()))
-    const ownLogin = this.me?.login.toLowerCase()
     const makeWeekly = (viewed: ReadonlySet<string>): WrappedTrophySnapshot => ({
       weekId, historyRevision, rosterRevision, membershipRevision, viewed: [...viewed],
       awards: awards.filter(({ winner }) => {
@@ -721,7 +803,7 @@ export class RepoAdapter implements StorageAdapter {
               return
             }
             const valid = await this.wrappedAwardViewers(publicAwards, fresh, weekId)
-            confirmedAwards = await this.stageWrappedAwards(writes, fresh, week,
+            confirmedAwards = await this.stageWrappedAwards(writes, fresh, week, zone,
               publicAwards.filter(({ winner }) => valid.has(winner.login.toLowerCase())),
               { revision: rosterRevision, membershipRevision })
             if (!inputsCurrent()) {

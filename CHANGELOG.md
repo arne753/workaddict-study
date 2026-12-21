@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped W52 publication — December 28, 2026
+
+- From W52 onward, Wrapped publishes at 07:00 local time from verified saved history. Sessions spanning two workspace weeks contribute no time, rankings, milestones or awards to Wrapped, even after the timer stops.
+- De Comeback requires verified membership throughout the preceding local calendar week. An eligible member can still win with zero study hours in that comparison week.
+
 ## Weekly Wrapped verification and recovery — December 21, 2026
 
 - Wrapped waits for a verified reporting week before recording an opening. Timers started after the week ended leave the recap available during normal Dashboard activity.
