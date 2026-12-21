@@ -29,6 +29,7 @@ import { isStorageError, StorageError } from './errors'
 import { planProjectDeletion } from './projectDeletion'
 import type {
   DataProblem,
+  FeatureSuggestionsSnapshot,
   FileStore,
   Identity,
   ImportData,
@@ -858,8 +859,11 @@ export class RepoAdapter implements StorageAdapter {
     return result
   }
 
-  async getFeatureSuggestions(): Promise<FeatureSuggestion[]> {
-    return (await this.readFile(PATHS.featureSuggestions, featureSuggestionsCodec))?.active ?? []
+  async getFeatureSuggestions(fresh = false): Promise<FeatureSuggestionsSnapshot> {
+    const files = await (fresh ? this.store.listFilesAtCurrentHead?.() ?? this.store.listFiles(true) : this.store.listFiles())
+    const path = PATHS.featureSuggestions
+    const board = await this.readFile(path, featureSuggestionsCodec, files)
+    return { active: board?.active ?? [], revision: files.get(path) ?? '' }
   }
 
   async addFeatureSuggestion(name: string, description: string): Promise<FeatureSuggestion[]> {

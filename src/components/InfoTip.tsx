@@ -34,7 +34,7 @@ if (typeof document !== 'undefined') {
 }
 
 type TouchMode = 'tap' | 'longPress'
-type TipOptions = { touch: TouchMode; interactive?: boolean; tipClassName?: string }
+type TipOptions = { touch: TouchMode; interactive?: boolean; tipClassName?: string; regionLabel?: string }
 
 /**
  * A tip next to a trigger element. It opens on mouse hover and keyboard focus; on touch screens
@@ -44,7 +44,7 @@ type TipOptions = { touch: TouchMode; interactive?: boolean; tipClassName?: stri
  */
 export function useTip<T extends HTMLElement>(
   content: ReactNode,
-  { touch, interactive = false, tipClassName }: TipOptions,
+  { touch, tipClassName, regionLabel, interactive = Boolean(regionLabel) }: TipOptions,
 ) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -69,6 +69,9 @@ export function useTip<T extends HTMLElement>(
     clear()
     timer.current = window.setTimeout(fn, ms)
   }
+  const endHover = () => {
+    if (!regionLabel || !tipRef.current?.contains(document.activeElement)) hide()
+  }
 
   useEffect(
     () => () => {
@@ -80,7 +83,11 @@ export function useTip<T extends HTMLElement>(
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && hide()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (regionLabel && tipRef.current?.contains(document.activeElement)) trigger?.focus()
+      hide()
+    }
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (!trigger?.contains(target) && !tipRef.current?.contains(target)) hide()
@@ -91,7 +98,7 @@ export function useTip<T extends HTMLElement>(
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [open, hide, trigger])
+  }, [open, hide, trigger, regionLabel])
 
   // Above the trigger when there is room, otherwise below; never outside the viewport.
   useLayoutEffect(() => {
@@ -120,12 +127,14 @@ export function useTip<T extends HTMLElement>(
   }, [open, trigger])
 
   const props = {
-    'aria-describedby': open ? id : undefined,
+    'aria-describedby': open && !regionLabel ? id : undefined,
+    'aria-controls': open && regionLabel ? id : undefined,
+    'aria-expanded': regionLabel ? open : undefined,
     onPointerEnter: (e: ReactPointerEvent) => {
       if (e.pointerType !== 'touch') later(show, OPEN_DELAY)
     },
     onPointerLeave: (e: ReactPointerEvent) => {
-      if (e.pointerType !== 'touch') later(hide, interactive ? CLOSE_DELAY : 0)
+      if (e.pointerType !== 'touch') later(endHover, interactive ? CLOSE_DELAY : 0)
       window.clearTimeout(pressTimer.current)
     },
     onPointerDown: (e: ReactPointerEvent) => {
@@ -169,27 +178,29 @@ export function useTip<T extends HTMLElement>(
     return true
   }
 
-  const tip =
+  const panel =
     open && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            ref={tipRef}
-            id={id}
-            role="tooltip"
-            className={`infotip${interactive ? ' infotip-interactive' : ''}${tipClassName ? ` ${tipClassName}` : ''}`}
-            onPointerEnter={() => interactive && clear()}
-            onPointerLeave={(e) => interactive && e.pointerType !== 'touch' && later(hide, CLOSE_DELAY)}
-            onBlur={(e) => {
-              if (!trigger?.contains(e.relatedTarget as Node) &&
-                !tipRef.current?.contains(e.relatedTarget as Node)) hide()
-            }}
-          >
-            {content}
-          </div>,
-          document.body,
-        )
+      ? <div
+          ref={tipRef}
+          id={id}
+          role={regionLabel ? 'region' : 'tooltip'}
+          aria-label={regionLabel}
+          tabIndex={regionLabel ? 0 : undefined}
+          className={`infotip${interactive ? ' infotip-interactive' : ''}${tipClassName ? ` ${tipClassName}` : ''}`}
+          onPointerEnter={() => interactive && clear()}
+          onPointerLeave={(e) => interactive && e.pointerType !== 'touch' && later(endHover, CLOSE_DELAY)}
+          onFocus={regionLabel ? clear : undefined}
+          onBlur={(e) => {
+            if (!trigger?.contains(e.relatedTarget as Node) &&
+              !tipRef.current?.contains(e.relatedTarget as Node)) hide()
+          }}
+        >
+          {content}
+        </div>
       : null
 
+  // Focusable regions stay next to their trigger in the keyboard tab order.
+  const tip = panel && !regionLabel ? createPortal(panel, document.body) : panel
   return { open, setTrigger, props, onTriggerClick, tip }
 }
 
@@ -230,6 +241,8 @@ export function TipButton({
         aria-label={rest['aria-label'] ?? (typeof tip === 'string' ? tip : undefined)}
         ref={mergeRefs(t.setTrigger, ref)}
         aria-describedby={p['aria-describedby'] ?? rest['aria-describedby']}
+        aria-controls={p['aria-controls'] ?? rest['aria-controls']}
+        aria-expanded={p['aria-expanded'] ?? rest['aria-expanded']}
         onPointerEnter={(e) => {
           p.onPointerEnter(e)
           onPointerEnter?.(e)

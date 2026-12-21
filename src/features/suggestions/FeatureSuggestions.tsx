@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useState, type FormEvent } from 'react'
+import { memo, useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
 import { TipButton } from '../../components/InfoTip'
@@ -38,13 +38,18 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   const heading = useId()
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
+  const confirmHead = useRef(false)
   const { data } = useQuery({
     queryKey: keys.featureSuggestions,
-    queryFn: () => adapter.getFeatureSuggestions(),
+    queryFn: async ({ signal }) => {
+      const snapshot = await adapter.getFeatureSuggestions(confirmHead.current)
+      if (!signal.aborted) confirmHead.current = false
+      return snapshot
+    },
     staleTime: Infinity,
     retry: false,
   })
-  const ranked = useMemo(() => rankSuggestions(data ?? []), [data])
+  const ranked = useMemo(() => rankSuggestions(data?.active ?? []), [data])
   const names = useMemo(() => new Map(members.map((member) => [member.login.toLowerCase(), memberName(member)])), [members])
   const nameOf = (login: string) => names.get(login.toLowerCase()) ?? login
   const login = user.login.toLowerCase()
@@ -56,10 +61,11 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
         default: return adapter.closeFeatureSuggestion(change.id, change.kind)
       }
     },
-    onSuccess: async (active, change) => {
-      await client.cancelQueries({ queryKey: keys.featureSuggestions })
-      client.setQueryData(keys.featureSuggestions, active)
+    onSuccess: async (_active, change) => {
+      // The write response may predate a different member's already-observed change.
+      confirmHead.current = true
       if (change.kind === 'add') closeForm()
+      await client.invalidateQueries({ queryKey: keys.featureSuggestions })
     },
     onError: (error) => {
       showError(error)
@@ -115,18 +121,16 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
                   onVote={() => action.mutate({ kind: 'vote', id: item.id, vote: currentVote === reaction ? null : reaction })}
                 />)}
                 {owner && <div className="feature-suggestion-owner">
-                  <button type="button" className="btn icon" disabled={disabled}
-                    aria-label={t('suggestions.complete', { name: item.name })}
-                    title={t('suggestions.complete', { name: item.name })}
+                  <TipButton className="btn icon" disabled={disabled}
+                    tip={t('suggestions.complete', { name: item.name })}
                     onClick={() => action.mutate({ kind: 'complete', id: item.id })}>
                     <Icon name="check" />
-                  </button>
-                  <button type="button" className="btn icon" disabled={disabled}
-                    aria-label={t('suggestions.delete', { name: item.name })}
-                    title={t('suggestions.delete', { name: item.name })}
+                  </TipButton>
+                  <TipButton className="btn icon" disabled={disabled}
+                    tip={t('suggestions.delete', { name: item.name })}
                     onClick={() => void remove(item.id, item.name)}>
                     <Icon name="trash" />
-                  </button>
+                  </TipButton>
                 </div>}
               </div>
             </li>
@@ -162,20 +166,21 @@ function Reaction({ reaction, names, pressed, disabled, onVote }: {
 }) {
   const { t } = useI18n()
   const label = t(`suggestions.${reaction}`)
+  const voterLabel = t('suggestions.voters', { reaction: label, count: names.length })
   const tip = names.length ? <ul className="feature-suggestion-names">
     {names.map((name, index) => <li key={index}>{name}</li>)}
   </ul> : t('suggestions.noVotes')
   return (
-    <span className="feature-reaction" data-selected={pressed || undefined}>
-      <button type="button" className="feature-react" aria-label={label} title={label}
+    <div className="feature-reaction" data-selected={pressed || undefined}>
+      <TipButton className="feature-react" tip={label}
         aria-pressed={pressed} disabled={disabled} onClick={onVote}>
         {emoji[reaction]}
-      </button>
+      </TipButton>
       <TipButton className="feature-count" tip={tip}
-        aria-label={t('suggestions.voters', { reaction: label, count: names.length })}
-        tipOptions={{ touch: 'tap', interactive: true, tipClassName: 'feature-suggestion-voters' }}>
+        aria-label={voterLabel}
+        tipOptions={{ touch: 'tap', regionLabel: voterLabel, tipClassName: 'feature-suggestion-voters' }}>
         {names.length}
       </TipButton>
-    </span>
+    </div>
   )
 }

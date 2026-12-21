@@ -5,7 +5,7 @@ Development and release verification: [focused synthetic checks, Linux parity an
 ## Dashboard feature suggestions
 
 - The optional branch-scoped `suggestions.json` holds active proposals and one vote per account per proposal. Closing a proposal removes it from the board and frees the author's slot. Git commit messages distinguish completion and deletion.
-- The Dashboard picks up proposal changes through the existing history refresh across all date ranges. The first suggestion creates the file.
+- The Dashboard picks up proposal changes through the existing history refresh across all date ranges. It compares the loaded board's revision with the observed file revision and checks branch head after writes. The first suggestion creates the file.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 

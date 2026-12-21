@@ -70,6 +70,11 @@ export interface StudyTimerSnapshot {
   timerRevision: string
 }
 
+export interface FeatureSuggestionsSnapshot {
+  active: FeatureSuggestion[]
+  revision: string
+}
+
 export interface PersonalPreferences {
   favoriteProjectIds: string[]
   wrappedViews: WrappedViews | null
@@ -93,7 +98,7 @@ export interface StorageAdapter {
 
   getCurrentUser(): Promise<Member>
   listMembers(): Promise<Member[]>
-  getFeatureSuggestions(): Promise<FeatureSuggestion[]>
+  getFeatureSuggestions(fresh?: boolean): Promise<FeatureSuggestionsSnapshot>
   addFeatureSuggestion(name: string, description: string): Promise<FeatureSuggestion[]>
   setFeatureSuggestionVote(id: string, vote: SuggestionReaction | null): Promise<FeatureSuggestion[]>
   closeFeatureSuggestion(id: string, reason: 'complete' | 'delete'): Promise<FeatureSuggestion[]>

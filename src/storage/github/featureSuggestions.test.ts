@@ -26,7 +26,7 @@ async function setup(repository = 'synthetic') {
 
 it('keeps the file optional and validates the input and two active slots across devices', async () => {
   const { github, worker, otherDevice } = await setup()
-  await expect(worker.getFeatureSuggestions()).resolves.toEqual([])
+  await expect(worker.getFeatureSuggestions()).resolves.toEqual({ active: [], revision: '' })
   expect(github.files.has(path)).toBe(false)
   await expect(worker.addFeatureSuggestion('   ', 'Details')).rejects.toMatchObject({ kind: 'invalid' })
   await expect(worker.addFeatureSuggestion('Name', '   ')).rejects.toMatchObject({ kind: 'invalid' })
@@ -40,8 +40,8 @@ it('keeps the file optional and validates the input and two active slots across 
   ])
   expect(simultaneous.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
   expect(simultaneous.find((result) => result.status === 'rejected')).toMatchObject({ reason: { kind: 'suggestionLimit' } })
-  expect(await otherDevice.getFeatureSuggestions()).toHaveLength(2)
-  await expect((await setup('another-synthetic')).worker.getFeatureSuggestions()).resolves.toEqual([])
+  expect((await otherDevice.getFeatureSuggestions()).active).toHaveLength(2)
+  await expect((await setup('another-synthetic')).worker.getFeatureSuggestions()).resolves.toEqual({ active: [], revision: '' })
 })
 
 it('reapplies concurrent first proposals and votes without dropping people or unrelated fields', async () => {
@@ -50,7 +50,7 @@ it('reapplies concurrent first proposals and votes without dropping people or un
     worker.addFeatureSuggestion('Weekly target', 'Show an optional target.'),
     manager.addFeatureSuggestion('Quick filter', 'Pin an active subject.'),
   ])
-  const active = await owner.getFeatureSuggestions()
+  const { active } = await owner.getFeatureSuggestions()
   expect(active.map(({ author }) => author).sort()).toEqual(['bob', 'carol'])
   const id = active[0]!.id
   github.putRaw(path, JSON.stringify({ active: active.map((item) => ({ ...item, extension: true })), extension: 'keep' }))
@@ -66,9 +66,9 @@ it('reapplies concurrent first proposals and votes without dropping people or un
     active: [{ id, extension: true, votes: { bob: 'support', carol: 'neutral', alice: 'against' } }, { votes: {} }],
   })
   await worker.setFeatureSuggestionVote(id, 'against')
-  expect((await owner.getFeatureSuggestions())[0]!.votes).toEqual({ bob: 'against', carol: 'neutral', alice: 'against' })
+  expect((await owner.getFeatureSuggestions()).active[0]!.votes).toEqual({ bob: 'against', carol: 'neutral', alice: 'against' })
   await worker.setFeatureSuggestionVote(id, null)
-  expect((await owner.getFeatureSuggestions())[0]!.votes).toEqual({ carol: 'neutral', alice: 'against' })
+  expect((await owner.getFeatureSuggestions()).active[0]!.votes).toEqual({ carol: 'neutral', alice: 'against' })
   await expect(worker.setFeatureSuggestionVote(id, 'other' as SuggestionReaction)).rejects.toMatchObject({ kind: 'invalid' })
 })
 
@@ -85,7 +85,7 @@ it('requires a fresh owner check, opens slots on completion and deletion, and ne
   github.admins.add('alice')
 
   await owner.closeFeatureSuggestion(first.id, 'complete')
-  await expect(worker.getFeatureSuggestions()).resolves.toEqual([second])
+  await expect(worker.getFeatureSuggestions()).resolves.toMatchObject({ active: [second] })
   await expect(worker.setFeatureSuggestionVote(first.id, 'support')).rejects.toMatchObject({ kind: 'suggestionClosed' })
   await expect(worker.addFeatureSuggestion('Quick filter', 'Pin an active subject.')).resolves.toHaveLength(2)
   await owner.closeFeatureSuggestion(second.id, 'delete')

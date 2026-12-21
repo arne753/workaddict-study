@@ -42,6 +42,7 @@ async function verify(page, width, theme) {
     await details.fill(description)
     await form.getByRole('button', { name: 'Save' }).click()
     await form.waitFor({ state: 'hidden' })
+    await section.getByRole('heading', { name, exact: true }).waitFor()
   }
   await add('Calendar notes', 'Add room for notes so a member can keep context near each calendar block.')
   await add('Quick subject filter', 'Pin a subject or group to the top of the picker.')
@@ -59,11 +60,16 @@ async function verify(page, width, theme) {
   const count = rows.first().getByRole('button', { name: 'Support votes (1)', exact: true })
   if (width < 620) await count.tap()
   else await count.hover()
-  const roster = page.getByRole('tooltip').filter({ hasText: /^you$/ })
+  const roster = page.getByRole('region', { name: 'Support votes (1)', exact: true })
   await roster.waitFor()
+  assert.equal((await roster.innerText()).trim(), 'you')
   const tip = await roster.boundingBox()
   assert.ok(tip && tip.x >= 0 && tip.x + tip.width <= width + 1)
-  if (width >= 620) await count.click()
+  if (width >= 620) {
+    await count.click()
+    await count.press('Tab')
+    assert.equal(await roster.evaluate((element) => element === document.activeElement), true)
+  }
   await page.keyboard.press('Escape')
   await roster.waitFor({ state: 'hidden' })
   await count.waitFor()
