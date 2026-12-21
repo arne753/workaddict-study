@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
@@ -84,7 +84,17 @@ it('reports a committed submission when refreshing fails and retries the read wi
   const notice = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
   expect(form).not.toBeInTheDocument()
   expect(suggest).toHaveAttribute('aria-disabled', 'true')
-  fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }))
+  try {
+    act(() => onlineManager.setOnline(false))
+    reads.mockRejectedValueOnce(new StorageError('offline'))
+    fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }))
+    const offline = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
+    expect(offline.parentElement).toContainElement(within(offline.parentElement!).getByRole('button', { name: 'Retry' }))
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+  const retry = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
+  fireEvent.click(within(retry.parentElement!).getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('heading', { name: 'Notes' })).toBeVisible()
   expect(suggest).toHaveAttribute('aria-disabled', 'true')
   fireEvent.click(suggest)

@@ -358,6 +358,38 @@ it('publishes W52 with the crossing timers still live and confirms only each ope
   expect(github.json('entries/alice/2026-12.json')).toEqual([earlier, { ...crossing, end: week52Release }])
 })
 
+it('recovers W52 overnight credit from old-browser openings without changing older trophies or raw awards', async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-04T06:00:00Z'))
+  const { github, adapter } = fixture()
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([{
+    ...awardEntry('bob', 22), start: '2026-12-22T19:00:00Z', end: '2026-12-22T22:00:00Z',
+  }]))
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([{
+    ...awardEntry('carol', 23), start: '2026-12-23T22:30:00Z', end: '2026-12-24T04:30:00Z',
+  }]))
+  const oldAwards = { [week52]: { bob: ['nightOwl', 'earlyBird'], carol: ['grinder'] } }
+  const w51 = { [weekWithBabbelaar]: { bob: ['nightOwl'] } }
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: w51, completedWeekAwards: oldAwards, extension: true }))
+  const observer = adapter('owner-token')
+  await loadWrapped(observer)
+  const before = await observer.getWrappedTrophies(true, undefined, week52)
+  expect(before?.awards.some(({ id }) => id === 'nightOwl')).toBe(false)
+  expect((await observer.getLifetimeWrappedAwards())[weekWithBabbelaar]).toEqual(w51[weekWithBabbelaar])
+
+  const oldPreferences = { favoriteProjectIds: [], completedWeekViews: { [week52]: week52Release } }
+  github.putRaw('preferences/carol.json', JSON.stringify(oldPreferences))
+  await observer.listStudyHistory(true)
+  const recovered = await observer.getWrappedTrophies(true, undefined, week52)
+  expect(recovered?.awards.find(({ id }) => id === 'nightOwl')?.winner).toMatchObject({ login: 'carol', score: 5.5 * 3_600_000 })
+  expect(recovered?.confirmedAwards?.[week52]).toEqual({ bob: ['earlyBird'], carol: ['grinder', 'nightOwl'] })
+  expect(github.json(ledgerPath)).toMatchObject({ weeks: w51, completedWeekAwards: oldAwards, nightOwlOvernight: { [week52]: ['carol'] }, extension: true })
+  expect(github.json('preferences/carol.json')).toEqual(oldPreferences)
+  const committed = github.files.get(ledgerPath)!.sha
+  await observer.listStudyHistory(true)
+  await observer.getWrappedTrophies(true, undefined, week52)
+  expect(github.files.get(ledgerPath)!.sha).toBe(committed)
+})
+
 it('keeps W52 unopened when a concurrent saved session changes the awards the member saw', async () => {
   vi.mocked(Date.now).mockReturnValue(Date.parse(week52Release))
   const { github, adapter } = fixture()

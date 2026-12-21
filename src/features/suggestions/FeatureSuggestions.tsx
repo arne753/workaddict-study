@@ -48,6 +48,7 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
       return adapter.getFeatureSuggestions(true)
     },
     staleTime: Infinity,
+    networkMode: 'always',
     retry: false,
   })
   const ranked = useMemo(() => rankSuggestions(data?.active ?? []), [data])

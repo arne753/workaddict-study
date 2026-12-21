@@ -226,7 +226,7 @@ export interface ImportData {
 export interface FileStore {
   /** Snapshot of all file paths → content version (blob SHA). */
   listFiles(fresh?: boolean): Promise<Map<string, string>>
-  listFilesAtCurrentHead?(): Promise<Map<string, string>>
+  listFilesAtCurrentHead?(separateRequest?: boolean): Promise<Map<string, string>>
   listTimerFiles?(): Promise<Map<string, string>>
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>

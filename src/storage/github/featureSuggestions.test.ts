@@ -12,8 +12,8 @@ async function setup(repository = 'synthetic') {
   github.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: '2026-12-01T10:00:00Z' }))
   github.putRaw('workspace.json', JSON.stringify({ projects: [], tags: [] }))
   github.putRaw('roles.json', JSON.stringify({ roles: { carol: 'manager' } }))
-  const client = (token: string, treeTtlMs = 0) => createGitHubAdapter({
-    token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn: github.fetch,
+  const client = (token: string, treeTtlMs = 0, fetchFn = github.fetch) => createGitHubAdapter({
+    token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn,
     cache: createBlobCache({ persist: false }), sleep: async () => {}, treeTtlMs,
   })
   const owner = client('owner-token')
@@ -116,6 +116,38 @@ it('reads the current branch even when an overlapping history request still uses
   expect(after.revision).not.toBe(before.revision)
   expect(await observer.listStudyHistory()).toMatchObject({ featureSuggestionsRevision: before.revision })
   expect(await observer.getFeatureSuggestions(true)).toEqual(after)
+})
+
+it('uses a separate head request when an in-flight read predates a board mutation', async () => {
+  const { github, owner, worker, client } = await setup()
+  const [proposal] = await worker.addFeatureSuggestion('Study notes', 'Add context to sessions.')
+  let release!: () => void
+  let captured!: () => void
+  let hold = false
+  const blocked = new Promise<void>((resolve) => { release = resolve })
+  const reached = new Promise<void>((resolve) => { captured = resolve })
+  const observer = client('worker-token', 0, async (input, init) => {
+    const response = await github.fetch(input, init)
+    if (hold && new URL(String(input)).pathname.endsWith('/git/ref/heads/main')) {
+      hold = false
+      captured()
+      await blocked
+    }
+    return response
+  })
+  await observer.getFeatureSuggestions()
+  hold = true
+  const previous = observer.getFeatureSuggestions(true)
+  await reached
+  try {
+    await owner.closeFeatureSuggestion(proposal!.id, 'complete')
+    const current = observer.getFeatureSuggestions(true)
+    release()
+    await expect(current).resolves.toMatchObject({ active: [] })
+  } finally {
+    release()
+    await previous
+  }
 })
 
 it('ranks by net support then oldest submission and uses the ID when timestamps match', () => {

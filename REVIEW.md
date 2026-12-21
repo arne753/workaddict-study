@@ -12,6 +12,7 @@ Record workflow changes, benchmark runs and release verification using the [conc
 ## Weekly Wrapped W52 publication — December 28, 2026
 
 - The Nachtuil follow-up covers the 07:00 W52 release boundary, partial overnight overlap in the workspace timezone, the unchanged 05:00 start for De Vroege Vogel, and preservation of historical trophy records.
+- Mixed-client coverage checks recovery from a prior browser's opening, preservation of its raw ledger records, and idempotent confirmation of the correct W52 winner after rollover.
 - Synthetic fixtures cover the 07:00 boundary with two active crossing timers, completed crossing sessions, individual award unlocks, duplicate-free persistence, and full comparison-week membership across a clock change. W51 uses the original rule and recovery tests.
 
 ## Weekly Wrapped verification and recovery — December 21, 2026

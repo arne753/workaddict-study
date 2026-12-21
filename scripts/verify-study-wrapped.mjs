@@ -627,7 +627,7 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       await dashboardAward(winner.page, 'De Nachtuil').hover()
       await winner.page.getByRole('tooltip').filter({ hasText: /tussen 20\.00 en 05\.00 uur/ }).waitFor()
       assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'babbelaar').length, 1)
-      assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'nightOwl').length, 1)
+      assert.deepEqual(api.json(ledger).nightOwlOvernight[week], ['student-2'])
       const saved = api.files.get(ledger).sha
       await winner.page.reload()
       await replayButton(winner.page).waitFor()
