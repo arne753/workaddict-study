@@ -955,6 +955,10 @@ const de: Resources = {
   },
   suggestions: {
     heading: 'Funktionsvorschläge',
+    shortcut: 'Zu den Funktionsvorschlägen',
+    shortcutCount_one: 'Zu den Funktionsvorschlägen, {{count}} unbeantwortet',
+    shortcutCount_other: 'Zu den Funktionsvorschlägen, {{count}} unbeantwortet',
+    awaitingVote: 'Deine Stimme fehlt',
     suggest: 'Vorschlagen',
     name: 'Name der Funktion',
     description: 'Aussagekräftige Beschreibung',

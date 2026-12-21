@@ -1,5 +1,23 @@
+.suggestions-jump {
+  position: relative;
+}
+
+.suggestions-badge {
+  position: absolute;
+  inset: -5px -5px auto auto;
+  min-width: 17px;
+  padding: 1px 4px;
+  border: 1px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  font-size: .67rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
 .feature-suggestions {
-  margin-block-start: 16px;
+  margin-block-start: 14px;
 }
 
 .feature-suggestions-head {
@@ -12,6 +30,7 @@
 .feature-suggestions-head h2 {
   margin: 0;
   font-size: .95rem;
+  scroll-margin-block-start: calc(var(--header-h) + 12px);
 }
 
 .feature-suggest.btn {
@@ -33,34 +52,57 @@
 }
 
 .feature-suggestions-list {
-  margin-block-start: 6px;
+  margin-block-start: 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .feature-suggestion {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 8px 16px;
+  gap: 6px 12px;
+  padding: 8px 10px;
+}
+
+.feature-suggestion + .feature-suggestion {
   border-block-start: 1px solid var(--border);
-  padding-block: 9px;
 }
 
 .feature-suggestion-copy {
   overflow-wrap: anywhere;
 }
 
-.feature-suggestion-copy h3,
-.feature-suggestion-copy p {
+.feature-suggestion-copy > * {
   margin: 0;
   font-size: .87rem;
 }
 
+.feature-suggestion-copy h3 {
+  display: inline;
+  font-weight: 650;
+}
+
+.feature-suggestion[data-unanswered] h3::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: .12em;
+  content: '';
+}
+
 .feature-suggestion-copy .feature-suggestion-author {
-  font-size: .76rem;
+  display: inline;
+  margin-inline-start: 6px;
+  font-size: .75rem;
 }
 
 .feature-suggestion-copy .feature-suggestion-description {
-  margin-block-start: 3px;
+  margin-block-start: 2px;
   white-space: pre-wrap;
 }
 
@@ -84,13 +126,18 @@
   background: var(--accent-soft);
 }
 
+.feature-reaction[data-selected] .feature-count {
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  font-weight: 700;
+}
+
 .feature-reaction button {
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--text);
-  min-height: 32px;
-  min-width: 26px;
+  min-height: 30px;
+  min-width: 24px;
   padding: 2px 5px;
   cursor: pointer;
   font: inherit;
@@ -101,7 +148,7 @@
 }
 
 .feature-reaction .feature-react {
-  min-width: 30px;
+  min-width: 29px;
 }
 
 .feature-reaction .feature-count {
@@ -113,9 +160,9 @@
   margin-inline-start: 2px;
 }
 
-.feature-suggestion-owner .btn.icon {
-  min-height: 32px;
-  min-width: 32px;
+.feature-suggestion-owner .btn-icon {
+  min-height: 31px;
+  min-width: 27px;
   padding: 4px;
 }
 
@@ -138,5 +185,9 @@
 @media (max-width: 620px) {
   .feature-suggestion {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature-reaction button {
+    min-height: 34px;
   }
 }

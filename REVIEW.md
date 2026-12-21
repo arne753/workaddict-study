@@ -7,6 +7,7 @@ Record workflow changes, benchmark runs and release verification using the [conc
 ## Dashboard feature suggestions
 
 - Fake GitHub tests cover optional storage, the one-suggestion limit under concurrent creation, conflicting votes, a vote racing closure, and fresh owner authorization. The isolated browser suite checks the compact board, transparent counts and owner actions on desktop and narrow mobile widths in both themes.
+- Dashboard tests cover the unanswered badge, ordering, focus, vote changes and updates during the existing refresh. The isolated browser suite also verifies that the lightbulb sits next to messaging and scrolls to the board.
 - Record independent review, exact-head CI, matched isolated preview and the served Pages version in the source PR.
 
 ## Weekly Wrapped W52 publication — December 28, 2026

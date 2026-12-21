@@ -3,6 +3,7 @@
 ## Dashboard feature suggestions
 
 - Members can have one active proposal and cast a transparent support, neutral or against vote on each. Workspace owners can complete or delete proposals directly from the Dashboard.
+- The Dashboard lightbulb links to the board and shows how many proposals still need your vote. Those proposals appear first.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 

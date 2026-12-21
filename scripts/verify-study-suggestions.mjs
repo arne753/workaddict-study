@@ -23,9 +23,11 @@ async function verify(page, width, theme) {
 
   const section = page.locator('.feature-suggestions')
   const suggest = section.getByRole('button', { name: 'Suggest', exact: true })
+  const shortcut = page.getByRole('button', { name: 'Go to feature suggestions', exact: true })
   await suggest.waitFor()
   assert.equal((await section.innerText()).trim(), 'Suggest')
   assert.equal(await section.getByRole('heading').count(), 0)
+  assert.equal(await shortcut.count(), 0)
   const scheme = await section.evaluate((element) => getComputedStyle(element).colorScheme)
   assert.equal(scheme, theme)
 
@@ -47,6 +49,15 @@ async function verify(page, width, theme) {
   await add('Calendar notes', 'Add room for notes so a member can keep context near each calendar block.')
   assert.equal(await suggest.getAttribute('aria-disabled'), 'true')
   const board = page.getByRole('region', { name: 'Feature suggestions' })
+  await shortcut.waitFor()
+  assert.equal(await page.locator('.messages-button + .suggestions-jump').count(), 1)
+  assert.equal(await shortcut.locator('.suggestions-badge').count(), 0, 'Own proposals do not count as unanswered')
+  await shortcut.click()
+  const boardHeading = board.getByRole('heading', { name: 'Feature suggestions' })
+  assert.equal(await boardHeading.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return document.activeElement === element && bounds.top >= 0 && bounds.bottom <= innerHeight
+  }), true)
   const rows = board.getByRole('listitem')
   assert.deepEqual(await rows.getByRole('heading').allTextContents(), ['Calendar notes'])
   const elementBounds = await rows.first().boundingBox()
@@ -99,6 +110,7 @@ async function verify(page, width, theme) {
   await board.waitFor({ state: 'hidden' })
   await section.locator('.feature-suggest[aria-disabled="false"]').waitFor()
   assert.equal((await section.innerText()).trim(), 'Suggest')
+  assert.equal(await shortcut.count(), 0)
   assert.deepEqual(unexpectedRequests, [])
   console.log(`${width}px ${theme}: empty state, form, board, voter list and owner actions passed.`)
 }
