@@ -520,7 +520,71 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(await counter.innerText(), count, 'Reloading after rollover reuses the saved lifetime total')
   } finally { await context.close() }
   console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence, archive and lifetime tally passed.')
+  await verifyStudyW51Recovery({ fixture, visit, arrive })
   await verifyStudyAwardRollout({ fixture, visit, arrive })
+}
+
+async function verifyStudyW51Recovery({ fixture, visit, arrive }) {
+  const release = Date.parse('2026-12-21T06:00:00Z')
+  const week = '2026-W51'
+  const api = prepare(fixture)
+  for (const [path] of api.files) {
+    if (path.startsWith('timers/')) api.putRaw(path, 'null')
+    if (path.startsWith('entries/') && path.endsWith('/2026-12.json')) {
+      api.putRaw(path, JSON.stringify(api.json(path).filter(({ end }) => end < '2026-12-13T23:00:00Z')))
+    }
+  }
+  for (const [login, end, description] of [
+    ['student-1', '14', 'synthetic quantum mechanics notes'],
+    ['student-2', '12', 'review'],
+  ]) {
+    const path = `entries/${login}/2026-12.json`
+    const start = '2026-12-16T08:00:00Z', until = `2026-12-16T${end}:00:00Z`
+    api.putRaw(path, JSON.stringify([...api.json(path), { id: `recovery-${login}`, login, start, end: until, description,
+      projectId: 'synthetic-subject', tagIds: [], createdAt: start, updatedAt: until }]))
+  }
+  const winnerPath = 'preferences/student-1.json'
+  const unopenedPath = 'preferences/student-2.json'
+  const legacy = { favoriteProjectIds: [], wrappedViews: { '2026-W50': MONDAY.toISOString(), [week]: null } }
+  api.putRaw(winnerPath, JSON.stringify(legacy))
+  const tracking = (login, start) => ({ id: `recovery-timer-${login}`, login, start, projectId: 'synthetic-subject', description: '', tagIds: [] })
+  const crossing = 'timers/student-3.json'
+  api.putRaw(crossing, JSON.stringify(tracking('student-3', '2026-12-20T22:59:00Z')))
+  api.putRaw('timers/student-2.json', JSON.stringify(tracking('student-2', '2026-12-21T05:30:00Z')))
+  const observer = await visit(api, 'student-2', { reducedMotion: 'reduce' })
+  try {
+    const { page } = observer
+    await page.clock.install({ time: release })
+    await arrive(page, 'Dashboard', true, api, false)
+    await freshButton(page).click()
+    const story = storyFor(page)
+    await story.and(page.locator('[data-recap-availability="provisional"]')).waitFor()
+    await story.getByRole('status').filter({ hasText: /We controleren/ }).waitFor()
+    await story.press('ArrowRight')
+    assert.equal(await story.getAttribute('data-scene'), 'welcome')
+    await page.keyboard.press('Escape')
+    assert.equal(api.json(unopenedPath)?.wrappedViews?.[week], undefined)
+    assert.equal(api.json('wrapped/awards.json')?.weeks?.[week], undefined)
+    api.putRaw(crossing, 'null')
+    await page.clock.setFixedTime(new Date(release + 60_000))
+    await page.reload()
+    await page.getByRole('button', { name: 'De Babbelaar', exact: true }).waitFor()
+    await page.getByRole('button', { name: /Lifetime trophies.*student-1/ }).waitFor()
+    assert.ok(api.json('wrapped/awards.json')?.babbelaarWords?.[week]?.includes('student-1'))
+    assert.deepEqual(api.json(winnerPath), legacy, 'The recovered winner keeps their original W51 opening')
+    assert.equal(api.json('wrapped/awards.json')?.weeks?.[week]?.['student-2'], undefined)
+    assert.equal(api.json(unopenedPath)?.wrappedViews?.[week], undefined)
+    const saved = api.files.get('wrapped/awards.json').sha
+    const winner = await visit(api, 'student-1', { reducedMotion: 'reduce' })
+    try {
+      await winner.page.clock.setFixedTime(new Date(release + 60_000))
+      await arrive(winner.page, 'Dashboard', true, api, false)
+      await replayButton(winner.page).waitFor()
+      assert.equal(await freshButton(winner.page).count(), 0)
+      assert.equal(api.files.get('wrapped/awards.json').sha, saved, 'A Dashboard reload cannot duplicate trophies')
+    } finally { await winner.context.close() }
+  } finally { await observer.context.close() }
+  console.log('W51 recovery: a crossing timer delays publication, existing views recover earned trophies, and the winner keeps replay.')
 }
 
 async function verifyStudyAwardRollout({ fixture, visit, arrive }) {

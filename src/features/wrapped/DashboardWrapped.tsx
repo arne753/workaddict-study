@@ -5,11 +5,11 @@ import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { addWrappedAwards, lifetimeTrophyCounts, type LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import { FIRST_COMEBACK_MEMBERSHIP_WEEK } from '../../domain/comeback'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../../domain/wrappedAwardIds'
-import { publishedStudyWeek, wrappedWeekFromId, wrappedWeekId } from '../../domain/wrappedWeek'
+import { publishedStudyWeek, WRAPPED_RECOVERY_WEEK_ID, wrappedTimerSignature, wrappedWeekFromId, wrappedWeekId, type WrappedWeek } from '../../domain/wrappedWeek'
 import { isStorageError } from '../../storage/errors'
 import type { WrappedTrophySnapshot } from '../../storage/types'
 import { useSessionData } from '../auth/AuthContext'
-import { useMembers, useStudyTimerSnapshot, useTimerHistoryTransitionPending, type useAllEntries, type useTimers } from '../data/hooks'
+import { keys, useMembers, usePendingTimerHistoryStart, useStudyTimerSnapshot, type useAllEntries, type useTimers } from '../data/hooks'
 import WrappedEntry from './WrappedEntry'
 import { useWrappedReleaseClock } from './useWrappedReleaseClock'
 import { useWrappedViewed } from './useWrappedViewed'
@@ -52,7 +52,7 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   const week = useMemo(() => wrappedWeekFromId(weekId, zone)!, [weekId, zone])
   const view = useWrappedViewed(week)
   const recapTimers = useStudyTimerSnapshot()
-  const pendingRecapTimerChange = useTimerHistoryTransitionPending()
+  const pendingStart = usePendingTimerHistoryStart(timers.confirmed)
   const attemptedRecapRefresh = useRef<number | undefined>(undefined)
   const matchingRecapHistory = recapTimers && recapTimers.timerRevision === history.timerRevision && recapTimers.timerEpoch === history.timerEpoch
   const mismatchedRevision = recapTimers && history.timerRevision !== undefined && !matchingRecapHistory ? recapTimers.timerEpoch : undefined
@@ -62,28 +62,59 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
       attemptedRecapRefresh.current = undefined
       return
     }
-    if (fetchingHistory || historyFailed || historyFetchStatus === 'paused' || pendingRecapTimerChange ||
+    if (fetchingHistory || historyFailed || historyFetchStatus === 'paused' ||
         attemptedRecapRefresh.current === mismatchedRevision) return
     attemptedRecapRefresh.current = mismatchedRevision
     void refreshHistory({ cancelRefetch: false })
-  }, [mismatchedRevision, fetchingHistory, historyFailed, historyFetchStatus, pendingRecapTimerChange, refreshHistory])
+  }, [mismatchedRevision, fetchingHistory, historyFailed, historyFetchStatus, refreshHistory])
   const dataProblem = adapter.dataProblems().some(({ path }) =>
     path === 'workspace.json' || path.startsWith('entries/') || path.startsWith('timers/'))
-  const confirmedRecapTimers = recapTimers && timers.confirmed?.length === recapTimers.timers.length &&
-    recapTimers.timers.every((observed) => timers.confirmed?.some((timer) => timer.login === observed.login &&
-      timer.id === observed.id && timer.start === observed.start && timer.projectId === observed.projectId))
+  const { data: pinnedTimers } = useQuery({
+    queryKey: ['wrapped-history-timers', history.timerRevision],
+    queryFn: history.timerRevision === undefined ? skipToken : () => adapter.listWrappedHistoryTimers(history.timerRevision!),
+    enabled: mismatchedRevision !== undefined,
+    staleTime: Infinity, gcTime: 0,
+  })
   const safe = !unauthorized && !dataProblem
-  const verified = ready && !blocked && safe && !pendingRecapTimerChange && Boolean(confirmedRecapTimers && matchingRecapHistory)
   const { dataUpdatedAt: membersUpdatedAt } = useMembers({ enabled: false })
   const rosterRevision = adapter.getWrappedTrophyRosterRevision()
-  const eligibleMembers = adapter.getWrappedTrophyMembers() ?? EMPTY_ROSTER
-  const awardTimers = recapTimers?.timers.map(({ login, id, start, projectId }) => JSON.stringify([login, id, start, projectId])).sort()
+  const roster = adapter.getWrappedTrophyMembers()
+  const eligibleMembers = roster ?? EMPTY_ROSTER
+  const awardTimers = recapTimers && wrappedTimerSignature(recapTimers.timers, week.end)
   const ledgerKey = useMemo(() => ['wrapped-lifetime', history.wrappedAwardsRevision], [history.wrappedAwardsRevision])
   const { data: awardHistory, error: ledgerError, isPlaceholderData: olderAwardHistory } = useQuery({
     queryKey: ledgerKey, queryFn: () => adapter.getWrappedAwardHistory(),
     enabled: !unauthorized && history.wrappedAwardsRevision !== undefined,
     staleTime: Infinity, placeholderData: keepPreviousData, retry: false,
   })
+  const membershipRevision = olderAwardHistory ? undefined : awardHistory?.membershipRevision
+  const verifiedFor = (target: WrappedWeek) => {
+    if (!ready || blocked || !safe || !recapTimers || !timers.confirmed || pendingStart < target.end) return false
+    if (wrappedWeekId(target) >= FIRST_COMEBACK_MEMBERSHIP_WEEK &&
+        (roster === undefined || membershipRevision === undefined || ledgerError)) return false
+    const current = wrappedTimerSignature(recapTimers.timers, target.end)
+    if (current !== wrappedTimerSignature(timers.confirmed, target.end)) return false
+    if (matchingRecapHistory) return true
+    return Boolean(pinnedTimers && current === wrappedTimerSignature(pinnedTimers, target.end) &&
+      ![...recapTimers.disappeared].some(([start, epoch]) => start < target.end && epoch > (history.timerEpoch ?? -1)))
+  }
+  const verified = verifiedFor(week)
+  const recoveryWeek = useMemo(() => wrappedWeekFromId(WRAPPED_RECOVERY_WEEK_ID, zone)!, [zone])
+  const recoveryTimers = recapTimers && wrappedTimerSignature(recapTimers.timers, recoveryWeek.end)
+  const { data: recovered } = useQuery({
+    queryKey: ['wrapped-recovery', zone, history.historyRevision, history.preferenceRevision, history.wrappedAwardsRevision, rosterRevision, recoveryTimers],
+    queryFn: () => adapter.getWrappedTrophies(true, undefined, WRAPPED_RECOVERY_WEEK_ID),
+    enabled: weekId > WRAPPED_RECOVERY_WEEK_ID && !adapter.readOnly && verifiedFor(recoveryWeek),
+    staleTime: Infinity, retry: false,
+    refetchInterval: ({ state }) => !accessDenied(state.error) &&
+      (state.data === null || state.data?.confirmationPending || state.status === 'error') ? 30_000 : false,
+    refetchOnWindowFocus: ({ state }) => state.data === null || state.data?.confirmationPending ? 'always' : false,
+  })
+  useEffect(() => {
+    if (!recovered?.confirmedAwards || recovered.confirmedFromRevision !== history.wrappedAwardsRevision || !safe) return
+    cache.setQueryData<typeof awardHistory>(ledgerKey, (previous) => previous && { ...previous, awards: recovered.confirmedAwards! })
+    void cache.invalidateQueries({ queryKey: keys.entriesAll, exact: true })
+  }, [cache, history.wrappedAwardsRevision, ledgerKey, recovered, safe])
   const trophyKey = ['wrapped-trophies', zone, weekId, history.historyRevision, awardTimers, history.preferenceRevision, rosterRevision]
   const weeklyKey = [...trophyKey, 'verified-weekly']
   const checkedLedgerRevision = useRef<string | undefined>(undefined)
@@ -144,7 +175,6 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   else if (candidate && candidate !== previous) setConfirmed({ adapter, scope, snapshot: candidate })
   const snapshot = candidate ?? previous
   const display = (fetchingTrophies ? eligible(pendingWeekly) : null) ?? snapshot
-  const membershipRevision = olderAwardHistory ? undefined : awardHistory?.membershipRevision
   const trophies = useMemo(() => unlockedAwards(display, ownLogin, view.viewed, membershipRevision),
     [display, ownLogin, view.viewed, membershipRevision])
   const lifetime = useMemo(() => {
@@ -156,7 +186,8 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   }, [awardHistory, trophies, display, snapshot, ownLogin, view.viewed, weekId, unauthorized, remoteError, ledgerError, eligibleMembers, membershipRevision])
   return <>
     <WrappedEntry zone={zone} workspace={workspace} entries={history.data} view={view}
-      timers={recapTimers?.timers} verified={verified} waiting={history.isPending && !paused}
+      timers={recapTimers?.timers} verifiedFor={verifiedFor}
+      waiting={!unauthorized && !dataProblem && (history.isPending || history.isError || paused)}
       eligibleMembers={eligibleMembers} memberships={awardHistory?.memberships} />
     {children(trophies, lifetime)}
   </>

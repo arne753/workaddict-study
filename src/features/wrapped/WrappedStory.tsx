@@ -6,7 +6,7 @@ import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { weeklyWrapped, type WeeklyWrapped } from '../../domain/weeklyWrapped'
-import { publishedStudyWeek, type WrappedWeek } from '../../domain/wrappedWeek'
+import { publishedStudyWeek, WRAPPED_RECOVERY_WEEK_ID, wrappedWeekId, type WrappedWeek } from '../../domain/wrappedWeek'
 import { differenceInCalendarDays, format, startOfWeek } from '../../domain/zoned'
 import { WrappedScenes, type ProjectLookUp } from './WrappedScenes'
 import { wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
@@ -25,7 +25,7 @@ interface WrappedStoryProps {
   timers: readonly RunningTimer[] | undefined
   now: number
   zone: string
-  verified: boolean
+  verifiedFor: (week: WrappedWeek) => boolean
   waiting: boolean
   eligibleMembers?: ReadonlySet<string>
   memberships?: MembershipHistory
@@ -33,7 +33,7 @@ interface WrappedStoryProps {
   onOpen: (week: WrappedWeek) => void
 }
 
-export default function WrappedStory({ login, workspace, entries, timers, now, zone, verified, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
+export default function WrappedStory({ login, workspace, entries, timers, now, zone, verifiedFor, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
   const { data: members } = useMembers()
   const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
   const ownName = display(login)
@@ -49,6 +49,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const [analysis, setAnalysis] = useState<{ input: Parameters<typeof weeklyWrapped>[0]; result: WeeklyWrapped; ms: number }>()
   const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
+  const verified = verifiedFor(week)
   const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers, memberships } : null,
     [entries, timers, login, now, zone, week, verified, eligibleMembers, memberships])
   useEffect(() => {
@@ -63,7 +64,9 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const applied = input === analysis?.input ? analysis : undefined
   const recap = applied?.result ?? null
   const recalculating = !recap && analysis !== undefined
-  const slides = storySlides(recap)
+  const provisional = recap?.availability === 'provisional'
+  const verifying = provisional && (!verified || week.key === latest.key || wrappedWeekId(week) === WRAPPED_RECOVERY_WEEK_ID)
+  const slides = storySlides(verifying ? null : recap)
   const index = Math.max(0, slides.indexOf(requestedSlide))
   const slide = slides[index] ?? 'welcome'
   const dates = `${format(week.start, 'PP', locale, zone)} – ${format(week.end - 1, 'PP', locale, zone)}`
@@ -83,8 +86,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   }, [])
 
   useEffect(() => {
-    if (!dialog.current?.open || !recap || recap.availability === 'unavailable' ||
-        (recap.availability === 'provisional' && !recap.team.ms) || reported.current.has(week.key)) return
+    if (!dialog.current?.open || !recap || (recap.availability !== 'ready' && recap.availability !== 'empty') ||
+        reported.current.has(week.key)) return
     reported.current.add(week.key)
     onOpen(week)
   }, [onOpen, recap, week])
@@ -182,14 +185,14 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
       </select></label>
       <button className="wrapped-button" type="button" disabled={!offset} onClick={() => chooseWeek(Math.min(archiveLimit, offset - 1))}>{copy.newer}</button>
     </section>}
-    {recap?.availability === 'provisional' && <p className="wrapped-notice" role="status">{copy.provisional}</p>}
+    {provisional && <p className="wrapped-notice" role="status">{verifying ? copy.verifying : copy.provisional}</p>}
     <section ref={stage} className="wrapped-stage" tabIndex={0} onTouchStart={startSwipe} onTouchEnd={completeSwipe}>
       <div key={`${week.key}/${slide}`}>
         {slide === 'welcome' ? <div className="wrapped-welcome">
           <p className="wrapped-eyebrow">{weekLabel} · {dates}</p>
           <span className="wrapped-emblem" aria-hidden="true">✷</span>
           <h2>{copy.welcome(login)}</h2>
-          <p>{unavailable ? copy.unavailable : empty ? copy.empty : !recap ? copy.waiting :
+          <p>{unavailable ? copy.unavailable : empty ? copy.empty : !recap || verifying ? copy.waiting :
             recap.personal.ms ? copy.welcomeActivity(recap.personal.activeDays) :
             recap.availability === 'ready' && !recap.team.ms ? copy.completionOnly : copy.personalEmpty}</p>
         </div> : slide === 'summary' && recap ? <div className="wrapped-summary">

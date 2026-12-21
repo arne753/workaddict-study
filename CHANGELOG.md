@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped verification and recovery — December 21, 2026
+
+- Wrapped waits for a verified reporting week before recording an opening. Timers started after the week ended leave the recap available during normal Dashboard activity.
+- Members who already opened W51 keep their opening and can replay it. Once the week is verified, existing openings qualify for any earned awards that are still missing from the ledger.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - De Vroege Vogel and De Nachtuil use Dutch names in the recap, Dashboard and Lifetime Trophies. Their existing scores and saved trophies still apply.

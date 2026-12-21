@@ -139,10 +139,11 @@ export interface StorageAdapter {
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   setDisplayName(name: string | null, target?: string): Promise<string | null>
   recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
+  listWrappedHistoryTimers(timerRevision: string): Promise<RunningTimer[] | null>
   getWrappedTrophyRosterRevision(): number
   getWrappedTrophyMembers(): ReadonlySet<string> | undefined
   canShowWrappedTrophies(login: string): boolean
-  getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null>
+  getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void, weekId?: string): Promise<WrappedTrophySnapshot | null>
   getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>
   getWrappedAwardHistory(): Promise<{ awards: WrappedAwardLedger; memberships?: MembershipHistory; membershipRevision?: string }>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>

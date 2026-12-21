@@ -22,6 +22,7 @@ export const wrappedCopy = {
   chooseWeek: 'Kies een week',
   coverageLimited: 'Onvolledige gegevens',
   provisional: 'Dit overzicht is voorlopig. Klassement, prijzen en delen zijn nog niet beschikbaar.',
+  verifying: 'We controleren de geregistreerde studietijd en weekprijzen. Het volledige overzicht verschijnt zodra de controle klaar is.',
   unavailable: 'Voor deze week zijn geen betrouwbare gegevens beschikbaar.',
   empty: 'Voor deze week is geen studietijd geregistreerd.',
   waiting: 'We laden de gegevens voor deze week…',

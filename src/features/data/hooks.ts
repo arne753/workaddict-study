@@ -102,9 +102,10 @@ export function useTodayEntries() {
 }
 
 type ConfirmedStudyHistory = Omit<StudyHistorySnapshot, 'timerRevision'> & { timerRevision?: string; timerEpoch?: number }
-type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number }
+type ObservedStudyTimers = StudyTimerSnapshot & { timerEpoch: number; disappeared: ReadonlyMap<number, number> }
 const studyTimerEpochs = new WeakMap<QueryClient, number>()
 const confirmedTimerPolls = new WeakMap<QueryClient, Pick<RunningTimer, 'login' | 'id' | 'start'>[]>()
+const studyTimerDisappearances = new WeakMap<QueryClient, ReadonlyMap<number, number>>()
 
 const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
   queryKey: keys.entriesAll,
@@ -168,17 +169,22 @@ export function useTimers() {
       const timers = observed?.timers ?? await adapter.listTimers()
       if (signal.aborted) return timers
       const previous = observed && qc.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+      const current = new Map(timers.map((timer) => [timer.login, timer.id]))
+      const previousTimers = confirmedTimerPolls.get(qc) ?? []
+      const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (observed) {
         const lastEpoch = studyTimerEpochs.get(qc)
         const timerEpoch = lastEpoch === undefined ? 0 : lastEpoch + Number(previous?.timerRevision !== observed.timerRevision)
         studyTimerEpochs.set(qc, timerEpoch)
-        qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch })
+        let changes = studyTimerDisappearances.get(qc) ?? new Map<number, number>()
+        if (disappeared.length) {
+          changes = new Map([...changes, ...disappeared.map(({ start }) => [Date.parse(start), timerEpoch] as const)])
+          studyTimerDisappearances.set(qc, changes)
+        }
+        qc.setQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot, { ...observed, timerEpoch, disappeared: changes })
       }
       qc.setQueryData(keys.timerSync, Date.now())
-      const current = new Map(timers.map((timer) => [timer.login, timer.id]))
-      const previousTimers = confirmedTimerPolls.get(qc) ?? []
       confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
-      const disappeared = previousTimers.filter((timer) => current.get(timer.login) !== timer.id)
       if (disappeared.length) {
         adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
@@ -383,11 +389,25 @@ export function useTimerTransitionPending() {
   return useIsMutating({ mutationKey: keys.timerTransition }) > 0
 }
 
-export function useTimerHistoryTransitionPending() {
-  const own = useIsMutating({ mutationKey: keys.timerWrites }) > 0
-  const team = useIsMutating({ mutationKey: keys.teamTimerTransition }) > 0
-  const entries = useIsMutating({ mutationKey: keys.entryTransition }) > 0
-  return own || team || entries
+export function usePendingTimerHistoryStart(timers: readonly RunningTimer[] | undefined) {
+  const { user } = useSessionData()
+  const timerStart = (login: string) => {
+    if (!timers) return -Infinity
+    const timer = timers.find((item) => item.login === login)
+    return timer ? Date.parse(timer.start) : Infinity
+  }
+  const own = useMutationState({ filters: { mutationKey: keys.timerWrites, status: 'pending' },
+    select: ({ state }) => state.variables as TimerWrite })
+  const team = useMutationState({ filters: { mutationKey: keys.teamTimerTransition, status: 'pending' },
+    select: ({ state }) => state.variables as TimerTarget | { target: TimerTarget } })
+  const entries = useMutationState({ filters: { mutationKey: keys.entryTransition, status: 'pending' },
+    select: ({ state }) => state.variables as TimeEntry })
+  const ownStart = own.map((change) => {
+    const start = change.kind === 'start' ? change.timer.start : change.kind === 'patch' ? change.patch.start : undefined
+    return Math.min(timerStart(user.login), start ? Date.parse(start) : Infinity)
+  })
+  const teamStart = team.map((change) => timerStart(('target' in change ? change.target : change).login))
+  return Math.min(...ownStart, ...teamStart, ...entries.map((entry) => Date.parse(entry.start)))
 }
 
 export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {

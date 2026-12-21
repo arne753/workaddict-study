@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Weekly Wrapped verification and recovery — December 21, 2026
+
+- Wrapped verifies each selected week against timer starts and history from a matching snapshot. A timer that crosses the reporting boundary holds verification until its activity reconciles. A provisional story records no opening.
+- W51 recovery uses the existing opening markers and guarded award ledger, including after rollover. Members who already opened continue to see the replay button. Missing earned awards can be recorded once, with existing grants and opening times retained.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - The renamed De Vroege Vogel and De Nachtuil retain their award IDs. Comeback's December 14–20 eligibility uses verified membership timestamps from the existing branch-local award file. An unknown date excludes the candidate until the owner can verify it.

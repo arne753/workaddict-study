@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Weekly Wrapped verification and recovery — December 21, 2026
+
+- The owner reported that W51 resumed after a crossing timer cleared and cancelled the reissue. The source candidate retains opening markers and uses the existing guarded ledger to reconcile earned awards from verified data.
+- Synthetic checks cover the crossing timer, activity in the next week, provisional opening prevention, automatic recovery from the original marker, and recovery after rollover.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - Synthetic verification covers the workspace-local start boundary, documented and unknown admissions, older imported records, returning members, zero-hour baseline, historical confirmation, and a membership edit racing an award write. Production membership dates require authoritative owner evidence.

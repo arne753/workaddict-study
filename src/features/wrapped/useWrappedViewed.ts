@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { wrappedWeekId, type WrappedViews, type WrappedWeek } from '../../domain/wrappedWeek'
+import { WRAPPED_RECOVERY_WEEK_ID, wrappedWeekId, type WrappedViews, type WrappedWeek } from '../../domain/wrappedWeek'
 import type { PersonalPreferences } from '../../storage/types'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
@@ -38,7 +38,9 @@ export function useWrappedViewed(week: WrappedWeek) {
     onSuccess: async (views, submitted) => {
       await client.cancelQueries({ queryKey: key, exact: true })
       client.setQueryData<PersonalPreferences>(key, (previous) => previous && { ...previous, wrappedViews: { ...previous.wrappedViews, ...views } })
-      if (Object.hasOwn(submitted, id)) void client.invalidateQueries({ queryKey: keys.entriesAll, exact: true }, { cancelRefetch: false })
+      if (Object.hasOwn(submitted, id) || Object.hasOwn(submitted, WRAPPED_RECOVERY_WEEK_ID)) {
+        void client.invalidateQueries({ queryKey: keys.entriesAll, exact: true })
+      }
     },
     onError: () => { void client.invalidateQueries({ queryKey: key, exact: true }) },
   })

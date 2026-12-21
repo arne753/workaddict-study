@@ -1,4 +1,5 @@
 import type { StudyWindow } from './studyAnalytics'
+import type { RunningTimer } from './types'
 import { addDays, addWeeks, atClockTime, dateKey, differenceInCalendarDays, fromWallClock, startOfDay, startOfWeek, wallClock } from './zoned'
 
 export interface WrappedWeek extends StudyWindow {
@@ -8,6 +9,13 @@ export interface WrappedWeek extends StudyWindow {
 }
 
 export type WrappedViews = Readonly<Record<string, string | null>>
+
+export const WRAPPED_RECOVERY_WEEK_ID = '2026-W51'
+
+export function wrappedTimerSignature(timers: readonly RunningTimer[], end: number) {
+  return JSON.stringify(timers.filter((timer) => Date.parse(timer.start) < end)
+    .map(({ login, id, start, projectId }) => JSON.stringify([login, id, start, projectId])).sort())
+}
 
 export function wrappedWeekId({ year, number }: Pick<WrappedWeek, 'year' | 'number'>): string {
   return `${year}-W${String(number).padStart(2, '0')}`
