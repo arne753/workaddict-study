@@ -1,8 +1,10 @@
 import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
+import { isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type FeatureSuggestion } from '../domain/featureSuggestions'
 import { isValidZone } from '../domain/zoneNames'
 import { isWrappedWeekId, usesCompletedWrappedSessions, type WrappedViews } from '../domain/wrappedWeek'
-import { confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
+import { confirmedAwardsForRule, confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID } from '../domain/wrappedAwardIds'
 import { confirmedComebacks, type ComebackConfirmations, type MembershipHistory } from '../domain/comeback'
 import type { StudyWindow } from '../domain/studyAnalytics'
 import {
@@ -74,6 +76,29 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isString)
 }
 
+function isFeatureSuggestion(value: unknown): value is FeatureSuggestion {
+  return isObject(value) && isNonEmptyString(value.id) &&
+    isString(value.name) && value.name.trim().length > 0 && value.name.length <= suggestionNameMax &&
+    isString(value.description) && value.description.trim().length > 0 && value.description.length <= suggestionDescriptionMax &&
+    isLogin(value.author) && isIsoTimestamp(value.createdAt) && isObject(value.votes) &&
+    Object.entries(value.votes).every(([login, vote]) =>
+      isLogin(login) && login === login.toLowerCase() && isSuggestionReaction(vote))
+}
+
+export const featureSuggestionsCodec: Codec<{ active: FeatureSuggestion[] }, Record<string, unknown>> = {
+  decode(raw) {
+    if (!isObject(raw) || !Array.isArray(raw.active) || !raw.active.every(isFeatureSuggestion) ||
+        new Set(raw.active.map(({ id }) => id)).size !== raw.active.length) {
+      return { value: { active: [] }, rest: {}, unreadable: true, issues: 0 }
+    }
+    const { active, ...rest } = raw
+    return { value: { active }, rest, unreadable: false, issues: 0 }
+  },
+  encode({ active }, rest) {
+    return { ...rest, active }
+  },
+}
+
 export const projectFavoritesCodec: Codec<string[], Record<string, unknown>> = {
   decode(raw) {
     if (!isObject(raw) || !isStringArray(raw.favoriteProjectIds) || raw.favoriteProjectIds.some((id) => !id)) {
@@ -131,11 +156,18 @@ function decodeMemberships(raw: unknown): MembershipHistory {
   return memberships
 }
 
+function decodeAwardWinners(raw: unknown): Readonly<Record<string, readonly string[]>> {
+  return isObject(raw) ? Object.fromEntries(Object.entries(raw).flatMap(([id, logins]) =>
+    isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
+    : {}
+}
+
 export function decodeWrappedAwardFile(raw: unknown): {
   raw: Record<string, unknown>
   weeks: WrappedAwardLedger
   completedWeekAwards: WrappedAwardLedger
   babbelaarWords: BabbelaarWordConfirmations
+  nightOwlOvernight: Readonly<Record<string, readonly string[]>>
   comebackWinners: ComebackConfirmations
   memberships: MembershipHistory
   membershipRevision: string
@@ -159,10 +191,8 @@ export function decodeWrappedAwardFile(raw: unknown): {
       return [[id, Object.fromEntries(members)] as const]
     }))
     : {}
-  const babbelaarWords: BabbelaarWordConfirmations = isObject(raw.babbelaarWords)
-    ? Object.fromEntries(Object.entries(raw.babbelaarWords).flatMap(([id, logins]) =>
-      isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
-    : {}
+  const babbelaarWords = decodeAwardWinners(raw.babbelaarWords)
+  const nightOwlOvernight = decodeAwardWinners(raw.nightOwlOvernight)
   const comebackWinners: ComebackConfirmations = isObject(raw.comebackWinners)
     ? Object.fromEntries(Object.entries(raw.comebackWinners).flatMap(([id, result]) => {
       if (!isWrappedWeekId(id) || !isObject(result)) return []
@@ -179,8 +209,9 @@ export function decodeWrappedAwardFile(raw: unknown): {
   const memberships = decodeMemberships(raw.memberships)
   const legacyWeeks = Object.fromEntries(Object.entries(weeks).filter(([id]) => !usesCompletedWrappedSessions(id)))
   const legacyBabbelaar = Object.fromEntries(Object.entries(babbelaarWords).filter(([id]) => !usesCompletedWrappedSessions(id)))
-  return { raw, weeks, completedWeekAwards, babbelaarWords, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
-    confirmed: confirmedComebacks({ ...confirmedWrappedAwards(legacyWeeks, legacyBabbelaar), ...completedWeekAwards }, comebackWinners, memberships) }
+  const completed = confirmedAwardsForRule(completedWeekAwards, nightOwlOvernight, 'nightOwl', FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID)
+  return { raw, weeks, completedWeekAwards, babbelaarWords, nightOwlOvernight, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
+    confirmed: confirmedComebacks({ ...confirmedWrappedAwards(legacyWeeks, legacyBabbelaar), ...completed }, comebackWinners, memberships) }
 }
 
 /**

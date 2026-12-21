@@ -5,7 +5,7 @@ import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import type { WrappedTrophyAward } from '../../domain/weeklyWrapped'
 import { WRAPPED_AWARDS, type WrappedAwardId } from '../../domain/wrappedAwardIds'
 import { useI18n } from '../../i18n'
-import { doorzetterIcon, wrappedAwardCopy } from './wrappedCopy'
+import { awardCopyForWeek, doorzetterIcon, wrappedAwardCopy } from './wrappedCopy'
 import { formattedAward } from './wrappedFormatting'
 import './wrappedTrophies.css'
 
@@ -18,8 +18,10 @@ const appearances: Record<WrappedAwardId, readonly [IconName, string]> = {
 }
 type Project = (id: string) => { name: string } | undefined
 
-function Trophy({ award, zone, project, nameOfWinner }: { award: WrappedTrophyAward; zone: string; project: Project; nameOfWinner: string }) {
-  const { name, stat, rule } = wrappedAwardCopy[award.id]
+function Trophy({ award, weekId, zone, project, nameOfWinner }: {
+  award: WrappedTrophyAward; weekId: string | undefined; zone: string; project: Project; nameOfWinner: string
+}) {
+  const { name, stat, rule } = awardCopyForWeek(award.id, weekId)
   const winner = award.winner
   const result = winner.score === undefined ? undefined
     : formattedAward({ id: award.id, winner: { ...winner, score: winner.score } }, zone, (id) => project(id)?.name)
@@ -34,11 +36,11 @@ function Trophy({ award, zone, project, nameOfWinner }: { award: WrappedTrophyAw
   </>
 }
 
-export const WrappedTrophies = memo(function WrappedTrophies({ awards, zone, project, nameOfWinner }: {
-  awards: readonly WrappedTrophyAward[]; zone: string; project: Project; nameOfWinner: string
+export const WrappedTrophies = memo(function WrappedTrophies({ awards, weekId, zone, project, nameOfWinner }: {
+  awards: readonly WrappedTrophyAward[]; weekId: string | undefined; zone: string; project: Project; nameOfWinner: string
 }) {
   return <div className="wrapped-trophies" lang="nl">
-    {awards.map((award) => <Trophy key={award.id} award={award} zone={zone} project={project} nameOfWinner={nameOfWinner} />)}
+    {awards.map((award) => <Trophy key={award.id} award={award} weekId={weekId} zone={zone} project={project} nameOfWinner={nameOfWinner} />)}
   </div>
 })
 

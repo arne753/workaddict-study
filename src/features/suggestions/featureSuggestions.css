@@ -1,0 +1,142 @@
+.feature-suggestions {
+  margin-block-start: 16px;
+}
+
+.feature-suggestions-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.feature-suggestions-head h2 {
+  margin: 0;
+  font-size: .95rem;
+}
+
+.feature-suggest.btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: .83rem;
+}
+
+.feature-suggest[aria-disabled='true'] {
+  opacity: .6;
+  cursor: default;
+}
+
+.feature-suggestions-list,
+.feature-suggestion-names {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.feature-suggestions-list {
+  margin-block-start: 6px;
+}
+
+.feature-suggestion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+  border-block-start: 1px solid var(--border);
+  padding-block: 9px;
+}
+
+.feature-suggestion-copy {
+  overflow-wrap: anywhere;
+}
+
+.feature-suggestion-copy h3,
+.feature-suggestion-copy p {
+  margin: 0;
+  font-size: .87rem;
+}
+
+.feature-suggestion-copy .feature-suggestion-author {
+  font-size: .76rem;
+}
+
+.feature-suggestion-copy .feature-suggestion-description {
+  margin-block-start: 3px;
+  white-space: pre-wrap;
+}
+
+.feature-suggestion-actions,
+.feature-suggestion-owner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.feature-reaction {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.feature-reaction[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.feature-reaction button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  min-height: 32px;
+  min-width: 26px;
+  padding: 2px 5px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.feature-reaction button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.feature-reaction .feature-react {
+  min-width: 30px;
+}
+
+.feature-reaction .feature-count {
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.feature-suggestion-owner {
+  margin-inline-start: 2px;
+}
+
+.feature-suggestion-owner .btn.icon {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px;
+}
+
+.feature-suggestion-voters {
+  max-height: min(45dvh, 220px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.feature-suggestion-form label {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 10px;
+}
+
+.feature-suggestion-form textarea {
+  resize: vertical;
+}
+
+@media (max-width: 620px) {
+  .feature-suggestion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

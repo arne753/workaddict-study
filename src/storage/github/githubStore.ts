@@ -165,8 +165,8 @@ export class GitHubFileStore implements FileStore {
     return this.tree
   }
 
-  async listFilesAtCurrentHead(): Promise<Map<string, string>> {
-    const commit = await this.fetchHead()
+  async listFilesAtCurrentHead(separateRequest = false): Promise<Map<string, string>> {
+    const commit = await this.fetchHead(separateRequest)
     return commit ? this.treeAt(commit) : new Map()
   }
 
@@ -183,11 +183,12 @@ export class GitHubFileStore implements FileStore {
     return pending
   }
 
-  private async fetchHead(): Promise<string | null> {
+  private async fetchHead(separateRequest = false): Promise<string | null> {
     try {
-      const ref = await this.opts.client.getConditional<RefResponse>(
-        `${this.base}/git/ref/heads/${encodeURIComponent(this.opts.branch)}`,
-      )
+      const path = `${this.base}/git/ref/heads/${encodeURIComponent(this.opts.branch)}`
+      const ref = await (separateRequest
+        ? this.opts.client.request<RefResponse>('GET', path, undefined, true)
+        : this.opts.client.getConditional<RefResponse>(path))
       const observed = ref.object.sha
       const written = this.recentWrite
       if (written && Date.now() < written.until && written.parents.has(observed)) return written.sha

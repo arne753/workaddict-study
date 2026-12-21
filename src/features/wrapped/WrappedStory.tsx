@@ -66,6 +66,7 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const recalculating = !recap && analysis !== undefined
   const provisional = recap?.availability === 'provisional'
   const verifying = provisional && (!verified || week.key === latest.key || wrappedWeekId(week) === WRAPPED_RECOVERY_WEEK_ID)
+  const navigationPending = recalculating || verifying
   const slides = storySlides(verifying ? null : recap)
   const index = Math.max(0, slides.indexOf(requestedSlide))
   const slide = slides[index] ?? 'welcome'
@@ -214,8 +215,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
     <footer className="wrapped-navigation">
       <button className="wrapped-button" type="button" disabled={!index} onClick={() => move(-1)}>{copy.back}</button>
       <span aria-live="polite">{position}</span>
-      {recalculating || index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button"
-        disabled={recalculating} onClick={() => move(1)}>{copy.next}</button>
+      {navigationPending || index + 1 < slides.length ? <button className="wrapped-button wrapped-primary" type="button"
+        disabled={navigationPending} onClick={() => move(1)}>{copy.next}</button>
         : <button className="wrapped-button wrapped-primary" type="button" onClick={onClose}>{copy.done}</button>}
     </footer>
   </dialog>

@@ -13,6 +13,7 @@ import type { WrappedOpeningProof, WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import type { WrappedTrophyAward } from '../domain/weeklyWrapped'
 import type { MembershipHistory } from '../domain/comeback'
+import type { FeatureSuggestion, SuggestionReaction } from '../domain/featureSuggestions'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
@@ -61,11 +62,17 @@ export interface StudyHistorySnapshot {
   preferenceRevision?: string
   wrappedAwardsRevision?: string
   displayNameRevision?: string
+  featureSuggestionsRevision?: string
 }
 
 export interface StudyTimerSnapshot {
   timers: RunningTimer[]
   timerRevision: string
+}
+
+export interface FeatureSuggestionsSnapshot {
+  active: FeatureSuggestion[]
+  revision: string
 }
 
 export interface PersonalPreferences {
@@ -91,6 +98,10 @@ export interface StorageAdapter {
 
   getCurrentUser(): Promise<Member>
   listMembers(): Promise<Member[]>
+  getFeatureSuggestions(fresh?: boolean): Promise<FeatureSuggestionsSnapshot>
+  addFeatureSuggestion(name: string, description: string): Promise<FeatureSuggestion[]>
+  setFeatureSuggestionVote(id: string, vote: SuggestionReaction | null): Promise<FeatureSuggestion[]>
+  closeFeatureSuggestion(id: string, reason: 'complete' | 'delete'): Promise<FeatureSuggestion[]>
 
   /** The current user's effective role and owner status (owners = repository admins). */
   getAccess(): Promise<Access>
@@ -215,7 +226,7 @@ export interface ImportData {
 export interface FileStore {
   /** Snapshot of all file paths → content version (blob SHA). */
   listFiles(fresh?: boolean): Promise<Map<string, string>>
-  listFilesAtCurrentHead?(): Promise<Map<string, string>>
+  listFilesAtCurrentHead?(separateRequest?: boolean): Promise<Map<string, string>>
   listTimerFiles?(): Promise<Map<string, string>>
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>

@@ -100,6 +100,23 @@ describe('completed workspace weeks', () => {
     expect(studySnapshot([crossesEnd]).sessions[0]!.end - studySnapshot([crossesEnd]).sessions[0]!.start).toBe(21 * HOUR_MS)
   })
 
+  it('counts overnight and partial local hours for De Nachtuil starting with W52 and keeps De Vroege Vogel at 05:00', () => {
+    const now = Date.parse('2026-12-28T06:00:00Z')
+    const w51 = wrappedWeekFromId('2026-W51', BRUSSELS)!
+    const w52 = wrappedWeekFromId('2026-W52', BRUSSELS)!
+    const entries = [study('archive-only', ANCHOR, .5), ...[16, 23].flatMap((day) => [
+      study('overnight', `2026-12-${day}T18:30:00Z`, 10), // 19:30–05:30 local
+      study('evening', `2026-12-${day}T19:00:00Z`, 3.5),
+      study('morning', `2026-12-${day + 1}T04:00:00Z`, 2), // exactly 05:00 local
+    ])]
+    const input = { entries, now, zone: BRUSSELS }
+    expect(recap({ ...input, week: w52, now: now - 1 })).toMatchObject({ availability: 'unavailable', awards: [] })
+    expect(winner(recap({ ...input, week: w51 }), 'nightOwl')).toMatchObject({ login: 'overnight', score: 4 * HOUR_MS })
+    const current = recap({ ...input, week: w52 })
+    expect(winner(current, 'nightOwl')).toMatchObject({ login: 'overnight', score: 9 * HOUR_MS })
+    expect(winner(current, 'earlyBird')).toMatchObject({ login: 'morning', score: 2 * HOUR_MS })
+  })
+
   it('excludes future activity and refuses to generate an unavailable recap', () => {
     const entry = study('grind', '2026-12-14T19:00:00Z', 12, 'future')
     const entries = [...archive, entry]

@@ -545,6 +545,9 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
     append({ id: `w52-${login}`, login, start, end: until, description, projectId: 'synthetic-subject', tagIds: [],
       createdAt: start, updatedAt: until })
   }
+  const nightStart = '2026-12-23T22:30:00Z', nightEnd = '2026-12-24T02:30:00Z'
+  append({ id: 'w52-overnight', login: 'student-2', start: nightStart, end: nightEnd, description: '',
+    projectId: 'synthetic-subject', tagIds: [], createdAt: nightStart, updatedAt: nightEnd })
   const crossing = ['student-3', 'student-4'].map((login) => ({ id: `crossing-${login}`, login, start: '2026-12-26T14:00:00Z',
     description: 'this crossing timer has more words than either completed session', projectId: 'synthetic-subject', tagIds: [] }))
   for (const timer of [...crossing, { ...crossing[0], id: 'monday-timer', login: 'student-2', start: '2026-12-28T00:00:00Z' }]) {
@@ -576,6 +579,13 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       }
       assert.ok(api.json(path)?.completedWeekViews?.[week], `${login} recorded a verified opening`)
     }
+    const nightOwl = storyAward(story, 'nightOwl')
+    for (let step = 0; step < 24 && !await nightOwl.isVisible(); step++) {
+      await story.getByRole('button', { name: NEXT, exact: true }).click()
+    }
+    assert.match(await nightOwl.innerText(), /student-2/i)
+    assert.match(await nightOwl.innerText(), /tussen 20\.00 en 05\.00 uur/)
+    assert.equal(await nightOwl.locator('.wrapped-award-stat').innerText(), '4:00')
     const award = storyAward(story, 'babbelaar')
     for (let step = 0; step < 24 && !await award.isVisible(); step++) {
       await story.getByRole('button', { name: NEXT, exact: true }).click()
@@ -614,15 +624,73 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       await arrive(winner.page, 'Dashboard', true, api, false)
       await showBabbelaar(winner.page, freshButton(winner.page), 'student-2')
       await dashboardAward(winner.page, 'De Babbelaar').waitFor()
+      await dashboardAward(winner.page, 'De Nachtuil').hover()
+      await winner.page.getByRole('tooltip').filter({ hasText: /tussen 20\.00 en 05\.00 uur/ }).waitFor()
       assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'babbelaar').length, 1)
+      assert.deepEqual(api.json(ledger).nightOwlOvernight[week], ['student-2'])
       const saved = api.files.get(ledger).sha
       await winner.page.reload()
       await replayButton(winner.page).waitFor()
       await dashboardAward(winner.page, 'De Babbelaar').waitFor()
       assert.equal(api.files.get(ledger).sha, saved)
     } finally { await winner.context.close() }
+
+    const archivedWeek = '2026-W53'
+    const archivedStart = '2026-12-30T22:30:00Z', archivedEnd = '2026-12-31T02:30:00Z'
+    append({ id: 'w53-overnight', login: 'student-2', start: archivedStart, end: archivedEnd, description: '',
+      projectId: 'synthetic-subject', tagIds: [], createdAt: archivedStart, updatedAt: archivedEnd })
+    const pref = 'preferences/student-2.json'
+    const currentPrefs = api.json(pref)
+    api.putRaw(pref, JSON.stringify({ ...currentPrefs, completedWeekViews: {
+      ...currentPrefs.completedWeekViews, [archivedWeek]: '2027-01-04T06:00:00.000Z',
+    } }))
+    const currentLedger = api.json(ledger)
+    api.putRaw(ledger, JSON.stringify({ ...currentLedger, completedWeekAwards: {
+      ...currentLedger.completedWeekAwards, [archivedWeek]: { 'student-1': ['nightOwl'] },
+    } }))
+    await page.evaluate((time) => window.setW52ReleaseClock(time), Date.parse('2027-01-11T06:00:00Z'))
+    await page.reload()
+    await page.locator('.wrapped-entry').click()
+    const archive = storyFor(page)
+    await archive.getByRole('button', { name: ARCHIVE, exact: true }).click()
+    let releaseOpening
+    const heldOpening = new Promise((resolve) => { releaseOpening = resolve })
+    const fetch = api.fetch
+    let failedRecovery = false
+    api.fetch = async (url, init) => {
+      if (init?.method === 'POST' && new URL(String(url)).pathname.endsWith('/git/commits')) {
+        const { message } = JSON.parse(String(init.body))
+        if (message === 'preferences: record Weekly Wrapped openings') await heldOpening
+        if (message === 'wrapped: confirm overnight trophy from an existing opening' && !failedRecovery) {
+          failedRecovery = true
+          return new Response(JSON.stringify({ message: 'Simulated recovery failure' }), { status: 503 })
+        }
+      }
+      return fetch(url, init)
+    }
+    try {
+      await Promise.all([
+        page.waitForResponse((response) => response.status() === 503 && new URL(response.url()).pathname.endsWith('/git/commits')),
+        archive.getByRole('button', { name: 'Oudere week' }).click(),
+      ])
+      await archive.and(page.locator('[data-recap-availability="ready"]')).waitFor()
+      assert.equal(Number(await archive.getAttribute('data-week-start')), Date.parse('2026-12-27T23:00:00Z'))
+      assert.equal(api.json(ledger).nightOwlOvernight?.[archivedWeek], undefined)
+      assert.equal(api.json('preferences/student-1.json').completedWeekViews?.[archivedWeek], undefined)
+      await archive.getByRole('button', { name: 'Sluiten', exact: true }).click()
+      await archive.waitFor({ state: 'hidden' })
+    } finally {
+      releaseOpening()
+      api.fetch = fetch
+    }
+    for (let attempt = 0; attempt < 30 && !api.json(ledger).nightOwlOvernight?.[archivedWeek]; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    assert.deepEqual(api.json(ledger).nightOwlOvernight[archivedWeek], ['student-2'])
+    assert.deepEqual(api.json(ledger).completedWeekAwards[archivedWeek], { 'student-1': ['nightOwl'] })
+    assert.ok(api.json('preferences/student-1.json').completedWeekViews[archivedWeek])
   } finally { await observer.context.close() }
-  console.log('W52 publishes at 07:00 with crossing timers, excludes their saved sessions, and distributes awards once per opening.')
+  console.log('W52 publishes at 07:00, scores De Nachtuil overnight, excludes crossing timers, and distributes awards once per opening.')
 }
 
 async function verifyStudyW51Recovery({ fixture, visit, arrive }) {

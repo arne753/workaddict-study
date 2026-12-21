@@ -4,7 +4,8 @@ import { HOUR_MS } from '../../domain/studyAnalytics'
 import { formatHM } from '../../domain/time'
 import { format } from '../../domain/zoned'
 import type { WeeklyWrapped, WrappedAward } from '../../domain/weeklyWrapped'
-import { doorzetterIcon, wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
+import { wrappedWeekId } from '../../domain/wrappedWeek'
+import { awardCopyForWeek, doorzetterIcon, wrappedCopy as copy } from './wrappedCopy'
 import { Icon } from '../../components/Icon'
 import { formattedAward, formattedChange, wrappedPercent } from './wrappedFormatting'
 import { awardScene, type WrappedSlide } from './wrappedSlides'
@@ -37,12 +38,12 @@ function Bars({ rows }: { rows: { label: string; value: string; share: number; c
   </li>)}</ul>
 }
 
-function AwardScene({ award, login, zone, project, display }: {
-  award: WrappedAward; login: string; zone: string; project: ProjectLookUp; display: (login: string) => string
+function AwardScene({ award, weekId, login, zone, project, display }: {
+  award: WrappedAward; weekId: string; login: string; zone: string; project: ProjectLookUp; display: (login: string) => string
 }) {
   const { winner } = award
   const own = winner.login === login
-  const { name, rule, stat } = wrappedAwardCopy[award.id]
+  const { name, rule, stat } = awardCopyForWeek(award.id, weekId)
   const icon = award.id === 'babbelaar' ? 'message' : award.id === 'doorzetter' ? doorzetterIcon : undefined
   const { score, detail } = formattedAward(award, zone, (id) => project(id).name)
   return <div className="wrapped-award" data-award={award.id}>
@@ -179,7 +180,7 @@ export function WrappedScenes({ slide, recap, login, zone, dates, project, displ
     }
     default: {
       const award = recap.awards.find(({ id }) => awardScene(id) === slide)
-      return verified && award ? <AwardScene award={award} login={login} zone={zone} project={project} display={display} /> : null
+      return verified && award ? <AwardScene award={award} weekId={wrappedWeekId(recap.week)} login={login} zone={zone} project={project} display={display} /> : null
     }
   }
 }

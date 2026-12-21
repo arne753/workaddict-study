@@ -4,7 +4,7 @@ import type { Workspace } from '../../domain/types'
 import type { WrappedTrophyAward } from '../../domain/weeklyWrapped'
 import { addWrappedAwards, lifetimeTrophyCounts, type LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import { FIRST_COMEBACK_MEMBERSHIP_WEEK } from '../../domain/comeback'
-import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../../domain/wrappedAwardIds'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID, FIRST_WORDS_AND_DOORZETTER_WEEK_ID } from '../../domain/wrappedAwardIds'
 import { publishedStudyWeek, usesCompletedWrappedSessions, WRAPPED_RECOVERY_WEEK_ID, wrappedTimerSignature, wrappedWeekFromId, wrappedWeekId, type WrappedWeek } from '../../domain/wrappedWeek'
 import { isStorageError } from '../../storage/errors'
 import type { WrappedTrophySnapshot } from '../../storage/types'
@@ -43,7 +43,8 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   historyBlocked: boolean
   unauthorized: boolean
   paused: boolean
-  children: (trophies?: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => ReactNode
+  children: (trophies: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime: ReadonlyMap<string, LifetimeTrophyCounts> | undefined,
+    weekId: string) => ReactNode
 }) {
   const { adapter, user } = useSessionData()
   const cache = useQueryClient()
@@ -106,11 +107,21 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   }
   const verified = verifiedFor(week)
   const recoveryWeek = useMemo(() => wrappedWeekFromId(WRAPPED_RECOVERY_WEEK_ID, zone)!, [zone])
+  const overnightWeek = useMemo(() => wrappedWeekFromId(FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID, zone)!, [zone])
   const recoveryTimers = recapTimers && wrappedTimerSignature(recapTimers.timers, recoveryWeek.end)
+  const recoverW51 = weekId > WRAPPED_RECOVERY_WEEK_ID && verifiedFor(recoveryWeek)
+  const recoverW52 = weekId > FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID && verifiedFor(overnightWeek)
   const { data: recovered } = useQuery({
-    queryKey: ['wrapped-recovery', zone, history.historyRevision, history.preferenceRevision, history.wrappedAwardsRevision, rosterRevision, recoveryTimers],
-    queryFn: () => adapter.getWrappedTrophies(true, undefined, WRAPPED_RECOVERY_WEEK_ID),
-    enabled: weekId > WRAPPED_RECOVERY_WEEK_ID && !adapter.readOnly && verifiedFor(recoveryWeek),
+    queryKey: ['wrapped-recovery', zone, history.historyRevision, history.preferenceRevision, history.wrappedAwardsRevision, rosterRevision,
+      recoveryTimers, recoverW51, recoverW52],
+    queryFn: async () => {
+      const w51 = recoverW51 ? await adapter.getWrappedTrophies(true, undefined, WRAPPED_RECOVERY_WEEK_ID) : undefined
+      if (w51?.confirmedAwards || w51?.confirmationPending) return w51
+      const w52 = recoverW52 ? await adapter.getWrappedTrophies(true, undefined, FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID) : undefined
+      if (w52?.confirmedAwards || w52?.confirmationPending) return w52
+      return w51 === null || w52 === null ? null : w52 ?? w51 ?? null
+    },
+    enabled: !adapter.readOnly && (recoverW51 || recoverW52),
     staleTime: Infinity, retry: false,
     refetchInterval: ({ state }) => !accessDenied(state.error) &&
       (state.data === null || state.data?.confirmationPending || state.status === 'error') ? 30_000 : false,
@@ -198,6 +209,6 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
       timers={recapTimers?.timers} verifiedFor={verifiedFor}
       waiting={!unauthorized && !dataProblem && (history.isPending || history.isError || paused)}
       eligibleMembers={eligibleMembers} memberships={awardHistory?.memberships} />
-    {children(trophies, lifetime)}
+    {children(trophies, lifetime, weekId)}
   </>
 })

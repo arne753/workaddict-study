@@ -24,7 +24,7 @@ import type {
   TimeEntry,
   Workspace,
 } from '../../domain/types'
-import type { StorageAdapter, StudyHistorySnapshot, StudyTimerSnapshot, TimerFields, TimerPatch, TimerTarget } from '../../storage'
+import type { FeatureSuggestionsSnapshot, StorageAdapter, StudyHistorySnapshot, StudyTimerSnapshot, TimerFields, TimerPatch, TimerTarget } from '../../storage'
 import { StorageError } from '../../storage/errors'
 
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
@@ -46,6 +46,7 @@ export const keys = {
   teamTimerTransition: ['team-timer', 'transition'] as const,
   timerSync: ['timer-sync'] as const,
   dashboardDiagnostics: ['dashboard-diagnostics'] as const,
+  featureSuggestions: ['feature-suggestions'] as const,
   syncDiagnostics: ['sync-diagnostics'] as const,
   studyTimerSnapshot: ['study-timer-snapshot'] as const,
   access: ['access'] as const,
@@ -107,15 +108,20 @@ const studyTimerEpochs = new WeakMap<QueryClient, number>()
 const confirmedTimerPolls = new WeakMap<QueryClient, Pick<RunningTimer, 'login' | 'id' | 'start'>[]>()
 const studyTimerDisappearances = new WeakMap<QueryClient, ReadonlyMap<number, number>>()
 
-const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
+const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient, observeSuggestions = false) => ({
   queryKey: keys.entriesAll,
   structuralSharing: !weeklyWrappedEnabled,
   queryFn: async (): Promise<ConfirmedStudyHistory> => {
-    if (!weeklyWrappedEnabled) return { entries: await adapter.listAllEntries() }
-    const observed = cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot)
+    if (!weeklyWrappedEnabled && !observeSuggestions) return { entries: await adapter.listAllEntries() }
+    const observed = weeklyWrappedEnabled ? cache.getQueryData<ObservedStudyTimers>(keys.studyTimerSnapshot) : undefined
     const cached = cache.getQueryData<ConfirmedStudyHistory>(keys.entriesAll)
     const fresh = !!observed && (cached?.timerRevision !== observed.timerRevision || cached?.timerEpoch !== observed.timerEpoch)
     const history = await adapter.listStudyHistory(fresh)
+    const board = cache.getQueryState<FeatureSuggestionsSnapshot>(keys.featureSuggestions)
+    if (board && history.featureSuggestionsRevision !== undefined &&
+        (board.status === 'error' || board.data?.revision !== history.featureSuggestionsRevision)) {
+      void cache.invalidateQueries({ queryKey: keys.featureSuggestions })
+    }
     if (cached?.displayNameRevision !== undefined && cached.displayNameRevision !== history.displayNameRevision) {
       void cache.invalidateQueries({ queryKey: keys.members })
       void cache.invalidateQueries({ queryKey: keys.roles })
@@ -125,11 +131,15 @@ const allEntriesQuery = (adapter: StorageAdapter, cache: QueryClient) => ({
 })
 
 /** Every entry of every member. `enabled: false` only reads what is already cached. */
-export function useAllEntries({ enabled = true, live = false }: { enabled?: boolean; live?: boolean } = {}) {
+export function useAllEntries({ enabled = true, live = false, observeSuggestions = false }: {
+  enabled?: boolean
+  live?: boolean
+  observeSuggestions?: boolean
+} = {}) {
   const { adapter } = useSessionData()
   const cache = useQueryClient()
   const query = useQuery({
-    ...allEntriesQuery(adapter, cache), enabled,
+    ...allEntriesQuery(adapter, cache, observeSuggestions), enabled,
     refetchInterval: live
       ? (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS)
       : false,

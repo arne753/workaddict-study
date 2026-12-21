@@ -128,8 +128,32 @@ export async function verifyStudyMobile({ FakeGitHub, visit, origin, device }) {
           await observer.page.getByRole('button', { name: 'De Achtervolger', exact: true }).waitFor()
           const publicAward = observer.page.getByRole('button', { name: 'De Babbelaar', exact: true })
           assert.equal(await publicAward.count(), 0, 'The Worker cannot see the unopened award even after other trophies load')
-          await button('Bekijk mijn Wrapped').tap()
-          const story = page.locator('.wrapped-dialog[data-recap-ready="true"]')
+          // Hold the opening's ledger refresh to exercise the action under a pending tap.
+          let releaseLedger
+          const heldLedger = new Promise((resolve) => { releaseLedger = resolve })
+          const ledgerPath = 'wrapped/awards.json'
+          const isLedgerRead = (method, path) => method === 'GET' &&
+            path.endsWith(`/git/blobs/${api.files.get(ledgerPath)?.sha}`) &&
+            api.json(ledgerPath)?.babbelaarWords?.['2026-W51']?.includes(manager)
+          api.waitForRequest = async (method, path) => {
+            if (isLedgerRead(method, path)) await heldLedger
+          }
+          const dialog = page.locator('.wrapped-dialog')
+          try {
+            await Promise.all([
+              page.waitForRequest((request) => isLedgerRead(request.method(), new URL(request.url()).pathname)),
+              button('Bekijk mijn Wrapped').tap(),
+            ])
+            const verifying = dialog.and(page.locator('[data-recap-availability="provisional"]'))
+            await verifying.waitFor()
+            assert.equal(await verifying.getByRole('button', { name: 'Gereed', exact: true }).count(), 0)
+            const pendingNext = verifying.getByRole('button', { name: 'Volgende', exact: true })
+            assert.equal(await pendingNext.isDisabled(), true)
+          } finally {
+            releaseLedger()
+            delete api.waitForRequest
+          }
+          const story = dialog.and(page.locator('[data-recap-availability="ready"]'))
           await story.waitFor()
           const award = story.locator('[data-award="babbelaar"]')
           const next = story.getByRole('button', { name: 'Volgende', exact: true })

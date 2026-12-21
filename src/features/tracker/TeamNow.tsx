@@ -57,6 +57,7 @@ import { tokenKind } from '../auth/session'
 import { messagingPreviewMode, sessionMessagingClient } from '../messaging/client'
 import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
 import { memberName } from '../../domain/displayName'
+import { FeatureSuggestions } from '../suggestions/FeatureSuggestions'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -89,7 +90,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   const lookups = useLookups()
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
   const timers = useTimers()
-  const history = useAllEntries({ live: true })
+  const history = useAllEntries({ live: true, observeSuggestions: showPageHeader })
   const lastSync = useLastTimerSync()
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
@@ -153,7 +154,8 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     if (ok) discard.mutate({ login: timer.login, timerId: timer.id })
   }
 
-  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => (
+  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>,
+    trophyWeekId?: string) => (
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
@@ -213,6 +215,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
               project={lookups.project}
               trophies={trophies?.get(row.member.login.toLowerCase())}
               lifetime={lifetime?.get(row.member.login.toLowerCase())}
+              trophyWeekId={trophyWeekId}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
               message={messages?.member(row.member.login, memberName(row.member))}
               onStop={setStopping}
@@ -267,6 +270,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
             isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
           {renderTable}</DashboardWrapped>
       : renderTable()}
+    {showPageHeader && <FeatureSuggestions members={members} owner={access.owner && !access.isError} />}
     </>
   )
 }
@@ -282,6 +286,7 @@ function TeamNowRow({
   project,
   trophies,
   lifetime,
+  trophyWeekId,
   trophyZone,
   message,
   onStop,
@@ -297,6 +302,7 @@ function TeamNowRow({
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
   trophies?: readonly WrappedTrophyAward[]
   lifetime?: LifetimeTrophyCounts
+  trophyWeekId?: string
   trophyZone: string
   message?: ReactNode
   onStop: (timer: RunningTimer) => void
@@ -318,7 +324,7 @@ function TeamNowRow({
               {own && <span className="small muted">{t('study.you')}</span>}
               {message}
             </div>
-            {trophies && <WrappedTrophies awards={trophies} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
+            {trophies && <WrappedTrophies awards={trophies} weekId={trophyWeekId} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
           </div>
         </div>
       </th>
