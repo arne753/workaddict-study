@@ -2,6 +2,7 @@ import { memo, useCallback, useId, useRef, useState } from 'react'
 import { Spinner } from '../../components/bits'
 import type { MembershipHistory } from '../../domain/comeback'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
+import type { WrappedWeek } from '../../domain/wrappedWeek'
 import { useSessionData } from '../auth/AuthContext'
 import type { useWrappedViewed } from './useWrappedViewed'
 import { wrappedCopy as copy } from './wrappedCopy'
@@ -9,19 +10,19 @@ import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
 
-export default memo(function WrappedEntry({ zone, workspace, entries, timers, verified, waiting, view, eligibleMembers, memberships }: {
+export default memo(function WrappedEntry({ zone, workspace, entries, timers, verifiedFor, waiting, view, eligibleMembers, memberships }: {
   zone: string; workspace: Workspace; entries: readonly TimeEntry[] | undefined
-  timers: readonly RunningTimer[] | undefined; verified: boolean; waiting: boolean
+  timers: readonly RunningTimer[] | undefined; verifiedFor: (week: WrappedWeek) => boolean; waiting: boolean
   view: ReturnType<typeof useWrappedViewed>
   eligibleMembers?: ReadonlySet<string>
   memberships?: MembershipHistory
 }) {
   const { user } = useSessionData()
-  const { seenKey, unread, sync, syncFailed, noteOpened, retry } = view
+  const { seenKey, entryWeekId, unread, sync, syncFailed, noteOpened, retry } = view
   const privacy = useId()
   const banner = useId()
   const description = [unread && `${banner}-title ${banner}-hint`, sync && privacy].filter(Boolean).join(' ')
-  const [dialog, setDialog] = useState<{ preference: string; at: number; Story: LoadedStory }>()
+  const [dialog, setDialog] = useState<{ preference: string; at: number; weekId: string; Story: LoadedStory }>()
   const pending = useRef(false)
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -32,7 +33,7 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
     setOpening(true)
     setFailed(false)
     const at = Date.now()
-    void import('./WrappedStory').then((module) => setDialog({ preference: seenKey, at, Story: module.default }))
+    void import('./WrappedStory').then((module) => setDialog({ preference: seenKey, at, weekId: entryWeekId, Story: module.default }))
       .catch(() => setFailed(true)).finally(() => { pending.current = false; setOpening(false) })
   }
   return <div className="wrapped-launcher" lang="nl">
@@ -59,7 +60,7 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
     {opening && <Spinner label={copy.opening} />}
     {failed && <p className="small muted" role="status">{copy.openingFailed}</p>}
     {dialog?.preference === seenKey && <dialog.Story login={user.login} workspace={workspace} entries={entries} timers={timers}
-      now={dialog.at} zone={zone} verified={verified} waiting={waiting} eligibleMembers={eligibleMembers} memberships={memberships}
+      now={dialog.at} weekId={dialog.weekId} zone={zone} verifiedFor={verifiedFor} waiting={waiting} eligibleMembers={eligibleMembers} memberships={memberships}
       onClose={close} onOpen={noteOpened} />}
   </div>
 })

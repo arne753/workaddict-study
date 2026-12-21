@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Weekly Wrapped W51 reissue — December 21, 2026
+
+- Verification compares timers that overlap the selected week and reconciles history after a crossing timer stops. The first saved session in W51 can start midweek. Complete history for the selected week can publish even when there is too little prior history for comparisons.
+- The optional `wrappedVerifiedViewsV2` preference and `verifiedWeeksV2` trophy ledger fields record a verified opening and its grants in one guarded branch update. W51 opens again for legacy viewers. The upgraded Dashboard counts the versioned grants from W51 onward and continues to count confirmed trophies from earlier weeks.
+- Older browsers preserve the new fields when writing preferences or trophies. Any W51 ledger entry without a verified grant is still on disk. A production audit of those entries requires separate owner authorization for the named private repository.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - The renamed De Vroege Vogel and De Nachtuil retain their award IDs. Comeback's December 14–20 eligibility uses verified membership timestamps from the existing branch-local award file. An unknown date excludes the candidate until the owner can verify it.

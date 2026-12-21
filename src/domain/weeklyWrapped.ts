@@ -8,12 +8,17 @@ import {
 } from './studyAnalytics'
 import type { RunningTimer, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
-import { completedStudyWeek, publishedStudyWeek, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
+import { completedStudyWeek, publishedStudyWeek, requiresVerifiedWrappedView, WRAPPED_REISSUE_WEEK, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 import { scoreDoorzetter } from './doorzetter'
 import { eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from './comeback'
 
 export { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+
+export interface WrappedTrophyAward {
+  id: WrappedAwardId
+  winner: Omit<WrappedWinner, 'score'> & { score?: number }
+}
 
 export interface WrappedRank {
   readonly login: string
@@ -403,18 +408,24 @@ function recapMeasurements({ entries, timers, now, zone, week, verified }: Wrapp
   const previous = validWeek ? withLiveWeek(historicalWeek(entries, old, zone), previousLive, old, zone) : measureWeek([], old, [], zone)
   const withinCoverage = archive.first !== null && week.end > archive.first
   const priorAvailable = archive.reliableStart !== null && old.start >= archive.reliableStart
+  const weekId = wrappedWeekId(week)
   const provisional = !verified || currentLive.length > 0 || previousLive.length > 0 ||
-    (archive.reliableStart !== null && week.start < archive.reliableStart)
-  const availability = !validWeek || (!withinCoverage && !currentLive.length && week.key !== latest.key) ? 'unavailable'
+    (!requiresVerifiedWrappedView(weekId) && archive.reliableStart !== null && week.start < archive.reliableStart)
+  const availability = !validWeek || (!withinCoverage && !currentLive.length && week.key !== latest.key && weekId !== WRAPPED_REISSUE_WEEK) ? 'unavailable'
     : provisional ? 'provisional' : !current.team.ms && !current.completed.size ? 'empty' : 'ready'
   return { archive, current, previous, priorAvailable, availability } as const
 }
 export function weeklyWrappedAwards(input: WrappedInput) {
-  if (!input.verified) return noAwards
+  return verifiedWeeklyWrappedAwards(input) ?? noAwards
+}
+
+export function verifiedWeeklyWrappedAwards(input: WrappedInput): readonly WrappedAward[] | null {
+  if (!input.verified) return null
   const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
+  if (availability === 'empty') return noAwards
   return availability === 'ready'
     ? awardsFor(current, previous, archive, input.week, priorAvailable, input.eligibleMembers, input.memberships)
-    : noAwards
+    : null
 }
 export function weeklyWrapped(input: WrappedInput & { login: string }) {
   const { entries, login, zone, week } = input
@@ -448,7 +459,7 @@ export function weeklyWrapped(input: WrappedInput & { login: string }) {
     personal: { ms: own.ms, sessions: own.count, activeDays: own.days.size, previous: priorMs, projects: ownProjects, rhythm,
       records: eligible && own.ms ? personalRecords(own, ownProjects, history, projectHistory(archive, entries, login, zone), login) : [],
       rank, priorRank, progression, rivals, gap: Number.isFinite(gap) ? gap : null,
-      awards: awards.filter((award) => award.winner.login === login).map(({ id }) => id),
+      awards: awards.filter((award) => award.winner.login.toLowerCase() === login.toLowerCase()).map(({ id }) => id),
     },
     team: { ms: current.team.ms, members: ownRank.length, projects: topProjects(current.team), sessions: current.team.count,
       previous: priorAvailable ? previous.team.ms : null, ranking: ownRank },

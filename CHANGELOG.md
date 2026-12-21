@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly Wrapped W51 reissue — December 21, 2026
+
+- The December 14–20 recap returns as new. It waits for verified activity in the reporting week, then opens with rankings, milestones, award results and image sharing.
+- From W51 onward, everyone can see all verified winners in the story. Opening the recap adds only the signed-in member’s awards to the Dashboard and Lifetime Trophies, once per category.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - De Vroege Vogel and De Nachtuil use Dutch names in the recap, Dashboard and Lifetime Trophies. Their existing scores and saved trophies still apply.

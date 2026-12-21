@@ -198,6 +198,12 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
   } finally { await connection.context.close() }
 
   const archive = makeFixture(FakeGitHub)
+  const november = 'entries/student-1/2026-11.json'
+  const [archivedEntry] = archive.json(november)
+  // Give W48 a reliable history baseline so the retry is for a complete story.
+  archive.putRaw(november, JSON.stringify([{ ...archivedEntry, id: 'archive-coverage',
+    start: '2026-11-18T08:00:00.000Z', end: '2026-11-18T10:00:00.000Z',
+    createdAt: '2026-11-18T08:00:00.000Z', updatedAt: '2026-11-18T10:00:00.000Z' }, archivedEntry]))
   const older = await visit(archive)
   try {
     await older.page.addInitScript((instant) => {
@@ -215,7 +221,7 @@ export async function verifyWrappedTracking({ FakeGitHub, visit, origin, arrive,
     archive.fail = (method) => method === 'PATCH' ? 500 : undefined
     await story(older.page).getByRole('button', { name: 'Weekarchief' }).click()
     await story(older.page).getByRole('button', { name: 'Oudere week' }).click()
-    await story(older.page).and(older.page.locator('[data-recap-ready="true"]')).waitFor()
+    await story(older.page).and(older.page.locator('[data-recap-availability="ready"]')).waitFor()
     assert.equal(Number(await story(older.page).getAttribute('data-week-start')), Date.parse('2026-11-22T23:00:00Z'))
     await until(() => archive.calls.filter((call) => call.startsWith('PATCH ')).length >= 2, 'An actual archived opening did not start a write')
     await closeStory(older.page)

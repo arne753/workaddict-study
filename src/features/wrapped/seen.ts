@@ -1,4 +1,5 @@
-import { legacyWrappedWeekId, type WrappedViews } from '../../domain/wrappedWeek'
+import { isWrappedWeekId, legacyWrappedWeekId, requiresVerifiedWrappedView, type WrappedOpeningProof, type WrappedViews } from '../../domain/wrappedWeek'
+import { WRAPPED_AWARDS, type WrappedAwardId } from '../../domain/wrappedAwardIds'
 import { decodeWrappedViews } from '../../storage/validate'
 import type { Session } from '../auth/session'
 
@@ -11,6 +12,10 @@ export function wrappedSeenKey(session: Session, login: string) {
 
 export function wrappedPendingKey(seenKey: string) {
   return seenKey.replace('wrapped-seen.v1:', 'wrapped-pending.v1:')
+}
+
+export function wrappedVerifiedKey(seenKey: string) {
+  return seenKey.replace('wrapped-seen.v1:', 'wrapped-verified.v2:')
 }
 
 export function wrappedLocalValue(key: string) {
@@ -46,6 +51,43 @@ export function localWrappedViews(seen: string | null, pending: string | null): 
 
 function pendingWrappedViews(raw: string | null): WrappedViews {
   try { return decodeWrappedViews(JSON.parse(raw ?? '{}')) ?? {} } catch { return {} }
+}
+
+export interface PendingWrappedOpening {
+  at: string
+  proof: WrappedOpeningProof
+}
+
+export function pendingVerifiedOpenings(raw: string | null): Record<string, PendingWrappedOpening> {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? '{}')
+    if (!parsed || typeof parsed !== 'object') return {}
+    return Object.fromEntries(Object.entries(parsed).flatMap(([id, value]) => {
+      const { at, proof } = (value ?? {}) as Partial<PendingWrappedOpening>
+      if (!isWrappedWeekId(id) || !requiresVerifiedWrappedView(id) ||
+          !at || !decodeWrappedViews({ [id]: at }) || !proof ||
+          !Number.isFinite(proof.start) || !Number.isFinite(proof.end) || proof.start >= proof.end ||
+          !Array.isArray(proof.awardIds) || !proof.awardIds.every((award: WrappedAwardId) => WRAPPED_AWARDS.includes(award))) return []
+      return [[id, { at, proof }]]
+    }))
+  } catch { return {} }
+}
+
+export function saveVerifiedOpening(key: string, id: string, opening: PendingWrappedOpening) {
+  try {
+    const pending = pendingVerifiedOpenings(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify({ ...pending, [id]: opening }))
+  } catch { return }
+}
+
+export function clearSyncedVerifiedOpenings(key: string, recorded: WrappedViews) {
+  try {
+    const pending = Object.entries(pendingVerifiedOpenings(localStorage.getItem(key)))
+    const remaining = pending.filter(([id]) => !Object.hasOwn(recorded, id))
+    if (remaining.length === pending.length) return
+    if (remaining.length) localStorage.setItem(key, JSON.stringify(Object.fromEntries(remaining)))
+    else localStorage.removeItem(key)
+  } catch { return }
 }
 
 export function queueWrappedView(key: string, id: string, at: string) {

@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Weekly Wrapped W51 recovery — December 21, 2026
+
+- Synthetic fixtures cover a stale W51 opening, a previously unopened winner, starts after local midnight, a timer crossing midnight, delayed history, a concurrent membership change and an opening in the archive after rollover. The source PR carries exact-head CI, independent review and isolated preview evidence.
+- The source hotfix preserves legacy W51 opening and trophy records. The incident investigation used source code and synthetic data, so the provenance of any legacy production trophy entries is unverified.
+
 ## Weekly Wrapped award corrections — December 21, 2026
 
 - Synthetic verification covers the workspace-local start boundary, documented and unknown admissions, older imported records, returning members, zero-hour baseline, historical confirmation, and a membership edit racing an award write. Production membership dates require authoritative owner evidence.

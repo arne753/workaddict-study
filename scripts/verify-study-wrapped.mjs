@@ -549,7 +549,11 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
   const memberships = { 'student-1': [{ joinedAt: '2026-12-14T06:00:00.000Z' }], 'student-2': [{ joinedAt: '2026-11-16T00:00:00.000Z' }] }
   api.putRaw('wrapped/awards.json', JSON.stringify({ weeks: historical, memberships }))
   const preference = 'preferences/student-2.json'
-  api.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['synthetic-subject'] }))
+  const legacyView = { [week]: new Date(release).toISOString() }
+  api.putRaw(preference, JSON.stringify({ favoriteProjectIds: ['synthetic-subject'], wrappedViews: legacyView }))
+  const running = (login, start) => ({ id: `reissue-${login}`, login, start, projectId: 'synthetic-subject',
+    description: 'Synthetic active timer', tagIds: [] })
+  api.putRaw('timers/student-1.json', JSON.stringify(running('student-1', '2026-12-21T05:30:00Z')))
   const observer = await visit(api, 'student-1', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const page = observer.page
   const newAwards = page.getByRole('button', { name: /^(De Babbelaar|De Doorzetter)$/ })
@@ -564,6 +568,12 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
   }
   try {
     await page.clock.install({ time: release })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ files }) => {
+        window.reissuedShareImage = files[0]?.type
+      } })
+    })
     await setInitialTime(page, release - 1)
     await arrive(page, 'Dashboard', true, api, false)
     await freshButton(page).waitFor()
@@ -576,11 +586,70 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
     await freshButton(page).waitFor()
     assert.equal(await newAwards.count(), 0)
 
+    const crossingPath = 'timers/student-3.json'
+    api.putRaw(crossingPath, JSON.stringify(running('student-3', '2026-12-20T22:59:00Z')))
+    await page.evaluate(() => window.advanceAwardRolloutTime(9_000))
+    await page.clock.fastForward(9_000)
+    await page.locator('.study-team-row[data-running]').filter({ has: page.getByText('student-3', { exact: true }) }).waitFor()
+    await freshButton(page).click()
+    const publicStory = storyFor(page)
+    await publicStory.and(page.locator('[data-recap-availability="provisional"]')).waitFor()
+    await publicStory.getByRole('status').filter({ hasText: /We controleren/ }).waitFor()
+    await publicStory.press('ArrowRight')
+    assert.equal(await publicStory.getAttribute('data-scene'), 'welcome')
+    assert.equal(api.json('preferences/student-1.json')?.wrappedVerifiedViewsV2, undefined)
+    assert.equal(api.json('wrapped/awards.json')?.verifiedWeeksV2, undefined)
+    const historyPath = 'entries/student-3/2026-12.json'
+    api.putRaw(historyPath, JSON.stringify(api.json(historyPath).map((entry) => ({ ...entry, description: entry.description + ' ' }))))
+    const historyBlob = api.files.get(historyPath).sha
+    api.delay = (method, path) => method === 'GET' && path.endsWith(historyBlob) ? 2500 : 25
+    api.putRaw(crossingPath, 'null')
+    await page.evaluate(() => window.advanceAwardRolloutTime(9_000))
+    await page.clock.fastForward(9_000)
+    await page.locator('.study-team-row:not([data-running])').filter({ has: page.getByText('student-3', { exact: true }) }).waitFor()
+    assert.notEqual(await publicStory.getAttribute('data-recap-availability'), 'ready')
+    await publicStory.and(page.locator('[data-recap-availability="ready"]')).waitFor()
+    assert.ok(api.calls.some((path) => path.endsWith(historyBlob)), 'W51 waited for the matching history after the crossing timer stopped')
+    api.delay = undefined
+    for (let attempt = 0; attempt < 30 && !api.json('preferences/student-1.json')?.wrappedVerifiedViewsV2?.[week]; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    assert.ok(api.json('preferences/student-1.json')?.wrappedVerifiedViewsV2?.[week], 'The observer committed only their own opening')
+    const scenes = new Set()
+    for (let step = 0; step < 24; step++) {
+      const verifiedStory = publicStory.and(page.locator('[data-recap-availability="ready"]'))
+      const scene = await verifiedStory.getAttribute('data-scene')
+      scenes.add(scene)
+      if (scene === 'award-babbelaar') assert.match(await publicStory.innerText(), /student-2/i)
+      if (scene === 'summary') break
+      const next = publicStory.getByRole('button', { name: NEXT, exact: true })
+      await next.click()
+    }
+    for (const scene of ['records', 'ranking', 'award-babbelaar', 'award-doorzetter', 'award-comeback', 'summary']) {
+      assert.ok(scenes.has(scene), `Verified W51 displays ${scene}`)
+    }
+    for (const name of ['Afbeelding downloaden', 'Weekoverzicht delen']) {
+      await publicStory.getByRole('button', { name }).and(publicStory.locator(':enabled')).waitFor()
+    }
+    const downloads = page.waitForEvent('download')
+    await publicStory.getByRole('button', { name: 'Afbeelding downloaden' }).click()
+    await assertPoster(await (await downloads).path())
+    await publicStory.getByRole('button', { name: 'Weekoverzicht delen' }).click()
+    assert.equal(await page.evaluate(() => window.reissuedShareImage), 'image/png')
+    await page.keyboard.press('Escape')
+    await replayButton(page).waitFor()
+    assert.equal(await newAwards.count(), 0, 'Another winner’s Dashboard awards remain locked after seeing their results')
+    assert.equal(api.json('wrapped/awards.json')?.verifiedWeeksV2?.[week]?.['student-2'], undefined)
+
     const winner = await visit(api, 'student-2', { reducedMotion: 'reduce' })
     try {
       await setInitialTime(winner.page, release)
+      await winner.page.addInitScript(() => {
+        const scope = JSON.stringify(['github', 'synthetic/study-benchmark', 'main', 'student-2'])
+        localStorage.setItem(`workaddict.wrapped-seen.v1:${scope}`, '["2026-12-14"]')
+        localStorage.setItem(`workaddict.wrapped-pending.v1:${scope}`, '{"2026-W51":"2026-12-21T06:00:00.000Z"}')
+      })
       await arrive(winner.page, 'Dashboard', true, api, false)
-      await winner.page.getByRole('button', { name: /Lifetime trophies.*student-1: 3/ }).waitFor()
       await openAndMeasure(freshButton(winner.page))
       const story = storyFor(winner.page)
       await story.and(winner.page.locator('[data-recap-availability="ready"]')).waitFor()
@@ -604,10 +673,19 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
       assert.equal(awarded.get('comeback'), '+3:00')
       await winner.page.keyboard.press('Escape')
       await replayButton(winner.page).waitFor()
+      const committed = api.files.get('wrapped/awards.json').sha
+      await replayButton(winner.page).click()
+      await story.and(winner.page.locator('[data-recap-availability="ready"]')).waitFor()
+      await winner.page.keyboard.press('Escape')
+      assert.equal(api.files.get('wrapped/awards.json').sha, committed, 'Replaying a verified release keeps one award per category')
     } finally { await winner.context.close() }
 
     const saved = api.json('wrapped/awards.json')
-    assert.deepEqual(saved.weeks, { ...historical, [week]: { 'student-2': ['doorzetter'] } })
+    assert.deepEqual(saved.weeks['2026-W50'], historical['2026-W50'])
+    assert.deepEqual(saved.weeks[week]['student-2'], ['doorzetter'])
+    assert.ok(saved.verifiedWeeksV2[week]['student-1'].length > 0)
+    assert.deepEqual(saved.verifiedWeeksV2[week]['student-2'], ['comeback', 'babbelaar', 'doorzetter'])
+    assert.deepEqual(api.json(preference).wrappedViews, legacyView)
     assert.deepEqual(saved.babbelaarWords, { [week]: ['student-2'] })
     assert.deepEqual(saved.comebackWinners, { [week]: { 'student-2': { start: '2026-12-13T23:00:00.000Z', end: '2026-12-20T23:00:00.000Z' } } })
     assert.deepEqual(saved.memberships, memberships)
@@ -629,32 +707,12 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
     await comeback.waitFor()
     const correction = { ...saved, memberships: { ...memberships, 'student-2': [{ joinedAt: '2026-12-15T00:00:00.000Z' }] } }
     api.putRaw('wrapped/awards.json', JSON.stringify(correction))
-    const observerPreference = 'preferences/student-1.json'
-    api.putRaw(observerPreference, JSON.stringify({ favoriteProjectIds: ['synthetic-subject'] }))
-    const pendingPreference = api.files.get(observerPreference).sha
-    let releasePreference
-    const holdPreference = new Promise((resolve) => { releasePreference = resolve })
-    let waitingForTrophies = false
-    api.waitForRequest = async (method, path) => {
-      if (method !== 'GET' || !path.endsWith(pendingPreference)) return
-      waitingForTrophies = true
-      await holdPreference
-    }
     const correctedLifetime = page.getByRole('button', { name: /Lifetime trophies.*student-2: 2/ })
-    try {
-      await page.evaluate(() => window.advanceAwardRolloutTime(31_000))
-      await page.clock.fastForward(31_000)
-      for (let attempt = 0; attempt < 30 && !waitingForTrophies; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 200))
-      }
-      assert.ok(waitingForTrophies, 'The weekly refresh is still waiting for the observer’s preferences')
-      await correctedLifetime.waitFor()
-      assert.equal(await comeback.count(), 0, 'Revised evidence hides a previously displayed Comeback')
-      assert.equal(await newAwards.count(), 2, 'The same refresh retains the other confirmed awards')
-    } finally {
-      releasePreference()
-      api.waitForRequest = undefined
-    }
+    await page.evaluate(() => window.advanceAwardRolloutTime(31_000))
+    await page.clock.fastForward(31_000)
+    await correctedLifetime.waitFor()
+    await comeback.waitFor({ state: 'hidden' })
+    assert.equal(await newAwards.count(), 2, 'A revised Comeback membership retains the other confirmed awards')
     await reloadAt(page, Date.parse('2026-12-28T06:00:00Z'))
     await correctedLifetime.waitFor()
     assert.equal(await newAwards.count(), 0)
