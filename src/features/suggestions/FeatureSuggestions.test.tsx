@@ -134,6 +134,10 @@ it('prioritizes unanswered proposals and updates the header and selected vote wh
   fireEvent.click(nextAgainst)
   const notice = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
   await waitFor(() => expect(nextAgainst).toBeEnabled())
+  await act(async () => {
+    client.getMutationCache().clear()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
   expect(screen.getByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })).toHaveTextContent('1')
   expect(within(nextBoard).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Needs an answer')
 

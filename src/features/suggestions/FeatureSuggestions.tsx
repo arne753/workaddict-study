@@ -13,11 +13,11 @@ import {
 } from '../../domain/featureSuggestions'
 import type { Member } from '../../domain/types'
 import { useI18n } from '../../i18n'
-import { isStorageError, type FeatureSuggestionsSnapshot } from '../../storage'
+import { isStorageError } from '../../storage'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
-import { featureSuggestionMutationKey, type SuggestionAction, type useFeatureSuggestions } from './useFeatureSuggestions'
+import { featureSuggestionMutationKey, type FeatureSuggestionsBoard, type SuggestionAction, type useFeatureSuggestions } from './useFeatureSuggestions'
 import './featureSuggestions.css'
 
 const emoji: Record<SuggestionReaction, string> = { support: '👍', neutral: '🤷', against: '👎' }
@@ -48,17 +48,24 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   }
   const action = useMutation({
     mutationKey: featureSuggestionMutationKey,
-    mutationFn: async (change: SuggestionAction) => {
+    mutationFn: (change: SuggestionAction) => {
       switch (change.kind) {
-        case 'add': await adapter.addFeatureSuggestion(change.name, change.description); break
-        case 'vote': await adapter.setFeatureSuggestionVote(change.id, change.vote); break
-        default: await adapter.closeFeatureSuggestion(change.id, change.kind)
+        case 'add': return adapter.addFeatureSuggestion(change.name, change.description)
+        case 'vote': return adapter.setFeatureSuggestionVote(change.id, change.vote)
+        default: return adapter.closeFeatureSuggestion(change.id, change.kind)
       }
-      return change.kind === 'vote' ? client.getQueryData<FeatureSuggestionsSnapshot>(keys.featureSuggestions) : undefined
     },
     onSuccess: async (_active, change) => {
       // The write response may predate a different member's already-observed change.
       if (change.kind === 'add') closeForm()
+      if (change.kind === 'vote') {
+        const query = client.getQueryCache().find<FeatureSuggestionsBoard>({ queryKey: keys.featureSuggestions, exact: true })
+        const board = query?.state.data
+        if (board?.active.some(({ id }) => id === change.id)) {
+          // Keep the single saved vote until the next successful read replaces the board data.
+          query?.setState({ data: { ...board, savedVotes: { ...board.savedVotes, [change.id]: change.vote } } })
+        }
+      }
       await refreshAfterSave()
     },
     onError: (error) => {
