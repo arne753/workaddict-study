@@ -13,7 +13,7 @@ import {
 } from '../../domain/featureSuggestions'
 import type { Member } from '../../domain/types'
 import { useI18n } from '../../i18n'
-import { isStorageError } from '../../storage'
+import { isStorageError, type FeatureSuggestionsSnapshot } from '../../storage'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
@@ -22,11 +22,11 @@ import './featureSuggestions.css'
 
 const emoji: Record<SuggestionReaction, string> = { support: '👍', neutral: '🤷', against: '👎' }
 
-export const FeatureSuggestions = memo(function FeatureSuggestions({ members, owner, headingId, items, loaded, isError }: {
+export const FeatureSuggestions = memo(function FeatureSuggestions({ members, owner, headingId, items, loaded, isError, busy }: {
   members: Member[]
   owner: boolean
   headingId: string
-} & Pick<ReturnType<typeof useFeatureSuggestions>, 'items' | 'loaded' | 'isError'>) {
+} & Pick<ReturnType<typeof useFeatureSuggestions>, 'items' | 'loaded' | 'isError' | 'busy'>) {
   const { t } = useI18n()
   const { adapter } = useSessionData()
   const client = useQueryClient()
@@ -48,12 +48,13 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   }
   const action = useMutation({
     mutationKey: featureSuggestionMutationKey,
-    mutationFn: (change: SuggestionAction) => {
+    mutationFn: async (change: SuggestionAction) => {
       switch (change.kind) {
-        case 'add': return adapter.addFeatureSuggestion(change.name, change.description)
-        case 'vote': return adapter.setFeatureSuggestionVote(change.id, change.vote)
-        default: return adapter.closeFeatureSuggestion(change.id, change.kind)
+        case 'add': await adapter.addFeatureSuggestion(change.name, change.description); break
+        case 'vote': await adapter.setFeatureSuggestionVote(change.id, change.vote); break
+        default: await adapter.closeFeatureSuggestion(change.id, change.kind)
       }
+      return change.kind === 'vote' ? client.getQueryData<FeatureSuggestionsSnapshot>(keys.featureSuggestions) : undefined
     },
     onSuccess: async (_active, change) => {
       // The write response may predate a different member's already-observed change.
@@ -72,7 +73,7 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   if (!loaded) return null
   const hasSuggestions = items.length > 0
   const hasOwnSuggestion = items.some(({ own }) => own)
-  const disabled = action.isPending || adapter.readOnly
+  const disabled = busy || adapter.readOnly
   const submissionIssue = hasOwnSuggestion ? t('errors.suggestionLimit')
     : isError && action.isSuccess && action.variables?.kind === 'add' ? t('suggestions.savedRefreshFailed') : undefined
   const canSuggest = !disabled && !submissionIssue

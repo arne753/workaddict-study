@@ -92,7 +92,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
   const timers = useTimers()
   const history = useAllEntries({ live: true, observeSuggestions: showPageHeader })
-  const { items, unansweredCount, loaded, isError: suggestionsError } = useFeatureSuggestions(showPageHeader)
+  const { items, unansweredCount, loaded, isError: suggestionsError, busy: suggestionsBusy } = useFeatureSuggestions(showPageHeader)
   const suggestionsHeading = useId()
   const jumpToSuggestions = () => {
     const heading = document.getElementById(suggestionsHeading)
@@ -285,7 +285,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
           {renderTable}</DashboardWrapped>
       : renderTable()}
     {showPageHeader && <FeatureSuggestions members={members} owner={access.owner && !access.isError}
-      headingId={suggestionsHeading} items={items} loaded={loaded} isError={suggestionsError} />}
+      headingId={suggestionsHeading} items={items} loaded={loaded} isError={suggestionsError} busy={suggestionsBusy} />}
     </>
   )
 }

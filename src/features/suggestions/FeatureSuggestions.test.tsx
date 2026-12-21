@@ -85,7 +85,9 @@ it('prioritizes unanswered proposals and updates the header and selected vote wh
   const adapter = createMemoryAdapter(member, { store })
   const read = vi.spyOn(adapter, 'getFeatureSuggestions')
   const messaging = { header: <button type="button">Messages</button>, member: () => null }
-  await renderWithSession(<TeamNow showPageHeader messages={messaging} />, adapter)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const renderBoard = () => renderWithSession(<TeamNow showPageHeader messages={messaging} />, adapter, client)
+  const mounted = await renderBoard()
   const header = await screen.findByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })
   expect(header.previousElementSibling).toBe(screen.getByRole('button', { name: 'Messages' }))
   const board = screen.getByRole('region', { name: 'Feature suggestions' })
@@ -114,14 +116,31 @@ it('prioritizes unanswered proposals and updates the header and selected vote wh
     expect(against).toHaveAttribute('aria-pressed', 'true')
     expect(order()).toEqual(['My idea', 'Already answered', 'Needs an answer'])
     expect(read).toHaveBeenCalledTimes(1)
+    mounted.unmount()
+    await renderBoard()
+    expect(await screen.findByRole('button', { name: 'Go to feature suggestions' })).toBeVisible()
+    const newBoard = screen.getByRole('region', { name: 'Feature suggestions' })
+    expect(within(newBoard).getAllByRole('button', { name: 'Support' })
+      .every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+    expect(read).toHaveBeenCalledTimes(1)
   } finally {
     await act(async () => release())
   }
-  await waitFor(() => expect(against).toBeEnabled())
-  fireEvent.click(against)
-  await waitFor(() => expect(header).toHaveAccessibleName('Go to feature suggestions, 1 unanswered'))
-  expect(order()[0]).toBe('Needs an answer')
-  await waitFor(() => expect(against).toBeEnabled())
+  const nextBoard = screen.getByRole('region', { name: 'Feature suggestions' })
+  const row = within(nextBoard).getByRole('heading', { name: 'Needs an answer' }).closest('li')!
+  const nextAgainst = within(row).getByRole('button', { name: 'Against' })
+  await waitFor(() => expect(nextAgainst).toBeEnabled())
+  read.mockRejectedValueOnce(new StorageError('timeout'))
+  fireEvent.click(nextAgainst)
+  const notice = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
+  await waitFor(() => expect(nextAgainst).toBeEnabled())
+  expect(screen.getByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })).toHaveTextContent('1')
+  expect(within(nextBoard).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Needs an answer')
+
+  await adapter.setFeatureSuggestionVote('open', 'support')
+  fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByRole('button', { name: 'Go to feature suggestions' })).toBeVisible()
+  expect(within(row).getByRole('button', { name: 'Support' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('reports a committed submission when refreshing fails and retries the read without adding again', async () => {

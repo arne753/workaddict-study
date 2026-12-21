@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { useMutationState, useQuery } from '@tanstack/react-query'
+import { useMutationState, useQuery, type MutationState } from '@tanstack/react-query'
 import { rankSuggestions, type SuggestionReaction } from '../../domain/featureSuggestions'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
+import type { FeatureSuggestionsSnapshot } from '../../storage'
 
 export type SuggestionAction =
   | { kind: 'add'; name: string; description: string }
@@ -22,21 +23,31 @@ export function useFeatureSuggestions(enabled: boolean) {
       return adapter.getFeatureSuggestions(true)
     },
     enabled,
+    // Every successful read replaces the snapshot, including a retry with identical contents.
+    structuralSharing: false,
     staleTime: Infinity,
     networkMode: 'always',
     retry: false,
   })
-  const action = useMutationState({
-    filters: { mutationKey: featureSuggestionMutationKey, exact: true, status: 'pending' },
-    select: (mutation) => mutation.state.variables as SuggestionAction,
-  }).at(-1)
+  const mutations = useMutationState({
+    filters: { mutationKey: featureSuggestionMutationKey, exact: true },
+    select: ({ state }) => state as MutationState<FeatureSuggestionsSnapshot | undefined, Error, SuggestionAction>,
+  })
+  const busy = mutations.some(({ status }) => status === 'pending')
   const { items, unansweredCount } = useMemo(() => {
-    // Keep the pending vote in the view. The branch snapshot remains authoritative on settlement.
+    const votesInFlight = new Map<string, SuggestionReaction | null>()
+    for (const mutation of mutations) {
+      const action = mutation.variables
+      // Keep a saved vote if the same pre-refresh snapshot is still displayed after the write.
+      if (action?.kind === 'vote' && (mutation.status === 'pending' ||
+          (mutation.status === 'success' && mutation.data === data))) votesInFlight.set(action.id, action.vote)
+    }
     const active = (data?.active ?? []).map((item) => {
-      if (action?.kind !== 'vote' || action.id !== item.id) return item
+      const vote = votesInFlight.get(item.id)
+      if (vote === undefined) return item
       const votes = { ...item.votes }
-      if (action.vote === null) delete votes[login]
-      else votes[login] = action.vote
+      if (vote === null) delete votes[login]
+      else votes[login] = vote
       return { ...item, votes }
     })
     const unanswered = []
@@ -49,7 +60,7 @@ export function useFeatureSuggestions(enabled: boolean) {
       else other.push(item)
     }
     return { items: [...unanswered, ...other], unansweredCount: unanswered.length }
-  }, [data, action, login])
+  }, [data, mutations, login])
 
-  return { items, unansweredCount, loaded: data !== undefined, isError }
+  return { items, unansweredCount, loaded: data !== undefined, isError, busy }
 }
