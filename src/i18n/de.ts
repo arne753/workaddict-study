@@ -966,6 +966,7 @@ const de: Resources = {
     complete: '{{name}} als erledigt markieren',
     delete: '{{name}} löschen',
     confirmDelete: '„{{name}}“ aus den Funktionsvorschlägen löschen?',
+    savedRefreshFailed: 'Deine Änderung wurde gespeichert. Die Vorschläge konnten nicht aktualisiert werden.',
   },
   team: {
     title: 'Team jetzt',

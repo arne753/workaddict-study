@@ -935,6 +935,7 @@ const en = {
     complete: 'Complete {{name}}',
     delete: 'Delete {{name}}',
     confirmDelete: 'Delete “{{name}}” from the feature suggestions board?',
+    savedRefreshFailed: 'Your change was saved. The suggestions board could not refresh.',
   },
   team: {
     title: 'Team now',

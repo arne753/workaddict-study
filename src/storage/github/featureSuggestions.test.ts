@@ -12,16 +12,16 @@ async function setup(repository = 'synthetic') {
   github.putRaw('tracker.json', JSON.stringify({ schemaVersion: 1, createdAt: '2026-12-01T10:00:00Z' }))
   github.putRaw('workspace.json', JSON.stringify({ projects: [], tags: [] }))
   github.putRaw('roles.json', JSON.stringify({ roles: { carol: 'manager' } }))
-  const client = (token: string) => createGitHubAdapter({
+  const client = (token: string, treeTtlMs = 0) => createGitHubAdapter({
     token, owner: github.owner, repo: github.repo, branch: 'main', fetchFn: github.fetch,
-    cache: createBlobCache({ persist: false }), sleep: async () => {}, treeTtlMs: 0,
+    cache: createBlobCache({ persist: false }), sleep: async () => {}, treeTtlMs,
   })
   const owner = client('owner-token')
   const worker = client('worker-token')
   const manager = client('manager-token')
   const otherDevice = client('worker-token')
   await Promise.all([owner.init(), worker.init(), manager.init(), otherDevice.init()])
-  return { github, owner, worker, manager, otherDevice }
+  return { github, owner, worker, manager, otherDevice, client }
 }
 
 it('keeps the file optional and validates the input and two active slots across devices', async () => {
@@ -104,6 +104,19 @@ it('rejects a vote racing a close without recreating the proposal', async () => 
   }
   await expect(worker.setFeatureSuggestionVote(proposal!.id, 'support')).rejects.toMatchObject({ kind: 'suggestionClosed' })
   expect(github.json(path)).toEqual({ active: [] })
+})
+
+it('reads the current branch even when an overlapping history request still uses a warm tree', async () => {
+  const { owner, worker, client } = await setup()
+  const [proposal] = await worker.addFeatureSuggestion('Study notes', 'Add context to sessions.')
+  const observer = client('worker-token', 60_000)
+  const before = await observer.getFeatureSuggestions()
+  await owner.closeFeatureSuggestion(proposal!.id, 'complete')
+  const after = await observer.getFeatureSuggestions(true)
+  expect(after.active).toEqual([])
+  expect(after.revision).not.toBe(before.revision)
+  expect(await observer.listStudyHistory()).toMatchObject({ featureSuggestionsRevision: before.revision })
+  expect(await observer.getFeatureSuggestions(true)).toEqual(after)
 })
 
 it('ranks by net support then oldest submission and uses the ID when timestamps match', () => {

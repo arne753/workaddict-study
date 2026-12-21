@@ -1,8 +1,9 @@
-import { memo, useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
 import { TipButton } from '../../components/InfoTip'
 import { Modal, useConfirm } from '../../components/Modal'
+import { useToast } from '../../components/Toasts'
 import { memberName } from '../../domain/displayName'
 import {
   rankSuggestions,
@@ -34,17 +35,17 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   const { user, adapter } = useSessionData()
   const client = useQueryClient()
   const confirm = useConfirm()
+  const toast = useToast()
   const showError = useErrorToast()
   const heading = useId()
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
-  const confirmHead = useRef(false)
   const { data } = useQuery({
     queryKey: keys.featureSuggestions,
-    queryFn: async ({ signal }) => {
-      const snapshot = await adapter.getFeatureSuggestions(confirmHead.current)
-      if (!signal.aborted) confirmHead.current = false
-      return snapshot
+    queryFn: ({ signal }) => {
+      // Reading the signal lets TanStack discard an in-flight result superseded by a mutation.
+      signal.throwIfAborted()
+      return adapter.getFeatureSuggestions(true)
     },
     staleTime: Infinity,
     retry: false,
@@ -53,6 +54,15 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   const names = useMemo(() => new Map(members.map((member) => [member.login.toLowerCase(), memberName(member)])), [members])
   const nameOf = (login: string) => names.get(login.toLowerCase()) ?? login
   const login = user.login.toLowerCase()
+  const refreshAfterSave = async () => {
+    try {
+      await client.invalidateQueries({ queryKey: keys.featureSuggestions }, { throwOnError: true })
+    } catch {
+      toast.error(t('suggestions.savedRefreshFailed'), {
+        label: t('common.retry'), run: () => void refreshAfterSave(),
+      })
+    }
+  }
   const action = useMutation({
     mutationFn: (change: SuggestionAction) => {
       switch (change.kind) {
@@ -63,9 +73,8 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
     },
     onSuccess: async (_active, change) => {
       // The write response may predate a different member's already-observed change.
-      confirmHead.current = true
       if (change.kind === 'add') closeForm()
-      await client.invalidateQueries({ queryKey: keys.featureSuggestions })
+      await refreshAfterSave()
     },
     onError: (error) => {
       showError(error)
