@@ -1841,7 +1841,7 @@ const de: Resources = {
     forbiddenRole: 'Deine Rolle erlaubt das nicht. Frag die Teamleitung oder einen Owner.',
     invalid: 'Bitte prüfe deine Eingaben.',
     projectNotAssigned: 'Dieses Projekt ist dem gewählten Mitglied nicht zugeordnet. Wähle ein anderes Projekt.',
-    suggestionLimit: 'Du kannst zwei aktive Vorschläge haben. Reiche einen neuen ein, sobald einer erledigt oder gelöscht ist.',
+    suggestionLimit: 'Du hast bereits einen aktiven Vorschlag. Reiche einen neuen ein, sobald dieser erledigt oder gelöscht ist.',
     suggestionClosed: 'Dieser Vorschlag ist nicht mehr aktiv.',
     reassignChanged: 'Seit der Vorschau haben sich Einträge geändert. Prüfe die aktualisierten Zahlen, bevor du es erneut versuchst.',
     reassignCollision: 'Eine Eintrags-ID kommt bereits an anderer Stelle vor. Nichts wurde verschoben. Lass die betroffenen Einträge mit einer Sicherung vergleichen.',

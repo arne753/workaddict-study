@@ -2,10 +2,11 @@
 
 ## Dashboard feature suggestions
 
-- Members can propose up to two active features and cast a transparent support, neutral or against vote on each. Workspace owners can complete or delete proposals directly from the Dashboard.
+- Members can have one active proposal and cast a transparent support, neutral or against vote on each. Workspace owners can complete or delete proposals directly from the Dashboard.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 
+- Starting with W52, De Nachtuil counts study time from 20:00 to 05:00 in the workspace timezone. Earlier weeks keep their original result and description.
 - From W52 onward, Wrapped publishes at 07:00 local time from verified saved history. Sessions spanning two workspace weeks contribute no time, rankings, milestones or awards to Wrapped, even after the timer stops.
 - De Comeback requires verified membership throughout the preceding local calendar week. An eligible member can still win with zero study hours in that comparison week.
 

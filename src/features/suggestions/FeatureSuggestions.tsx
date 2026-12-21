@@ -40,7 +40,7 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   const heading = useId()
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: keys.featureSuggestions,
     queryFn: ({ signal }) => {
       // Reading the signal lets TanStack discard an in-flight result superseded by a mutation.
@@ -87,11 +87,15 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
 
   if (!data) return null
   const hasSuggestions = ranked.length > 0
+  const hasOwnSuggestion = ranked.some(({ author }) => author.toLowerCase() === login)
   const disabled = action.isPending || adapter.readOnly
+  const submissionIssue = hasOwnSuggestion ? t('errors.suggestionLimit')
+    : isError && action.isSuccess && action.variables?.kind === 'add' ? t('suggestions.savedRefreshFailed') : undefined
+  const canSuggest = !disabled && !submissionIssue
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    if (!disabled) action.mutate({
+    if (canSuggest) action.mutate({
       kind: 'add', name: String(form.get('name') ?? ''), description: String(form.get('description') ?? ''),
     })
   }
@@ -103,10 +107,11 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
     <section className="feature-suggestions" aria-labelledby={hasSuggestions ? heading : undefined}>
       <div className="feature-suggestions-head">
         {hasSuggestions && <h2 id={heading}>{t('suggestions.heading')}</h2>}
-        <button type="button" className="btn feature-suggest" disabled={adapter.readOnly} aria-disabled={disabled}
-          onClick={() => { if (!disabled) setFormOpen(true) }}>
+        <TipButton className="btn feature-suggest" disabled={adapter.readOnly} aria-disabled={!canSuggest}
+          aria-label={t('suggestions.suggest')} tip={submissionIssue ?? t('suggestions.suggest')}
+          onClick={() => { if (canSuggest) setFormOpen(true) }}>
           {t('suggestions.suggest')}
-        </button>
+        </TipButton>
       </div>
       {hasSuggestions && <ul className="feature-suggestions-list">
         {ranked.map((item) => {
@@ -156,9 +161,10 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
             {t('suggestions.description')}
             <textarea name="description" rows={3} required maxLength={suggestionDescriptionMax} readOnly={disabled} />
           </label>
+          {submissionIssue && <p className="muted small" role="status">{submissionIssue}</p>}
           <div className="modal-actions">
             <button type="button" className="btn" disabled={action.isPending} onClick={closeForm}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={disabled}>{t('common.save')}</button>
+            <button type="submit" className="btn btn-primary" disabled={!canSuggest}>{t('common.save')}</button>
           </div>
         </form>
       </Modal>}

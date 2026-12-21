@@ -6,11 +6,12 @@ Record workflow changes, benchmark runs and release verification using the [conc
 
 ## Dashboard feature suggestions
 
-- Fake GitHub tests cover optional storage, same-account limits, conflicting creation and votes, a vote racing closure, and fresh owner authorization. The isolated browser suite checks the compact board, transparent counts and owner actions on desktop and narrow mobile widths in both themes.
+- Fake GitHub tests cover optional storage, the one-suggestion limit under concurrent creation, conflicting votes, a vote racing closure, and fresh owner authorization. The isolated browser suite checks the compact board, transparent counts and owner actions on desktop and narrow mobile widths in both themes.
 - Record independent review, exact-head CI, matched isolated preview and the served Pages version in the source PR.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 
+- The Nachtuil follow-up covers the 07:00 W52 release boundary, partial overnight overlap in the workspace timezone, the unchanged 05:00 start for De Vroege Vogel, and preservation of historical trophy records.
 - Synthetic fixtures cover the 07:00 boundary with two active crossing timers, completed crossing sessions, individual award unlocks, duplicate-free persistence, and full comparison-week membership across a clock change. W51 uses the original rule and recovery tests.
 
 ## Weekly Wrapped verification and recovery — December 21, 2026

@@ -1799,7 +1799,7 @@ const en = {
     forbiddenRole: 'Your role does not allow this. Ask a team leader or the owner.',
     invalid: 'Please check your input.',
     projectNotAssigned: 'This project is not assigned to the selected member. Choose another project.',
-    suggestionLimit: 'You can have two active suggestions. Submit another after one is completed or deleted.',
+    suggestionLimit: 'You already have an active suggestion. Submit another after it is completed or deleted.',
     suggestionClosed: 'This suggestion is no longer active.',
     reassignChanged: 'The entries changed since the preview. Review the refreshed counts before trying again.',
     reassignCollision: 'An entry ID already exists elsewhere in the workspace. Nothing moved. Ask the owner to check the affected records against a backup.',

@@ -9,7 +9,7 @@ import {
 import type { RunningTimer, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
 import { completedStudyWeek, completedWrappedEntries, publishedStudyWeek, usesCompletedWrappedSessions, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
-import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID, FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 import { scoreDoorzetter } from './doorzetter'
 import { eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from './comeback'
 
@@ -321,7 +321,8 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     }
     add('peakDay', peakDay)
     add('earlyBird', { login, score: timeFrom(hours, 5, 9) })
-    add('nightOwl', { login, score: timeFrom(hours, 20, 24) })
+    const beforeDawn = weekId >= FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID ? timeFrom(hours, 0, 5) : 0
+    add('nightOwl', { login, score: timeFrom(hours, 20, 24) + beforeDawn })
     add('weekendWarrior', { login, score: weekend })
     add('podiumKing', { login, score: firstPlaces.get(login) ?? 0 })
     if (top && activity.ms >= SPECIALIST_MINIMUM) {

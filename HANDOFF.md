@@ -4,11 +4,12 @@ Development and release verification: [focused synthetic checks, Linux parity an
 
 ## Dashboard feature suggestions
 
-- The optional branch-scoped `suggestions.json` holds active proposals and one vote per account per proposal. Closing a proposal removes it from the board and frees the author's slot. Git commit messages distinguish completion and deletion.
+- The optional branch-scoped `suggestions.json` holds one active proposal per member and one vote per account per proposal. Closing a proposal removes it from the board and frees the author's slot. Git commit messages distinguish completion and deletion.
 - The Dashboard picks up proposal changes through the existing history refresh across all date ranges. It compares the loaded board's revision with the observed file revision and checks branch head after writes. The first suggestion creates the file.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 
+- De Nachtuil adds the hours from local midnight to 05:00 from W52 onward. Historical weeks retain their original hour window and trophy IDs. De Vroege Vogel still starts at 05:00.
 - From W52 onward, story, comparisons, awards and opening transactions share the completed-session filter. Sessions whose recorded intervals cross local Monday midnight are excluded from Wrapped. Tracker, Calendar and Statistics use the original records and durations.
 - The optional `completedWeekViews` preference field and `completedWeekAwards` ledger field record W52 and later openings and grants in the same guarded write. The transaction verifies the week and member’s awards against the story they opened. New Comeback confirmations include the workspace timezone so the comparison week can be validated against the same calendar after reload. W51 keeps its original rule, openings, ledger confirmations and recovery.
 

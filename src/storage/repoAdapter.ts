@@ -1,6 +1,6 @@
 import { newId } from '../domain/ids'
 import { displayNameKey, normalizeDisplayName } from '../domain/displayName'
-import { activeSuggestionLimit, isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type FeatureSuggestion, type SuggestionReaction } from '../domain/featureSuggestions'
+import { isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type FeatureSuggestion, type SuggestionReaction } from '../domain/featureSuggestions'
 import { accessFor, can, isRole, type Action } from '../domain/permissions'
 import { isProjectAllowed } from '../domain/study'
 import { monthKey, monthKeysInRange } from '../domain/month'
@@ -881,7 +881,7 @@ export class RepoAdapter implements StorageAdapter {
       votes: {},
     }
     return this.updateFeatureSuggestions('suggestions: add', (active) => {
-      if (active.filter((item) => item.author.toLowerCase() === author).length >= activeSuggestionLimit) {
+      if (active.some((item) => item.author.toLowerCase() === author)) {
         throw new StorageError('suggestionLimit')
       }
       return [...active, suggestion]

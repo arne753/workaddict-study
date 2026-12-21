@@ -1,4 +1,4 @@
-import type { WrappedAwardId } from '../../domain/weeklyWrapped'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID, type WrappedAwardId } from '../../domain/wrappedAwardIds'
 
 export const doorzetterIcon = 'shield'
 
@@ -118,4 +118,15 @@ export const wrappedAwardCopy: Record<WrappedAwardId, { name: string; rule: stri
   specialist: { name: 'Specialist', rule: 'Het grootste aandeel studietijd in één vak, bij minstens 3 uur studietijd deze week.', stat: 'van de studietijd in één vak' },
   babbelaar: { name: 'De Babbelaar', rule: 'De meeste woorden in beschrijvingen van studiesessies die deze week zijn afgerond.', stat: 'woorden in sessiebeschrijvingen' },
   doorzetter: { name: 'De Doorzetter', rule: 'Je verdient meer punten per studieminuut als er minder anderen tegelijk studeren. Alleen studeren levert één punt per minuut op.', stat: 'punten voor studeren op rustige momenten' },
+}
+
+const overnightNightOwl = {
+  name: wrappedAwardCopy.nightOwl.name,
+  rule: 'De meeste studietijd tussen 20.00 en 05.00 uur in de tijdzone van de werkruimte.',
+  stat: 'studietijd tussen 20.00 en 05.00 uur',
+}
+
+export function awardCopyForWeek(award: WrappedAwardId, weekId: string | undefined) {
+  return award === 'nightOwl' && weekId && weekId >= FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID
+    ? overnightNightOwl : wrappedAwardCopy[award]
 }

@@ -1,6 +1,5 @@
 export const suggestionNameMax = 100
 export const suggestionDescriptionMax = 1000
-export const activeSuggestionLimit = 2
 export const suggestionReactions = ['support', 'neutral', 'against'] as const
 export type SuggestionReaction = (typeof suggestionReactions)[number]
 

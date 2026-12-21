@@ -43,7 +43,8 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
   historyBlocked: boolean
   unauthorized: boolean
   paused: boolean
-  children: (trophies?: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => ReactNode
+  children: (trophies: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime: ReadonlyMap<string, LifetimeTrophyCounts> | undefined,
+    weekId: string) => ReactNode
 }) {
   const { adapter, user } = useSessionData()
   const cache = useQueryClient()
@@ -198,6 +199,6 @@ export default memo(function DashboardWrapped({ workspace, history, timers, read
       timers={recapTimers?.timers} verifiedFor={verifiedFor}
       waiting={!unauthorized && !dataProblem && (history.isPending || history.isError || paused)}
       eligibleMembers={eligibleMembers} memberships={awardHistory?.memberships} />
-    {children(trophies, lifetime)}
+    {children(trophies, lifetime, weekId)}
   </>
 })

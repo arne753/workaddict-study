@@ -24,23 +24,23 @@ async function setup(repository = 'synthetic') {
   return { github, owner, worker, manager, otherDevice, client }
 }
 
-it('keeps the file optional and validates the input and two active slots across devices', async () => {
+it('keeps the file optional and enforces one active suggestion across devices', async () => {
   const { github, worker, otherDevice } = await setup()
   await expect(worker.getFeatureSuggestions()).resolves.toEqual({ active: [], revision: '' })
   expect(github.files.has(path)).toBe(false)
   await expect(worker.addFeatureSuggestion('   ', 'Details')).rejects.toMatchObject({ kind: 'invalid' })
   await expect(worker.addFeatureSuggestion('Name', '   ')).rejects.toMatchObject({ kind: 'invalid' })
   await expect(worker.addFeatureSuggestion('a'.repeat(101), 'Details')).rejects.toMatchObject({ kind: 'invalid' })
-  const [first] = await worker.addFeatureSuggestion('  Calendar notes  ', '  Keep notes next to study blocks.  ')
-  expect(first).toMatchObject({ name: 'Calendar notes', description: 'Keep notes next to study blocks.', author: 'bob', votes: {} })
-
   const simultaneous = await Promise.allSettled([
-    worker.addFeatureSuggestion('Quick filter', 'Pin an active subject.'),
-    otherDevice.addFeatureSuggestion('Weekly target', 'Show an optional target.'),
+    worker.addFeatureSuggestion('  Calendar notes  ', '  Keep notes next to study blocks.  '),
+    otherDevice.addFeatureSuggestion('  Calendar notes  ', '  Keep notes next to study blocks.  '),
   ])
   expect(simultaneous.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
   expect(simultaneous.find((result) => result.status === 'rejected')).toMatchObject({ reason: { kind: 'suggestionLimit' } })
-  expect((await otherDevice.getFeatureSuggestions()).active).toHaveLength(2)
+  expect((await otherDevice.getFeatureSuggestions()).active).toMatchObject([
+    { name: 'Calendar notes', description: 'Keep notes next to study blocks.', author: 'bob', votes: {} },
+  ])
+  await expect(worker.addFeatureSuggestion('Weekly target', 'Show an optional target.')).rejects.toMatchObject({ kind: 'suggestionLimit' })
   await expect((await setup('another-synthetic')).worker.getFeatureSuggestions()).resolves.toEqual({ active: [], revision: '' })
 })
 
@@ -75,21 +75,20 @@ it('reapplies concurrent first proposals and votes without dropping people or un
 it('requires a fresh owner check, opens slots on completion and deletion, and never restores a closed suggestion', async () => {
   const { github, owner, worker, manager } = await setup()
   const [first] = await worker.addFeatureSuggestion('Calendar notes', 'Put notes near study blocks.')
-  const [, second] = await worker.addFeatureSuggestion('Weekly target', 'Show an optional target.')
-  if (!first || !second) throw new Error('Expected two proposals')
+  if (!first) throw new Error('Expected a proposal')
   await expect(worker.closeFeatureSuggestion(first.id, 'complete')).rejects.toMatchObject({ kind: 'forbiddenRole' })
-  await expect(manager.closeFeatureSuggestion(second.id, 'delete')).rejects.toMatchObject({ kind: 'forbiddenRole' })
+  await expect(manager.closeFeatureSuggestion(first.id, 'delete')).rejects.toMatchObject({ kind: 'forbiddenRole' })
   expect(await owner.getAccess()).toMatchObject({ owner: true })
   github.admins.delete('alice')
   await expect(owner.closeFeatureSuggestion(first.id, 'complete')).rejects.toMatchObject({ kind: 'forbiddenRole' })
   github.admins.add('alice')
 
   await owner.closeFeatureSuggestion(first.id, 'complete')
-  await expect(worker.getFeatureSuggestions()).resolves.toMatchObject({ active: [second] })
+  await expect(worker.getFeatureSuggestions()).resolves.toMatchObject({ active: [] })
   await expect(worker.setFeatureSuggestionVote(first.id, 'support')).rejects.toMatchObject({ kind: 'suggestionClosed' })
-  await expect(worker.addFeatureSuggestion('Quick filter', 'Pin an active subject.')).resolves.toHaveLength(2)
-  await owner.closeFeatureSuggestion(second.id, 'delete')
-  await expect(worker.addFeatureSuggestion('Better labels', 'Label each study block.')).resolves.toHaveLength(2)
+  const [second] = await worker.addFeatureSuggestion('Quick filter', 'Pin an active subject.')
+  await owner.closeFeatureSuggestion(second!.id, 'delete')
+  await expect(worker.addFeatureSuggestion('Better labels', 'Label each study block.')).resolves.toHaveLength(1)
   expect(github.messages).toContain('suggestions: complete')
   expect(github.messages).toContain('suggestions: delete')
 })

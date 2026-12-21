@@ -545,6 +545,9 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
     append({ id: `w52-${login}`, login, start, end: until, description, projectId: 'synthetic-subject', tagIds: [],
       createdAt: start, updatedAt: until })
   }
+  const nightStart = '2026-12-23T22:30:00Z', nightEnd = '2026-12-24T02:30:00Z'
+  append({ id: 'w52-overnight', login: 'student-2', start: nightStart, end: nightEnd, description: '',
+    projectId: 'synthetic-subject', tagIds: [], createdAt: nightStart, updatedAt: nightEnd })
   const crossing = ['student-3', 'student-4'].map((login) => ({ id: `crossing-${login}`, login, start: '2026-12-26T14:00:00Z',
     description: 'this crossing timer has more words than either completed session', projectId: 'synthetic-subject', tagIds: [] }))
   for (const timer of [...crossing, { ...crossing[0], id: 'monday-timer', login: 'student-2', start: '2026-12-28T00:00:00Z' }]) {
@@ -576,6 +579,13 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       }
       assert.ok(api.json(path)?.completedWeekViews?.[week], `${login} recorded a verified opening`)
     }
+    const nightOwl = storyAward(story, 'nightOwl')
+    for (let step = 0; step < 24 && !await nightOwl.isVisible(); step++) {
+      await story.getByRole('button', { name: NEXT, exact: true }).click()
+    }
+    assert.match(await nightOwl.innerText(), /student-2/i)
+    assert.match(await nightOwl.innerText(), /tussen 20\.00 en 05\.00 uur/)
+    assert.equal(await nightOwl.locator('.wrapped-award-stat').innerText(), '4:00')
     const award = storyAward(story, 'babbelaar')
     for (let step = 0; step < 24 && !await award.isVisible(); step++) {
       await story.getByRole('button', { name: NEXT, exact: true }).click()
@@ -614,7 +624,10 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       await arrive(winner.page, 'Dashboard', true, api, false)
       await showBabbelaar(winner.page, freshButton(winner.page), 'student-2')
       await dashboardAward(winner.page, 'De Babbelaar').waitFor()
+      await dashboardAward(winner.page, 'De Nachtuil').hover()
+      await winner.page.getByRole('tooltip').filter({ hasText: /tussen 20\.00 en 05\.00 uur/ }).waitFor()
       assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'babbelaar').length, 1)
+      assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'nightOwl').length, 1)
       const saved = api.files.get(ledger).sha
       await winner.page.reload()
       await replayButton(winner.page).waitFor()
@@ -622,7 +635,7 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       assert.equal(api.files.get(ledger).sha, saved)
     } finally { await winner.context.close() }
   } finally { await observer.context.close() }
-  console.log('W52 publishes at 07:00 with crossing timers, excludes their saved sessions, and distributes awards once per opening.')
+  console.log('W52 publishes at 07:00, scores De Nachtuil overnight, excludes crossing timers, and distributes awards once per opening.')
 }
 
 async function verifyStudyW51Recovery({ fixture, visit, arrive }) {

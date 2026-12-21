@@ -20,6 +20,11 @@
   font-size: .83rem;
 }
 
+.feature-suggest[aria-disabled='true'] {
+  opacity: .6;
+  cursor: default;
+}
+
 .feature-suggestions-list,
 .feature-suggestion-names {
   list-style: none;

@@ -290,7 +290,10 @@ it('publishes W52 with the crossing timers still live and confirms only each ope
   vi.mocked(Date.now).mockReturnValue(release - 60_000)
   const { github, adapter } = fixture()
   github.putRaw('entries/bob/2026-12.json', JSON.stringify([awardEntry('bob', 3), awardEntry('bob', 22), awardEntry('bob', 23)]))
-  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 22, 'a long completed study note with words')]))
+  const nightStart = '2026-12-23T22:30:00Z'
+  const nightEnd = '2026-12-24T01:30:00Z'
+  const overnight = { ...awardEntry('carol', 23), start: nightStart, end: nightEnd, createdAt: nightStart, updatedAt: nightEnd }
+  github.putRaw('entries/carol/2026-12.json', JSON.stringify([awardEntry('carol', 22, 'a long completed study note with words'), overnight]))
   const crossing = { ...awardEntry('alice', 27, 'crossing words cannot win even after the timer stops'),
     start: '2026-12-27T06:00:00Z' }
   const earlier = { ...awardEntry('alice', 20), start: '2026-12-20T19:00:00Z', end: '2026-12-21T08:00:00Z' }
@@ -302,7 +305,7 @@ it('publishes W52 with the crossing timers still live and confirms only each ope
   const memberships = { bob: admission('2026-12-13T23:00:00.000Z'), carol: admission('2026-12-10T00:00:00.000Z') }
   const legacyWins = { [weekWithBabbelaar]: { carol: week51Window } }
   github.putRaw(ledgerPath, JSON.stringify({
-    weeks: { [week52]: { alice: ['grinder'] } }, memberships,
+    weeks: { [weekWithBabbelaar]: { alice: ['nightOwl'] }, [week52]: { alice: ['grinder'] } }, memberships,
     comebackWinners: { ...legacyWins, [week52]: { alice: { ...week52Window, zone: undefined } } },
   }))
   const observer = adapter('owner-token')
@@ -341,13 +344,16 @@ it('publishes W52 with the crossing timers still live and confirms only each ope
   await observer.listStudyHistory(true)
   const result = await observer.getWrappedTrophies(true)
   expect(result?.awards.find(({ id }) => id === 'babbelaar')?.winner.login).toBe('carol')
+  expect(result?.awards.find(({ id }) => id === 'nightOwl')?.winner).toMatchObject({ login: 'carol', score: 3 * 3_600_000 })
   expect(github.files.get(ledgerPath)!.sha).toBe(saved)
   expect(github.messages).toEqual([writeMessage, writeMessage])
   expect(github.json('preferences/carol.json')).toEqual({ ...legacyView, completedWeekViews: { [week52]: week52Release } })
   const lifetime = await observer.getLifetimeWrappedAwards()
   expect(lifetime[weekWithBabbelaar]?.carol).toEqual(['comeback'])
+  expect(lifetime[weekWithBabbelaar]?.alice).toEqual(['nightOwl'])
   expect(lifetime[week52]?.bob?.filter((id) => id === 'comeback')).toEqual(['comeback'])
   expect(lifetime[week52]?.carol?.filter((id) => id === 'babbelaar')).toEqual(['babbelaar'])
+  expect(lifetime[week52]?.carol?.filter((id) => id === 'nightOwl')).toEqual(['nightOwl'])
   expect(lifetime[week52]?.alice).toBeUndefined()
   expect(github.json('entries/alice/2026-12.json')).toEqual([earlier, { ...crossing, end: week52Release }])
 })
