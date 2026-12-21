@@ -757,10 +757,9 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   private async matchesOvernightRecoveryInputs(files: Map<string, string>, expected: readonly TimeEntry[], week: WrappedWeek) {
-    // Completed sessions start in this week. Decode their UTC month shards independently
-    // of the shared entries cache so another reader cannot mask an invalid candidate blob.
-    const months = monthKeysInRange(new Date(week.start), new Date(week.end - 1))
-    const paths = [...files.keys()].filter((path) => isEntryPath(path) && months.some((month) => path.endsWith(`/${month}.json`)))
+    // Validate the write snapshot independently of shared diagnostics. Deduplicate all
+    // shards before selecting the week because a newer copy may live in a different month.
+    const paths = [...files.keys()].filter(isEntryPath)
     const decoded = await Promise.all(paths.map(async (path) => entriesCodec.decode(await this.store.read<unknown>(path, files), path)))
     if (decoded.some(({ unreadable, issues }) => unreadable || issues > 0)) return false
     const weekSignature = (entries: readonly TimeEntry[]) =>

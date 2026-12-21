@@ -13,6 +13,7 @@ Record workflow changes, benchmark runs and release verification using the [conc
 
 - The Nachtuil follow-up covers the 07:00 W52 release boundary, partial overnight overlap in the workspace timezone, the unchanged 05:00 start for De Vroege Vogel, and preservation of historical trophy records.
 - Mixed-client coverage checks recovery from a prior browser's opening, preservation of its raw ledger records, and idempotent W52 confirmation after rollover. The archived W53 case covers replay recovery and excludes unreadable history.
+- Chromium reproduced a tap on Volgende closing the recap when ledger verification replaced that control with Gereed. The 320px scenario holds the ledger response and checks that Volgende stays disabled until verified navigation resumes. Archive recovery also checks cross-month entry moves and completion after closing the recap.
 - Synthetic fixtures cover the 07:00 boundary with two active crossing timers, completed crossing sessions, individual award unlocks, duplicate-free persistence, and full comparison-week membership across a clock change. W51 uses the original rule and recovery tests.
 
 ## Weekly Wrapped verification and recovery — December 21, 2026

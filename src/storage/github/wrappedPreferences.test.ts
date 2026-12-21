@@ -395,29 +395,41 @@ it('recovers a later archived winner only when fresh entries can be read, includ
   vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-11T06:00:00Z'))
   const { github, adapter } = fixture()
   github.users['archived-winner-token'] = 'constructor'
-  github.putRaw('entries/constructor/2026-12.json', JSON.stringify([{
+  const entry = {
     ...awardEntry('constructor', 30), start: '2026-12-30T22:30:00Z', end: '2026-12-31T03:30:00Z',
-  }]))
+  }
+  github.putRaw('entries/constructor/2026-12.json', JSON.stringify([entry]))
   github.putRaw('preferences/constructor.json', JSON.stringify({
     favoriteProjectIds: [], completedWeekViews: { [week53]: '2027-01-04T06:00:00.000Z' },
   }))
   const oldAwards = { [week53]: { bob: ['nightOwl', 'earlyBird'] } }
   github.putRaw(ledgerPath, JSON.stringify({ weeks: {}, completedWeekAwards: oldAwards }))
   const damagedPath = 'entries/alice/2026-12.json'
-  let corruptOnRef = false
+  const movedPath = 'entries/constructor/2026-11.json'
+  let raceOnRef: (() => void) | undefined
   const observer = adapter('owner-token', 0, async (url) => {
-    if (corruptOnRef && new URL(url).pathname.endsWith('/git/ref/heads/main')) {
-      corruptOnRef = false
-      github.putRaw(damagedPath, '{invalid')
+    if (raceOnRef && new URL(url).pathname.endsWith('/git/ref/heads/main')) {
+      const race = raceOnRef
+      raceOnRef = undefined
+      race()
     }
   })
   await loadWrapped(observer)
-  corruptOnRef = true
+  raceOnRef = () => github.putRaw(damagedPath, '{invalid')
   await expect(observer.getWrappedTrophies(true, undefined, week53)).resolves.toMatchObject({ confirmationPending: true })
-  expect(corruptOnRef).toBe(false)
+  expect(raceOnRef).toBeUndefined()
   expect(github.json(ledgerPath)).not.toHaveProperty('nightOwlOvernight')
 
   github.putRaw(damagedPath, '[]')
+  await observer.listStudyHistory(true)
+  raceOnRef = () => github.putRaw(movedPath, JSON.stringify([{
+    ...entry, start: '2026-11-05T21:00:00Z', end: '2026-11-05T22:00:00Z', updatedAt: '2027-01-06T08:00:00Z',
+  }]))
+  await expect(observer.getWrappedTrophies(true, undefined, week53)).resolves.toMatchObject({ confirmationPending: true })
+  expect(raceOnRef).toBeUndefined()
+  expect(github.json(ledgerPath)).not.toHaveProperty('nightOwlOvernight')
+
+  github.putRaw(movedPath, '[]')
   await observer.listStudyHistory(true)
   const recovered = await observer.getWrappedTrophies(true, undefined, week53)
   expect(recovered?.awards.find(({ id }) => id === 'nightOwl')?.winner).toMatchObject({ login: 'constructor', score: 5 * 3_600_000 })

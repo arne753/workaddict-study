@@ -653,14 +653,42 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
     await page.locator('.wrapped-entry').click()
     const archive = storyFor(page)
     await archive.getByRole('button', { name: ARCHIVE, exact: true }).click()
-    await archive.getByRole('button', { name: 'Oudere week' }).click()
-    await archive.and(page.locator('[data-recap-availability="ready"]')).waitFor()
-    assert.equal(Number(await archive.getAttribute('data-week-start')), Date.parse('2026-12-27T23:00:00Z'))
+    let releaseOpening
+    const heldOpening = new Promise((resolve) => { releaseOpening = resolve })
+    const fetch = api.fetch
+    let failedRecovery = false
+    api.fetch = async (url, init) => {
+      if (init?.method === 'POST' && new URL(String(url)).pathname.endsWith('/git/commits')) {
+        const { message } = JSON.parse(String(init.body))
+        if (message === 'preferences: record Weekly Wrapped openings') await heldOpening
+        if (message === 'wrapped: confirm overnight trophy from an existing opening' && !failedRecovery) {
+          failedRecovery = true
+          return new Response(JSON.stringify({ message: 'Simulated recovery failure' }), { status: 503 })
+        }
+      }
+      return fetch(url, init)
+    }
+    try {
+      await Promise.all([
+        page.waitForResponse((response) => response.status() === 503 && new URL(response.url()).pathname.endsWith('/git/commits')),
+        archive.getByRole('button', { name: 'Oudere week' }).click(),
+      ])
+      await archive.and(page.locator('[data-recap-availability="ready"]')).waitFor()
+      assert.equal(Number(await archive.getAttribute('data-week-start')), Date.parse('2026-12-27T23:00:00Z'))
+      assert.equal(api.json(ledger).nightOwlOvernight?.[archivedWeek], undefined)
+      assert.equal(api.json('preferences/student-1.json').completedWeekViews?.[archivedWeek], undefined)
+      await archive.getByRole('button', { name: 'Sluiten', exact: true }).click()
+      await archive.waitFor({ state: 'hidden' })
+    } finally {
+      releaseOpening()
+      api.fetch = fetch
+    }
     for (let attempt = 0; attempt < 30 && !api.json(ledger).nightOwlOvernight?.[archivedWeek]; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     assert.deepEqual(api.json(ledger).nightOwlOvernight[archivedWeek], ['student-2'])
     assert.deepEqual(api.json(ledger).completedWeekAwards[archivedWeek], { 'student-1': ['nightOwl'] })
+    assert.ok(api.json('preferences/student-1.json').completedWeekViews[archivedWeek])
   } finally { await observer.context.close() }
   console.log('W52 publishes at 07:00, scores De Nachtuil overnight, excludes crossing timers, and distributes awards once per opening.')
 }
