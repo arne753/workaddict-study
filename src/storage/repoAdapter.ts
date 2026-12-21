@@ -757,7 +757,7 @@ export class RepoAdapter implements StorageAdapter {
   }
 
   async getWrappedTrophies(confirm = false, onVerified?: (snapshot: WrappedTrophySnapshot) => void, targetWeekId?: string): Promise<WrappedTrophySnapshot | null> {
-    if (targetWeekId !== undefined && targetWeekId !== WRAPPED_RECOVERY_WEEK_ID && targetWeekId !== FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID) return null
+    if (targetWeekId !== undefined && targetWeekId !== WRAPPED_RECOVERY_WEEK_ID && targetWeekId < FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID) return null
     const source = await this.currentWrappedAwardSnapshot(Date.now(), targetWeekId)
     if (!source) return null
     const { files, zone, week, weekId, awards, rosterRevision, historyRevision, membershipRevision } = source
@@ -771,9 +771,11 @@ export class RepoAdapter implements StorageAdapter {
       if (!inputsCurrent()) return null
       const nightOwl = awards.find(({ id }) => id === 'nightOwl')
       const nightLogin = nightOwl?.winner.login.toLowerCase()
+      const alreadyConfirmed = nightLogin && source.confirmedWeek && Object.hasOwn(source.confirmedWeek, nightLogin) &&
+        source.confirmedWeek[nightLogin]?.includes('nightOwl')
       let confirmedAwards: WrappedAwardLedger | undefined
       let confirmationPending = false
-      if (confirm && !this.readOnly && nightOwl && nightLogin && !source.confirmedWeek?.[nightLogin]?.includes('nightOwl')) {
+      if (confirm && !this.readOnly && nightOwl && nightLogin && !alreadyConfirmed) {
         try {
           if (await this.hasCompletedWrappedOpening(files, nightLogin, week, zone)) {
             await this.identity.verifyWorkspace?.(true)
@@ -782,10 +784,11 @@ export class RepoAdapter implements StorageAdapter {
               writes.clear()
               confirmedAwards = undefined
               const fresh = await snapshot()
-              if (!await this.refreshWrappedRoster() || !inputsCurrent() ||
+              if (!await this.refreshWrappedRoster() ||
                   (fresh.get(PATHS.workspace) !== files.get(PATHS.workspace) && await this.wrappedWorkspaceZone(fresh) !== zone) ||
                   (!sameWrappedInputs(files, fresh, false) &&
-                    wrappedEntrySignature(await this.entriesAt(fresh), week.end) !== wrappedEntrySignature(source.entries, week.end))) {
+                    wrappedEntrySignature(await this.entriesAt(fresh), week.end) !== wrappedEntrySignature(source.entries, week.end)) ||
+                  !inputsCurrent()) {
                 confirmationPending = true
                 return
               }

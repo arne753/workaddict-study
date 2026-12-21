@@ -1,9 +1,12 @@
 import { memo, useCallback, useId, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Spinner } from '../../components/bits'
 import type { MembershipHistory } from '../../domain/comeback'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
-import type { WrappedWeek } from '../../domain/wrappedWeek'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID } from '../../domain/wrappedAwardIds'
+import { publishedStudyWeek, wrappedWeekId, type WrappedOpeningProof, type WrappedWeek } from '../../domain/wrappedWeek'
 import { useSessionData } from '../auth/AuthContext'
+import { keys } from '../data/hooks'
 import type { useWrappedViewed } from './useWrappedViewed'
 import { wrappedCopy as copy } from './wrappedCopy'
 import './wrappedEntry.css'
@@ -17,19 +20,32 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
   eligibleMembers?: ReadonlySet<string>
   memberships?: MembershipHistory
 }) {
-  const { user } = useSessionData()
+  const { user, adapter } = useSessionData()
+  const cache = useQueryClient()
   const { seenKey, unread, sync, syncFailed, noteOpened, retry } = view
   const privacy = useId()
   const banner = useId()
   const description = [unread && `${banner}-title ${banner}-hint`, sync && privacy].filter(Boolean).join(' ')
   const [dialog, setDialog] = useState<{ preference: string; at: number; Story: LoadedStory }>()
   const pending = useRef(false)
+  const checkedArchive = useRef(new Set<string>())
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   const close = useCallback(() => setDialog(undefined), [setDialog])
+  const onOpen = useCallback((week: WrappedWeek, proof: WrappedOpeningProof) => {
+    noteOpened(week, proof)
+    if (!sync || adapter.readOnly || week.start >= publishedStudyWeek(Date.now(), zone).start) return
+    const weekId = wrappedWeekId(week)
+    if (weekId < FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID || checkedArchive.current.has(weekId)) return
+    checkedArchive.current.add(weekId)
+    void adapter.getWrappedTrophies(true, undefined, weekId).then((snapshot) => {
+      if (snapshot?.confirmedAwards) void cache.invalidateQueries({ queryKey: keys.entriesAll, exact: true })
+    }).catch(() => { /* An archive replay can retry confirmation on the next opening. */ })
+  }, [noteOpened, sync, adapter, zone, cache])
   const open = () => {
     if (pending.current) return
     pending.current = true
+    checkedArchive.current.clear()
     setOpening(true)
     setFailed(false)
     const at = Date.now()
@@ -61,6 +77,6 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
     {failed && <p className="small muted" role="status">{copy.openingFailed}</p>}
     {dialog?.preference === seenKey && <dialog.Story login={user.login} workspace={workspace} entries={entries} timers={timers}
       now={dialog.at} zone={zone} verifiedFor={verifiedFor} waiting={waiting} eligibleMembers={eligibleMembers} memberships={memberships}
-      onClose={close} onOpen={noteOpened} />}
+      onClose={close} onOpen={onOpen} />}
   </div>
 })

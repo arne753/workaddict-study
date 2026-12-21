@@ -390,6 +390,41 @@ it('recovers W52 overnight credit from old-browser openings without changing old
   expect(github.files.get(ledgerPath)!.sha).toBe(committed)
 })
 
+it('recovers a later archived winner only when fresh entries can be read, including a login named constructor', async () => {
+  const week53 = '2026-W53'
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-11T06:00:00Z'))
+  const { github, adapter } = fixture()
+  github.users['archived-winner-token'] = 'constructor'
+  github.putRaw('entries/constructor/2026-12.json', JSON.stringify([{
+    ...awardEntry('constructor', 30), start: '2026-12-30T22:30:00Z', end: '2026-12-31T03:30:00Z',
+  }]))
+  github.putRaw('preferences/constructor.json', JSON.stringify({
+    favoriteProjectIds: [], completedWeekViews: { [week53]: '2027-01-04T06:00:00.000Z' },
+  }))
+  const oldAwards = { [week53]: { bob: ['nightOwl', 'earlyBird'] } }
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: {}, completedWeekAwards: oldAwards }))
+  const damagedPath = 'entries/alice/2026-12.json'
+  let corruptOnRef = false
+  const observer = adapter('owner-token', 0, async (url) => {
+    if (corruptOnRef && new URL(url).pathname.endsWith('/git/ref/heads/main')) {
+      corruptOnRef = false
+      github.putRaw(damagedPath, '{invalid')
+    }
+  })
+  await loadWrapped(observer)
+  corruptOnRef = true
+  await expect(observer.getWrappedTrophies(true, undefined, week53)).resolves.toBeNull()
+  expect(corruptOnRef).toBe(false)
+  expect(github.json(ledgerPath)).not.toHaveProperty('nightOwlOvernight')
+  expect(observer.dataProblems()).toEqual(expect.arrayContaining([expect.objectContaining({ path: damagedPath })]))
+
+  github.putRaw(damagedPath, '[]')
+  await observer.listStudyHistory(true)
+  const recovered = await observer.getWrappedTrophies(true, undefined, week53)
+  expect(recovered?.awards.find(({ id }) => id === 'nightOwl')?.winner).toMatchObject({ login: 'constructor', score: 5 * 3_600_000 })
+  expect(github.json(ledgerPath)).toMatchObject({ completedWeekAwards: oldAwards, nightOwlOvernight: { [week53]: ['constructor'] } })
+})
+
 it('keeps W52 unopened when a concurrent saved session changes the awards the member saw', async () => {
   vi.mocked(Date.now).mockReturnValue(Date.parse(week52Release))
   const { github, adapter } = fixture()

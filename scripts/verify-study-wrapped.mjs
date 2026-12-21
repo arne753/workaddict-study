@@ -634,6 +634,33 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       await dashboardAward(winner.page, 'De Babbelaar').waitFor()
       assert.equal(api.files.get(ledger).sha, saved)
     } finally { await winner.context.close() }
+
+    const archivedWeek = '2026-W53'
+    const archivedStart = '2026-12-30T22:30:00Z', archivedEnd = '2026-12-31T02:30:00Z'
+    append({ id: 'w53-overnight', login: 'student-2', start: archivedStart, end: archivedEnd, description: '',
+      projectId: 'synthetic-subject', tagIds: [], createdAt: archivedStart, updatedAt: archivedEnd })
+    const pref = 'preferences/student-2.json'
+    const currentPrefs = api.json(pref)
+    api.putRaw(pref, JSON.stringify({ ...currentPrefs, completedWeekViews: {
+      ...currentPrefs.completedWeekViews, [archivedWeek]: '2027-01-04T06:00:00.000Z',
+    } }))
+    const currentLedger = api.json(ledger)
+    api.putRaw(ledger, JSON.stringify({ ...currentLedger, completedWeekAwards: {
+      ...currentLedger.completedWeekAwards, [archivedWeek]: { 'student-1': ['nightOwl'] },
+    } }))
+    await page.evaluate((time) => window.setW52ReleaseClock(time), Date.parse('2027-01-11T06:00:00Z'))
+    await page.reload()
+    await page.locator('.wrapped-entry').click()
+    const archive = storyFor(page)
+    await archive.getByRole('button', { name: ARCHIVE, exact: true }).click()
+    await archive.getByRole('button', { name: 'Oudere week' }).click()
+    await archive.and(page.locator('[data-recap-availability="ready"]')).waitFor()
+    assert.equal(Number(await archive.getAttribute('data-week-start')), Date.parse('2026-12-27T23:00:00Z'))
+    for (let attempt = 0; attempt < 30 && !api.json(ledger).nightOwlOvernight?.[archivedWeek]; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    assert.deepEqual(api.json(ledger).nightOwlOvernight[archivedWeek], ['student-2'])
+    assert.deepEqual(api.json(ledger).completedWeekAwards[archivedWeek], { 'student-1': ['nightOwl'] })
   } finally { await observer.context.close() }
   console.log('W52 publishes at 07:00, scores De Nachtuil overnight, excludes crossing timers, and distributes awards once per opening.')
 }

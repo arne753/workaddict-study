@@ -10,7 +10,7 @@ Development and release verification: [focused synthetic checks, Linux parity an
 ## Weekly Wrapped W52 publication — December 28, 2026
 
 - De Nachtuil adds the hours from local midnight to 05:00 from W52 onward. Historical weeks retain their original hour window and trophy IDs. De Vroege Vogel still starts at 05:00.
-- The optional `nightOwlOvernight` field confirms the updated award without replacing older ledger fields. The Dashboard can confirm the W52 winner from an existing verified opening, including after rollover.
+- The optional `nightOwlOvernight` field confirms the updated award without replacing older ledger fields. The Dashboard can confirm the W52 winner from an existing verified opening, including after rollover. Replaying a verified archive can also reconcile later weeks.
 - From W52 onward, story, comparisons, awards and opening transactions share the completed-session filter. Sessions whose recorded intervals cross local Monday midnight are excluded from Wrapped. Tracker, Calendar and Statistics use the original records and durations.
 - The optional `completedWeekViews` preference field and `completedWeekAwards` ledger field record W52 and later openings and grants in the same guarded write. The transaction verifies the week and member’s awards against the story they opened. New Comeback confirmations include the workspace timezone so the comparison week can be validated against the same calendar after reload. W51 keeps its original rule, openings, ledger confirmations and recovery.
 
