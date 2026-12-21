@@ -1,12 +1,11 @@
-import { memo, useCallback, useId, useMemo, useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { memo, useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
 import { TipButton } from '../../components/InfoTip'
 import { Modal, useConfirm } from '../../components/Modal'
 import { useToast } from '../../components/Toasts'
 import { memberName } from '../../domain/displayName'
 import {
-  rankSuggestions,
   suggestionDescriptionMax,
   suggestionNameMax,
   suggestionReactions,
@@ -18,43 +17,26 @@ import { isStorageError } from '../../storage'
 import { useSessionData } from '../auth/AuthContext'
 import { keys } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
+import { featureSuggestionMutationKey, type FeatureSuggestionsBoard, type SuggestionAction, type useFeatureSuggestions } from './useFeatureSuggestions'
 import './featureSuggestions.css'
 
 const emoji: Record<SuggestionReaction, string> = { support: '👍', neutral: '🤷', against: '👎' }
 
-type SuggestionAction =
-  | { kind: 'add'; name: string; description: string }
-  | { kind: 'vote'; id: string; vote: SuggestionReaction | null }
-  | { kind: 'complete' | 'delete'; id: string }
-
-export const FeatureSuggestions = memo(function FeatureSuggestions({ members, owner }: {
+export const FeatureSuggestions = memo(function FeatureSuggestions({ members, owner, headingId, items, loaded, isError, busy }: {
   members: Member[]
   owner: boolean
-}) {
+  headingId: string
+} & Pick<ReturnType<typeof useFeatureSuggestions>, 'items' | 'loaded' | 'isError' | 'busy'>) {
   const { t } = useI18n()
-  const { user, adapter } = useSessionData()
+  const { adapter } = useSessionData()
   const client = useQueryClient()
   const confirm = useConfirm()
   const toast = useToast()
   const showError = useErrorToast()
-  const heading = useId()
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
-  const { data, isError } = useQuery({
-    queryKey: keys.featureSuggestions,
-    queryFn: ({ signal }) => {
-      // Reading the signal lets TanStack discard an in-flight result superseded by a mutation.
-      signal.throwIfAborted()
-      return adapter.getFeatureSuggestions(true)
-    },
-    staleTime: Infinity,
-    networkMode: 'always',
-    retry: false,
-  })
-  const ranked = useMemo(() => rankSuggestions(data?.active ?? []), [data])
   const names = useMemo(() => new Map(members.map((member) => [member.login.toLowerCase(), memberName(member)])), [members])
   const nameOf = (login: string) => names.get(login.toLowerCase()) ?? login
-  const login = user.login.toLowerCase()
   const refreshAfterSave = async () => {
     try {
       await client.invalidateQueries({ queryKey: keys.featureSuggestions }, { throwOnError: true })
@@ -65,6 +47,7 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
     }
   }
   const action = useMutation({
+    mutationKey: featureSuggestionMutationKey,
     mutationFn: (change: SuggestionAction) => {
       switch (change.kind) {
         case 'add': return adapter.addFeatureSuggestion(change.name, change.description)
@@ -75,6 +58,14 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
     onSuccess: async (_active, change) => {
       // The write response may predate a different member's already-observed change.
       if (change.kind === 'add') closeForm()
+      if (change.kind === 'vote') {
+        const query = client.getQueryCache().find<FeatureSuggestionsBoard>({ queryKey: keys.featureSuggestions, exact: true })
+        const board = query?.state.data
+        if (board?.active.some(({ id }) => id === change.id)) {
+          // Keep the single saved vote until the next successful read replaces the board data.
+          query?.setState({ data: { ...board, savedVotes: { ...board.savedVotes, [change.id]: change.vote } } })
+        }
+      }
       await refreshAfterSave()
     },
     onError: (error) => {
@@ -86,10 +77,10 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
     },
   })
 
-  if (!data) return null
-  const hasSuggestions = ranked.length > 0
-  const hasOwnSuggestion = ranked.some(({ author }) => author.toLowerCase() === login)
-  const disabled = action.isPending || adapter.readOnly
+  if (!loaded) return null
+  const hasSuggestions = items.length > 0
+  const hasOwnSuggestion = items.some(({ own }) => own)
+  const disabled = busy || adapter.readOnly
   const submissionIssue = hasOwnSuggestion ? t('errors.suggestionLimit')
     : isError && action.isSuccess && action.variables?.kind === 'add' ? t('suggestions.savedRefreshFailed') : undefined
   const canSuggest = !disabled && !submissionIssue
@@ -105,9 +96,9 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
   }
 
   return (
-    <section className="feature-suggestions" aria-labelledby={hasSuggestions ? heading : undefined}>
+    <section className="feature-suggestions" aria-labelledby={hasSuggestions ? headingId : undefined}>
       <div className="feature-suggestions-head">
-        {hasSuggestions && <h2 id={heading}>{t('suggestions.heading')}</h2>}
+        {hasSuggestions && <h2 id={headingId} tabIndex={-1}>{t('suggestions.heading')}</h2>}
         <TipButton className="btn feature-suggest" disabled={adapter.readOnly} aria-disabled={!canSuggest}
           aria-label={t('suggestions.suggest')} tip={submissionIssue ?? t('suggestions.suggest')}
           onClick={() => { if (canSuggest) setFormOpen(true) }}>
@@ -115,14 +106,14 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
         </TipButton>
       </div>
       {hasSuggestions && <ul className="feature-suggestions-list">
-        {ranked.map((item) => {
-          const currentVote = Object.hasOwn(item.votes, login) ? item.votes[login] : null
+        {items.map(({ suggestion: item, vote: currentVote, unanswered }) => {
           const voters = { support: [], neutral: [], against: [] } as Record<SuggestionReaction, string[]>
           for (const [voter, vote] of Object.entries(item.votes)) voters[vote].push(voter)
           return (
-            <li className="feature-suggestion" key={item.id}>
+            <li className="feature-suggestion" data-unanswered={unanswered || undefined} key={item.id}>
               <div className="feature-suggestion-copy">
                 <h3>{item.name}</h3>
+                {unanswered && <span className="visually-hidden">{t('suggestions.awaitingVote')}</span>}
                 <p className="feature-suggestion-author muted">{nameOf(item.author)}</p>
                 <p className="feature-suggestion-description">{item.description}</p>
               </div>
@@ -136,15 +127,15 @@ export const FeatureSuggestions = memo(function FeatureSuggestions({ members, ow
                   onVote={() => action.mutate({ kind: 'vote', id: item.id, vote: currentVote === reaction ? null : reaction })}
                 />)}
                 {owner && <div className="feature-suggestion-owner">
-                  <TipButton className="btn icon" disabled={disabled}
+                  <TipButton className="btn btn-ghost btn-icon" disabled={disabled}
                     tip={t('suggestions.complete', { name: item.name })}
                     onClick={() => action.mutate({ kind: 'complete', id: item.id })}>
-                    <Icon name="check" />
+                    <Icon name="check" size={15} />
                   </TipButton>
-                  <TipButton className="btn icon" disabled={disabled}
+                  <TipButton className="btn btn-ghost btn-icon" disabled={disabled}
                     tip={t('suggestions.delete', { name: item.name })}
                     onClick={() => void remove(item.id, item.name)}>
-                    <Icon name="trash" />
+                    <Icon name="trash" size={15} />
                   </TipButton>
                 </div>}
               </div>

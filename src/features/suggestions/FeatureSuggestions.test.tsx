@@ -20,6 +20,7 @@ it('refreshes the shared board on the existing Dashboard history refresh and res
   const suggest = await screen.findByRole('button', { name: 'Suggest' })
   const empty = suggest.closest('section')!
   expect(empty).toHaveTextContent(/^Suggest$/)
+  expect(screen.queryByRole('button', { name: /Go to feature suggestions/ })).toBeNull()
   expect(within(empty).queryByRole('heading')).not.toBeInTheDocument()
   await waitFor(() => expect(client.getQueryData(keys.entriesAll)).toMatchObject({ featureSuggestionsRevision: '' }))
 
@@ -35,6 +36,7 @@ it('refreshes the shared board on the existing Dashboard history refresh and res
   await waitFor(() => expect(client.getQueryState(keys.featureSuggestions)?.status).toBe('success'))
   await refresh()
   const board = await screen.findByRole('region', { name: 'Feature suggestions' })
+  expect(screen.getByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })).toHaveTextContent('1')
   expect(reads).toHaveBeenLastCalledWith(true)
   expect(within(board).getByText('Alice Example')).toBeInTheDocument()
   expect(within(board).queryByRole('button', { name: 'Complete Study notes' })).not.toBeInTheDocument()
@@ -47,6 +49,8 @@ it('refreshes the shared board on the existing Dashboard history refresh and res
   const neutral = await within(board).findByRole('button', { name: 'Neutral votes (1)' })
   fireEvent.click(neutral)
   expect(await screen.findByRole('region', { name: 'Neutral votes (1)' })).toHaveTextContent('Bob Example')
+  expect(screen.getByRole('button', { name: 'Go to feature suggestions' }).querySelector('.suggestions-badge')).toBeNull()
+  await waitFor(() => expect(within(board).getByRole('button', { name: 'Against' })).toBeEnabled())
 
   const vote = worker.setFeatureSuggestionVote.bind(worker)
   let release!: () => void
@@ -65,6 +69,82 @@ it('refreshes the shared board on the existing Dashboard history refresh and res
   await waitFor(() => expect(suggest).toHaveAttribute('aria-disabled', 'false'))
   expect(reads).toHaveBeenLastCalledWith(true)
   expect(empty).toHaveTextContent(/^Suggest$/)
+  expect(screen.queryByRole('button', { name: /Go to feature suggestions/ })).toBeNull()
+})
+
+it('prioritizes unanswered proposals and updates the header and selected vote while a vote saves', async () => {
+  const member = { login: 'BOB', avatarUrl: null }
+  const proposal = { description: 'Details', createdAt: '2026-12-01T10:00:00Z' }
+  const store = new MemoryFileStore({
+    'suggestions.json': { active: [
+      { ...proposal, id: 'answered', name: 'Already answered', author: 'alice', votes: { bob: 'neutral', carol: 'support' } },
+      { ...proposal, id: 'own', name: 'My idea', author: 'bob', votes: { alice: 'support', carol: 'support' } },
+      { ...proposal, id: 'open', name: 'Needs an answer', author: 'carol', votes: {} },
+    ] },
+  })
+  const adapter = createMemoryAdapter(member, { store })
+  const read = vi.spyOn(adapter, 'getFeatureSuggestions')
+  const messaging = { header: <button type="button">Messages</button>, member: () => null }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const renderBoard = () => renderWithSession(<TeamNow showPageHeader messages={messaging} />, adapter, client)
+  const mounted = await renderBoard()
+  const header = await screen.findByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })
+  expect(header.previousElementSibling).toBe(screen.getByRole('button', { name: 'Messages' }))
+  const board = screen.getByRole('region', { name: 'Feature suggestions' })
+  const heading = within(board).getByRole('heading', { name: 'Feature suggestions' })
+  const scroll = vi.fn()
+  Object.defineProperty(heading, 'scrollIntoView', { value: scroll })
+  fireEvent.click(header)
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' })
+  expect(heading).toHaveFocus()
+  expect(read).toHaveBeenCalledTimes(1)
+  const order = () => within(board).getAllByRole('heading', { level: 3 }).map((node) => node.textContent)
+  expect(order()).toEqual(['Needs an answer', 'My idea', 'Already answered'])
+  const unanswered = within(board).getByText('Awaiting your vote').closest('li')!
+
+  const save = adapter.setFeatureSuggestionVote.bind(adapter)
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => { release = resolve })
+  vi.spyOn(adapter, 'setFeatureSuggestionVote').mockImplementationOnce(async (id, reaction) => {
+    await waiting
+    return save(id, reaction)
+  })
+  const against = within(unanswered).getByRole('button', { name: 'Against' })
+  fireEvent.click(against)
+  try {
+    await waitFor(() => expect(header).toHaveAccessibleName('Go to feature suggestions'))
+    expect(against).toHaveAttribute('aria-pressed', 'true')
+    expect(order()).toEqual(['My idea', 'Already answered', 'Needs an answer'])
+    expect(read).toHaveBeenCalledTimes(1)
+    mounted.unmount()
+    await renderBoard()
+    expect(await screen.findByRole('button', { name: 'Go to feature suggestions' })).toBeVisible()
+    const newBoard = screen.getByRole('region', { name: 'Feature suggestions' })
+    expect(within(newBoard).getAllByRole('button', { name: 'Support' })
+      .every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+    expect(read).toHaveBeenCalledTimes(1)
+  } finally {
+    await act(async () => release())
+  }
+  const nextBoard = screen.getByRole('region', { name: 'Feature suggestions' })
+  const row = within(nextBoard).getByRole('heading', { name: 'Needs an answer' }).closest('li')!
+  const nextAgainst = within(row).getByRole('button', { name: 'Against' })
+  await waitFor(() => expect(nextAgainst).toBeEnabled())
+  read.mockRejectedValueOnce(new StorageError('timeout'))
+  fireEvent.click(nextAgainst)
+  const notice = await screen.findByText('Your change was saved. The suggestions board could not refresh.')
+  await waitFor(() => expect(nextAgainst).toBeEnabled())
+  await act(async () => {
+    client.getMutationCache().clear()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(screen.getByRole('button', { name: 'Go to feature suggestions, 1 unanswered' })).toHaveTextContent('1')
+  expect(within(nextBoard).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Needs an answer')
+
+  await adapter.setFeatureSuggestionVote('open', 'support')
+  fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByRole('button', { name: 'Go to feature suggestions' })).toBeVisible()
+  expect(within(row).getByRole('button', { name: 'Support' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('reports a committed submission when refreshing fails and retries the read without adding again', async () => {

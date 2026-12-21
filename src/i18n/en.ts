@@ -924,6 +924,10 @@ const en = {
   },
   suggestions: {
     heading: 'Feature suggestions',
+    shortcut: 'Go to feature suggestions',
+    shortcutCount_one: 'Go to feature suggestions, {{count}} unanswered',
+    shortcutCount_other: 'Go to feature suggestions, {{count}} unanswered',
+    awaitingVote: 'Awaiting your vote',
     suggest: 'Suggest',
     name: 'Feature name',
     description: 'Clear description',

@@ -1,5 +1,5 @@
 import { format } from '../../domain/zoned'
-import { memo, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { memo, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
@@ -58,6 +58,7 @@ import { messagingPreviewMode, sessionMessagingClient } from '../messaging/clien
 import { MessagePreview, type MessageControls } from '../messaging/MessagePreview'
 import { memberName } from '../../domain/displayName'
 import { FeatureSuggestions } from '../suggestions/FeatureSuggestions'
+import { useFeatureSuggestions } from '../suggestions/useFeatureSuggestions'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -91,6 +92,13 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   const [stopping, setStopping] = useState<RunningTimer | null>(null)
   const timers = useTimers()
   const history = useAllEntries({ live: true, observeSuggestions: showPageHeader })
+  const { items, unansweredCount, loaded, isError: suggestionsError, busy: suggestionsBusy } = useFeatureSuggestions(showPageHeader)
+  const suggestionsHeading = useId()
+  const jumpToSuggestions = () => {
+    const heading = document.getElementById(suggestionsHeading)
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView({ block: 'start' })
+  }
   const lastSync = useLastTimerSync()
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
@@ -257,6 +265,12 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
         </div>
         <div className="row dashboard-actions">
           {messages?.header}
+          {items.length > 0 && <TipButton className="btn btn-icon suggestions-jump"
+            tip={unansweredCount ? t('suggestions.shortcutCount', { count: unansweredCount }) : t('suggestions.shortcut')}
+            aria-controls={suggestionsHeading} onClick={jumpToSuggestions}>
+            <Icon name="bulb" />
+            {unansweredCount > 0 && <span className="suggestions-badge" aria-hidden="true">{unansweredCount}</span>}
+          </TipButton>}
           <Link className="btn" to="/">{t('study.openTracker')}</Link>
           {rangePicker}
         </div>
@@ -270,7 +284,8 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
             isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
           {renderTable}</DashboardWrapped>
       : renderTable()}
-    {showPageHeader && <FeatureSuggestions members={members} owner={access.owner && !access.isError} />}
+    {showPageHeader && <FeatureSuggestions members={members} owner={access.owner && !access.isError}
+      headingId={suggestionsHeading} items={items} loaded={loaded} isError={suggestionsError} busy={suggestionsBusy} />}
     </>
   )
 }

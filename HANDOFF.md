@@ -6,6 +6,7 @@ Development and release verification: [focused synthetic checks, Linux parity an
 
 - The optional branch-scoped `suggestions.json` holds one active proposal per member and one vote per account per proposal. Closing a proposal removes it from the board and frees the author's slot. Git commit messages distinguish completion and deletion.
 - The Dashboard picks up proposal changes through the existing history refresh across all date ranges. It compares the loaded board's revision with the observed file revision and checks branch head after writes. The first suggestion creates the file.
+- The header shortcut and board share the same query. Unanswered proposals exclude the signed-in member's own and appear first. A pending vote updates both views immediately. If a vote saves and its refresh fails, the board keeps that vote visible until the next successful read.
 
 ## Weekly Wrapped W52 publication — December 28, 2026
 
