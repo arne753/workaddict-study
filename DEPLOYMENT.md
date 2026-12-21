@@ -16,6 +16,10 @@ GitHub's collaborator list is a current roster. In the optional `memberships` ob
 
 Comeback considers an account only if its latest membership during the evaluated week began before local Monday midnight and the account is in the verified roster. An owner with a documented prior admission roster can add that evidence before publication. Applying it to production requires separate authorization for the named data repository and operation.
 
+## December 28 Weekly Wrapped W52 publication
+
+Ship through the source and Pages gates below before Monday 07:00 in the workspace timezone. From W52 onward, De Comeback requires verified membership across the entire preceding local calendar week. The December 14–20 comparison begins December 14 at 00:00 local time. No production data migration is needed. Earlier Comeback confirmations retain the rule from their award week.
+
 ## Wrapped, Statistics and mobile release
 
 1. Publish only through the source PR. Require green exact-head CI, a recorded independent review, and successful checks of the matching `study-synthetic-preview` artifact on the isolated preview origin. The preview must block API connections and use only synthetic data.

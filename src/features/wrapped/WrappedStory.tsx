@@ -6,7 +6,7 @@ import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
 import { weeklyWrapped, type WeeklyWrapped } from '../../domain/weeklyWrapped'
-import { publishedStudyWeek, WRAPPED_RECOVERY_WEEK_ID, wrappedWeekId, type WrappedWeek } from '../../domain/wrappedWeek'
+import { publishedStudyWeek, usesCompletedWrappedSessions, WRAPPED_RECOVERY_WEEK_ID, wrappedOpeningProof, wrappedWeekId, type WrappedOpeningProof, type WrappedWeek } from '../../domain/wrappedWeek'
 import { differenceInCalendarDays, format, startOfWeek } from '../../domain/zoned'
 import { WrappedScenes, type ProjectLookUp } from './WrappedScenes'
 import { wrappedAwardCopy, wrappedCopy as copy } from './wrappedCopy'
@@ -30,7 +30,7 @@ interface WrappedStoryProps {
   eligibleMembers?: ReadonlySet<string>
   memberships?: MembershipHistory
   onClose: () => void
-  onOpen: (week: WrappedWeek) => void
+  onOpen: (week: WrappedWeek, proof: WrappedOpeningProof) => void
 }
 
 export default function WrappedStory({ login, workspace, entries, timers, now, zone, verifiedFor, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
@@ -41,7 +41,6 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLElement>(null)
   const touch = useRef<{ across: number; down: number } | null>(null)
-  const reported = useRef(new Set<string>())
   const [offset, setOffset] = useState(0)
   const [requestedSlide, setSlide] = useState<WrappedSlide>('welcome')
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -50,8 +49,9 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const latest = useMemo(() => publishedStudyWeek(now, zone), [now, zone])
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
   const verified = verifiedFor(week)
-  const input = useMemo(() => entries ? { entries, timers: timers ?? EMPTY_TIMERS, login, now, zone, week, verified, eligibleMembers, memberships } : null,
-    [entries, timers, login, now, zone, week, verified, eligibleMembers, memberships])
+  const recapTimers = usesCompletedWrappedSessions(wrappedWeekId(week)) ? EMPTY_TIMERS : timers ?? EMPTY_TIMERS
+  const input = useMemo(() => entries ? { entries, timers: recapTimers, login, now, zone, week, verified, eligibleMembers, memberships } : null,
+    [entries, recapTimers, login, now, zone, week, verified, eligibleMembers, memberships])
   useEffect(() => {
     if (!input) return
     const frame = requestAnimationFrame(() => {
@@ -86,10 +86,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   }, [])
 
   useEffect(() => {
-    if (!dialog.current?.open || !recap || (recap.availability !== 'ready' && recap.availability !== 'empty') ||
-        reported.current.has(week.key)) return
-    reported.current.add(week.key)
-    onOpen(week)
+    if (!dialog.current?.open || !recap || (recap.availability !== 'ready' && recap.availability !== 'empty')) return
+    onOpen(week, wrappedOpeningProof(week, recap.personal.awards))
   }, [onOpen, recap, week])
 
   useEffect(() => { if (stage.current) stage.current.scrollTop = 0 }, [week.key, slide])

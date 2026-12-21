@@ -50,7 +50,7 @@ import { useDashboardDiagnostics } from '../settings/useDashboardDiagnostics'
 import DashboardWrapped from '../wrapped/DashboardWrapped'
 import { LifetimeTrophies, WrappedTrophies } from '../wrapped/WrappedTrophies'
 import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
-import type { WrappedAward } from '../../domain/weeklyWrapped'
+import type { WrappedTrophyAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 import { MESSAGING_APP_ORIGIN } from '../../config/messaging'
 import { tokenKind } from '../auth/session'
@@ -153,7 +153,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     if (ok) discard.mutate({ login: timer.login, timerId: timer.id })
   }
 
-  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => (
+  const renderTable = (trophies?: ReadonlyMap<string, readonly WrappedTrophyAward[]>, lifetime?: ReadonlyMap<string, LifetimeTrophyCounts>) => (
     <section className="card team-now" aria-labelledby="team-now-title">
       <div className="team-head" data-tour="team-now">
         <h2 id="team-now-title">{t('team.title')}</h2>
@@ -262,6 +262,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     {weeklyWrappedEnabled && showPageHeader && lookups.workspace
       ? <DashboardWrapped workspace={lookups.workspace} history={history} timers={timers} ready={ready}
           blocked={Boolean(error) || paused} paused={paused}
+          historyBlocked={Boolean(history.error || lookups.error) || history.fetchStatus === 'paused' || lookups.isPaused}
           unauthorized={[access.error, timers.error, history.error, lookups.error].some((failure) =>
             isStorageError(failure) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(failure.kind))}>
           {renderTable}</DashboardWrapped>
@@ -294,7 +295,7 @@ function TeamNowRow({
   canEditOwn: boolean
   showActions: boolean
   project: (id: string | null) => Parameters<typeof ProjectChip>[0]['project']
-  trophies?: readonly WrappedAward[]
+  trophies?: readonly WrappedTrophyAward[]
   lifetime?: LifetimeTrophyCounts
   trophyZone: string
   message?: ReactNode

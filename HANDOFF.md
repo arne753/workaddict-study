@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Weekly Wrapped W52 publication — December 28, 2026
+
+- From W52 onward, story, comparisons, awards and opening transactions share the completed-session filter. Sessions whose recorded intervals cross local Monday midnight are excluded from Wrapped. Tracker, Calendar and Statistics use the original records and durations.
+- The optional `completedWeekViews` preference field and `completedWeekAwards` ledger field record W52 and later openings and grants in the same guarded write. The transaction verifies the week and member’s awards against the story they opened. New Comeback confirmations include the workspace timezone so the comparison week can be validated against the same calendar after reload. W51 keeps its original rule, openings, ledger confirmations and recovery.
+
 ## Weekly Wrapped verification and recovery — December 21, 2026
 
 - Wrapped verifies each selected week against timer starts and history from a matching snapshot. A timer that crosses the reporting boundary holds verification until its activity reconciles. A provisional story records no opening.

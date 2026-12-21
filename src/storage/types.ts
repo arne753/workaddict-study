@@ -9,9 +9,9 @@ import type {
   TimeEntry,
   Workspace,
 } from '../domain/types'
-import type { WrappedViews } from '../domain/wrappedWeek'
+import type { WrappedOpeningProof, WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
-import type { WrappedAward } from '../domain/weeklyWrapped'
+import type { WrappedTrophyAward } from '../domain/weeklyWrapped'
 import type { MembershipHistory } from '../domain/comeback'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
@@ -21,7 +21,7 @@ export interface WrappedTrophySnapshot {
   historyRevision: number
   rosterRevision: number
   membershipRevision?: string
-  awards: readonly WrappedAward[]
+  awards: readonly WrappedTrophyAward[]
   viewed: readonly string[]
   confirmedAwards?: WrappedAwardLedger
   confirmedFromRevision?: string
@@ -71,6 +71,7 @@ export interface StudyTimerSnapshot {
 export interface PersonalPreferences {
   favoriteProjectIds: string[]
   wrappedViews: WrappedViews | null
+  completedWeekViews?: WrappedViews | null
 }
 
 export interface WrappedAnalyticsSnapshot {
@@ -138,7 +139,7 @@ export interface StorageAdapter {
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   setDisplayName(name: string | null, target?: string): Promise<string | null>
-  recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
+  recordWrappedViews(views: WrappedViews, proof?: WrappedOpeningProof): Promise<WrappedViews>
   listWrappedHistoryTimers(timerRevision: string): Promise<RunningTimer[] | null>
   getWrappedTrophyRosterRevision(): number
   getWrappedTrophyMembers(): ReadonlySet<string> | undefined

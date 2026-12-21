@@ -8,12 +8,17 @@ import {
 } from './studyAnalytics'
 import type { RunningTimer, TimeEntry } from './types'
 import { addWeeks, startOfDay, startOfWeek } from './zoned'
-import { completedStudyWeek, publishedStudyWeek, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
+import { completedStudyWeek, completedWrappedEntries, publishedStudyWeek, usesCompletedWrappedSessions, wrappedWeekId, type WrappedWeek } from './wrappedWeek'
 import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 import { scoreDoorzetter } from './doorzetter'
 import { eligibleForComeback, FIRST_COMEBACK_MEMBERSHIP_WEEK, type MembershipHistory } from './comeback'
 
 export { WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+
+export interface WrappedTrophyAward {
+  id: WrappedAwardId
+  winner: Omit<WrappedWinner, 'score'> & { score?: number }
+}
 
 export interface WrappedRank {
   readonly login: string
@@ -73,12 +78,15 @@ function descriptionWordCount(description: string) {
   return words
 }
 
-function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calendar: readonly StudyDay[], zone: string): WeeklyMeasurement {
+function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calendar: readonly StudyDay[], zone: string,
+  completedOnly = false): WeeklyMeasurement {
   const byLogin = new Map<string, StudySession[]>()
   const completed = new Map<string, CompletedStudy>()
   const countWords = wrappedWeekId(week) >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
   for (const session of sessions) {
-    if (!session.running && session.end >= week.start && session.end < week.end) {
+    const completedHere = completedOnly ? session.start >= week.start && session.end <= week.end
+      : !session.running && session.end >= week.start && session.end < week.end
+    if (completedHere) {
       const duration = session.end - session.start
       const total = completed.get(session.login) ?? { count: 0, ms: 0, longest: 0, descriptionScore: 0 }
       total.count++
@@ -101,15 +109,16 @@ function measureWeek(sessions: readonly StudySession[], week: WrappedWeek, calen
 
 const weeklyCache = new WeakMap<readonly TimeEntry[], Map<string, WeeklyMeasurement>>()
 
-function historicalWeek(entries: readonly TimeEntry[], week: WrappedWeek, zone: string) {
-  const key = `${zone}/${week.key}`
+function historicalWeek(entries: readonly TimeEntry[], week: WrappedWeek, zone: string, completedOnly: boolean) {
+  const key = `${zone}/${week.key}/${completedOnly}`
   let cache = weeklyCache.get(entries)
   if (!cache) { cache = new Map(); weeklyCache.set(entries, cache) }
   const cached = cache.get(key)
   if (cached) return cached
   const days = studyDays(week, zone)
-  const sessions = studySnapshot(entries).sessions.filter((session) => session.start < week.end && session.end >= week.start)
-  const report = measureWeek(sessions, week, days, zone)
+  const sessions = studySnapshot(entries).sessions.filter((session) =>
+    completedOnly ? session.start >= week.start && session.start < week.end : session.start < week.end && session.end >= week.start)
+  const report = measureWeek(sessions, week, days, zone, completedOnly)
   if (cache.size >= 12) cache.delete(cache.keys().next().value!)
   cache.set(key, report)
   return report
@@ -143,14 +152,15 @@ interface WrappedArchive {
   days: readonly StudyDay[]
   weeks: ReadonlyMap<number, HistoricWeek>
   projects: Map<string, ReadonlyMap<number, ReadonlyMap<string, number>>>
+  sessions: readonly StudySession[]
 }
 
 const archiveCache = new WeakMap<readonly TimeEntry[], Map<string, WrappedArchive>>()
 
-function getArchive(entries: readonly TimeEntry[], end: number, zone: string): WrappedArchive {
+function getArchive(entries: readonly TimeEntry[], end: number, zone: string, completedOnly: boolean): WrappedArchive {
   let cache = archiveCache.get(entries)
   if (!cache) { cache = new Map(); archiveCache.set(entries, cache) }
-  const key = `${zone}/${end}`
+  const key = `${zone}/${end}/${completedOnly}`
   const cached = cache.get(key)
   if (cached) return cached
   const sessions = studySnapshot(entries).sessions
@@ -174,20 +184,20 @@ function getArchive(entries: readonly TimeEntry[], end: number, zone: string): W
       week.people.set(login, { ms: current.ms + ms, activeDays: current.activeDays + 1, bestDay: Math.max(current.bestDay, ms) })
     }
   }
-  const archive = { first: Number.isFinite(first) ? first : null, reliableStart, end, days, weeks, projects: new Map() }
+  const archive = { first: Number.isFinite(first) ? first : null, reliableStart, end, days, weeks, projects: new Map(), sessions }
   if (cache.size >= 2) cache.delete(cache.keys().next().value!)
   cache.set(key, archive)
   return archive
 }
 
-function projectHistory(archive: WrappedArchive, entries: readonly TimeEntry[], login: string, zone: string) {
+function projectHistory(archive: WrappedArchive, login: string, zone: string) {
   const cached = archive.projects.get(login)
   if (cached) return cached
   const result = new Map<number, Map<string, number>>()
   if (archive.reliableStart !== null) {
     const window = { start: archive.reliableStart, end: archive.end }
     const days = archive.days.filter((day) => day.start >= window.start)
-    const own = studySnapshot(entries).sessions.filter((session) => session.login === login)
+    const own = archive.sessions.filter((session) => session.login === login)
     const study = measureStudy(own, window, days, zone, { hourly: false })
     let beginning = window.start
     for (const day of days) {
@@ -255,15 +265,17 @@ const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, {
 }>>()
 const noAwards: readonly WrappedAward[] = []
 
-function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek,
+function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek, zone: string,
   priorAvailable: boolean, eligibleMembers?: ReadonlySet<string>, memberships?: MembershipHistory): readonly WrappedAward[] {
   let byArchive = awardCache.get(current)
   if (!byArchive) { byArchive = new WeakMap(); awardCache.set(current, byArchive) }
   const cached = byArchive.get(archive)
   if (cached && cached.roster === eligibleMembers && cached.memberships === memberships) return cached.awards
   const scores = new Map<WrappedAwardId, WrappedWinner>()
-  const newRules = wrappedWeekId(week) >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
-  const requireComebackMembership = wrappedWeekId(week) >= FIRST_COMEBACK_MEMBERSHIP_WEEK
+  const weekId = wrappedWeekId(week)
+  const newRules = weekId >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
+  const requireComebackMembership = weekId >= FIRST_COMEBACK_MEMBERSHIP_WEEK
+  const membershipWeek = { ...week, zone }
   const weeklyTieBreak = (login: string, best: string) =>
     (current.people.get(login)?.ms ?? 0) - (current.people.get(best)?.ms ?? 0) || best.localeCompare(login, 'en')
   const add = (id: WrappedAwardId, winner: WrappedWinner) => {
@@ -296,7 +308,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     add('grinder', { login, score: activity.ms })
     const member = login.toLowerCase()
     if (priorAvailable && (!requireComebackMembership ||
-        (eligibleMembers?.has(member) && eligibleForComeback(memberships, member, week)))) {
+        (eligibleMembers?.has(member) && eligibleForComeback(memberships, member, weekId, membershipWeek)))) {
       const earlier = previous.people.get(login)?.ms ?? 0
       add('comeback', { login, score: activity.ms - earlier, actual: activity.ms, previous: earlier })
     }
@@ -392,33 +404,46 @@ interface WrappedInput {
 }
 function recapMeasurements({ entries, timers, now, zone, week, verified }: WrappedInput) {
   const latest = publishedStudyWeek(now, zone)
-  const archive = getArchive(entries, latest.end, zone)
-  const snapshot = studySnapshot(entries)
-  const live = studyTimers(snapshot, timers, now)
+  const completedOnly = usesCompletedWrappedSessions(wrappedWeekId(week))
+  const rawSessions = completedOnly ? studySnapshot(entries).sessions : undefined
+  if (completedOnly) entries = completedWrappedEntries(entries, zone)
+  const archive = getArchive(entries, completedOnly ? week.end : latest.end, zone, completedOnly)
+  let first = archive.first ?? Infinity
+  for (const session of rawSessions ?? []) if (session.start < week.end) first = Math.min(first, session.start)
+  const oldest = Number.isFinite(first) ? first : null
+  const live = completedOnly ? [] : studyTimers(studySnapshot(entries), timers, now)
   const old = completedStudyWeek(week.start, zone)
   const validWeek = week.end <= latest.end && week.start < week.end
   const currentLive = validWeek ? windowSessions(live, week) : []
   const previousLive = validWeek ? windowSessions(live, old) : []
-  const current = validWeek ? withLiveWeek(historicalWeek(entries, week, zone), currentLive, week, zone) : measureWeek([], week, [], zone)
-  const previous = validWeek ? withLiveWeek(historicalWeek(entries, old, zone), previousLive, old, zone) : measureWeek([], old, [], zone)
-  const withinCoverage = archive.first !== null && week.end > archive.first
-  const priorAvailable = archive.reliableStart !== null && old.start >= archive.reliableStart
+  const current = validWeek ? withLiveWeek(historicalWeek(entries, week, zone, completedOnly), currentLive, week, zone)
+    : measureWeek([], week, [], zone)
+  const previous = validWeek ? withLiveWeek(historicalWeek(entries, old, zone, completedOnly), previousLive, old, zone)
+    : measureWeek([], old, [], zone)
+  const withinCoverage = oldest !== null && week.end > oldest
+  const priorAvailable = completedOnly || (archive.reliableStart !== null && old.start >= archive.reliableStart)
   const provisional = !verified || currentLive.length > 0 || previousLive.length > 0 ||
-    (archive.reliableStart !== null && week.start < archive.reliableStart)
+    (!completedOnly && archive.reliableStart !== null && week.start < archive.reliableStart)
   const availability = !validWeek || (!withinCoverage && !currentLive.length && week.key !== latest.key) ? 'unavailable'
     : provisional ? 'provisional' : !current.team.ms && !current.completed.size ? 'empty' : 'ready'
-  return { archive, current, previous, priorAvailable, availability } as const
+  return { archive, oldest, current, previous, priorAvailable, availability } as const
 }
 export function weeklyWrappedAwards(input: WrappedInput) {
-  if (!input.verified) return noAwards
+  return verifiedWeeklyWrappedAwards(input) ?? noAwards
+}
+
+export function verifiedWeeklyWrappedAwards(input: WrappedInput): readonly WrappedAward[] | null {
+  if (!input.verified) return null
   const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
+  if (availability === 'empty') return noAwards
   return availability === 'ready'
-    ? awardsFor(current, previous, archive, input.week, priorAvailable, input.eligibleMembers, input.memberships)
-    : noAwards
+    ? awardsFor(current, previous, archive, input.week, input.zone, priorAvailable, input.eligibleMembers, input.memberships)
+    : null
 }
 export function weeklyWrapped(input: WrappedInput & { login: string }) {
-  const { entries, login, zone, week } = input
-  const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
+  const { login, zone, week } = input
+  const completedOnly = usesCompletedWrappedSessions(wrappedWeekId(week))
+  const { archive, oldest, current, previous, priorAvailable, availability } = recapMeasurements(input)
   const eligible = availability === 'ready'
   const own = current.people.get(login) ?? measureStudy([], week, current.days, zone)
   const ownProjects = topProjects(own)
@@ -440,15 +465,16 @@ export function weeklyWrapped(input: WrappedInput & { login: string }) {
     if (difference < gap) { gap = difference; rivals.length = 0 }
     if (difference === gap) rivals.push(other)
   }
-  const awards = eligible ? awardsFor(current, previous, archive, week, priorAvailable, input.eligibleMembers, input.memberships) : noAwards
+  const awards = eligible ? awardsFor(current, previous, archive, week, zone, priorAvailable, input.eligibleMembers, input.memberships) : noAwards
   const rhythm = wrappedRhythm(own, current.days)
   const priorMs = priorAvailable ? previous.people.get(login)?.ms ?? 0 : null
   return {
-    week, availability, oldest: archive.first, awards,
+    week, availability, oldest, awards,
     personal: { ms: own.ms, sessions: own.count, activeDays: own.days.size, previous: priorMs, projects: ownProjects, rhythm,
-      records: eligible && own.ms ? personalRecords(own, ownProjects, history, projectHistory(archive, entries, login, zone), login) : [],
+      records: eligible && own.ms ? personalRecords(own, ownProjects, history, projectHistory(archive, login, zone), login) : [],
       rank, priorRank, progression, rivals, gap: Number.isFinite(gap) ? gap : null,
-      awards: awards.filter((award) => award.winner.login === login).map(({ id }) => id),
+      awards: awards.filter(({ winner }) => completedOnly ? winner.login.toLowerCase() === login.toLowerCase() : winner.login === login)
+        .map(({ id }) => id),
     },
     team: { ms: current.team.ms, members: ownRank.length, projects: topProjects(current.team), sessions: current.team.count,
       previous: priorAvailable ? previous.team.ms : null, ranking: ownRank },

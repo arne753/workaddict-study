@@ -1,5 +1,6 @@
 import type { StudyWindow } from './studyAnalytics'
-import type { RunningTimer } from './types'
+import type { RunningTimer, TimeEntry } from './types'
+import type { WrappedAwardId } from './wrappedAwardIds'
 import { addDays, addWeeks, atClockTime, dateKey, differenceInCalendarDays, fromWallClock, startOfDay, startOfWeek, wallClock } from './zoned'
 
 export interface WrappedWeek extends StudyWindow {
@@ -10,7 +11,45 @@ export interface WrappedWeek extends StudyWindow {
 
 export type WrappedViews = Readonly<Record<string, string | null>>
 
+export interface WrappedOpeningProof {
+  start: number
+  end: number
+  awardIds: readonly WrappedAwardId[]
+}
+
+export function wrappedOpeningProof(week: WrappedWeek, awardIds: readonly WrappedAwardId[]): WrappedOpeningProof {
+  return { start: week.start, end: week.end, awardIds: [...awardIds].sort() }
+}
+
 export const WRAPPED_RECOVERY_WEEK_ID = '2026-W51'
+export const FIRST_COMPLETED_SESSION_WEEK = '2026-W52'
+
+export function usesCompletedWrappedSessions(weekId: string): boolean {
+  return weekId >= FIRST_COMPLETED_SESSION_WEEK
+}
+
+const completedEntriesCache = new WeakMap<readonly TimeEntry[], Map<string, readonly TimeEntry[]>>()
+
+export function completedWrappedEntries(entries: readonly TimeEntry[], zone: string): readonly TimeEntry[] {
+  let cache = completedEntriesCache.get(entries)
+  if (!cache) { cache = new Map(); completedEntriesCache.set(entries, cache) }
+  const cached = cache.get(zone)
+  if (cached) return cached
+  let start = Infinity
+  let end = -Infinity
+  const contained = entries.filter((entry) => {
+    const begins = Date.parse(entry.start)
+    if (!Number.isFinite(begins)) return false
+    if (begins < start || begins >= end) {
+      const monday = startOfWeek(begins, zone)
+      start = monday.getTime()
+      end = startOfDay(addWeeks(monday, 1, zone), zone).getTime()
+    }
+    return Date.parse(entry.end) <= end
+  })
+  cache.set(zone, contained)
+  return contained
+}
 
 export function wrappedTimerSignature(timers: readonly RunningTimer[], end: number) {
   return JSON.stringify(timers.filter((timer) => Date.parse(timer.start) < end)

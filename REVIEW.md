@@ -4,6 +4,10 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Weekly Wrapped W52 publication — December 28, 2026
+
+- Synthetic fixtures cover the 07:00 boundary with two active crossing timers, completed crossing sessions, individual award unlocks, duplicate-free persistence, and full comparison-week membership across a clock change. W51 uses the original rule and recovery tests.
+
 ## Weekly Wrapped verification and recovery — December 21, 2026
 
 - The owner reported that W51 resumed after a crossing timer cleared and cancelled the reissue. The source candidate retains opening markers and uses the existing guarded ledger to reconcile earned awards from verified data.

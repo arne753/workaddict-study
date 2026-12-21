@@ -522,6 +522,107 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
   console.log('Weekly Wrapped: workspace Monday release, banner, replay, cross-tab persistence, archive and lifetime tally passed.')
   await verifyStudyW51Recovery({ fixture, visit, arrive })
   await verifyStudyAwardRollout({ fixture, visit, arrive })
+  await verifyStudyW52Publication({ fixture, visit, arrive })
+}
+
+async function verifyStudyW52Publication({ fixture, visit, arrive }) {
+  const release = Date.parse('2026-12-28T06:00:00Z')
+  const week = '2026-W52'
+  const ledger = 'wrapped/awards.json'
+  const api = prepare(fixture)
+  for (const [path] of api.files) {
+    if (path.startsWith('timers/')) api.putRaw(path, 'null')
+    if (path.startsWith('entries/') && path.endsWith('/2026-12.json')) {
+      api.putRaw(path, JSON.stringify(api.json(path).filter(({ end }) => end < '2026-12-20T23:00:00Z')))
+    }
+  }
+  const append = (entry) => {
+    const path = `entries/${entry.login}/2026-12.json`
+    api.putRaw(path, JSON.stringify([...api.json(path), entry]))
+  }
+  for (const [login, end, description] of [['student-1', '18', 'synthetic study'], ['student-2', '12', 'one two three four five']]) {
+    const start = '2026-12-23T08:00:00Z', until = `2026-12-23T${end}:00:00Z`
+    append({ id: `w52-${login}`, login, start, end: until, description, projectId: 'synthetic-subject', tagIds: [],
+      createdAt: start, updatedAt: until })
+  }
+  const crossing = ['student-3', 'student-4'].map((login) => ({ id: `crossing-${login}`, login, start: '2026-12-26T14:00:00Z',
+    description: 'this crossing timer has more words than either completed session', projectId: 'synthetic-subject', tagIds: [] }))
+  for (const timer of [...crossing, { ...crossing[0], id: 'monday-timer', login: 'student-2', start: '2026-12-28T00:00:00Z' }]) {
+    api.putRaw(`timers/${timer.login}.json`, JSON.stringify(timer))
+  }
+  const seen = { favoriteProjectIds: [], wrappedViews: { '2026-W51': '2026-12-21T06:00:00.000Z' } }
+  api.putRaw('preferences/student-1.json', JSON.stringify(seen))
+  api.putRaw(ledger, JSON.stringify({ weeks: {}, memberships: {
+    'student-1': [{ joinedAt: '2026-12-13T23:00:00.000Z' }],
+    'student-2': [{ joinedAt: '2026-12-18T00:00:00.000Z' }],
+  } }))
+  const observer = await visit(api, 'student-1', { reducedMotion: 'reduce', period: 'thisMonth' })
+  const dashboardAward = (page, name) => page.getByRole('button', { name, exact: true })
+  const storyAward = (story, id) => story.locator(`[data-award="${id}"]`)
+  const installClock = (page, initial) => page.addInitScript((instant) => {
+    let now = Number(sessionStorage.getItem('w52-release-clock') ?? instant)
+    Date.now = () => now
+    window.setW52ReleaseClock = (time) => { now = time; sessionStorage.setItem('w52-release-clock', String(time)) }
+  }, initial)
+  async function showBabbelaar(page, trigger, login) {
+    await trigger.click()
+    const story = storyFor(page).and(page.locator('[data-recap-availability="ready"]'))
+    await story.waitFor()
+    assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-20T23:00:00Z'))
+    if (login) {
+      const path = `preferences/${login}.json`
+      for (let attempt = 0; attempt < 30 && !api.json(path)?.completedWeekViews?.[week]; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      assert.ok(api.json(path)?.completedWeekViews?.[week], `${login} recorded a verified opening`)
+    }
+    const award = storyAward(story, 'babbelaar')
+    for (let step = 0; step < 24 && !await award.isVisible(); step++) {
+      await story.getByRole('button', { name: NEXT, exact: true }).click()
+    }
+    assert.match(await award.innerText(), /student-2/i)
+    assert.equal(await award.locator('.wrapped-award-stat').innerText(), '5')
+    await story.getByRole('button', { name: 'Sluiten', exact: true }).click()
+  }
+  try {
+    const { page } = observer
+    await installClock(page, release - 60_000)
+    await arrive(page, 'Dashboard', true, api, false)
+    await replayButton(page).waitFor()
+    assert.equal(await freshButton(page).count(), 0, 'W52 is not published at 06:59 local')
+    await page.evaluate((time) => {
+      window.setW52ReleaseClock(time)
+      window.dispatchEvent(new Event('pageshow'))
+    }, release)
+    await freshButton(page).waitFor()
+    assert.ok(crossing.every(({ login }) => api.json(`timers/${login}.json`)), 'Both crossing timers are still running at 07:00')
+    await showBabbelaar(page, freshButton(page), 'student-1')
+    await dashboardAward(page, 'Comeback').waitFor()
+    assert.equal(await dashboardAward(page, 'De Babbelaar').count(), 0, 'The public result does not unlock the other member’s badge')
+    assert.equal(api.json(ledger)?.completedWeekAwards?.[week]?.['student-2'], undefined)
+    assert.equal(api.json('preferences/student-1.json').wrappedViews['2026-W51'], seen.wrappedViews['2026-W51'])
+
+    for (const timer of crossing) {
+      append({ ...timer, end: new Date(release).toISOString(), createdAt: timer.start, updatedAt: new Date(release).toISOString() })
+      api.putRaw(`timers/${timer.login}.json`, 'null')
+    }
+    await page.reload()
+    await showBabbelaar(page, replayButton(page))
+    const winner = await visit(api, 'student-2', { period: 'thisMonth' })
+    try {
+      await installClock(winner.page, release + 60_000)
+      await arrive(winner.page, 'Dashboard', true, api, false)
+      await showBabbelaar(winner.page, freshButton(winner.page), 'student-2')
+      await dashboardAward(winner.page, 'De Babbelaar').waitFor()
+      assert.equal(api.json(ledger).completedWeekAwards[week]['student-2'].filter((id) => id === 'babbelaar').length, 1)
+      const saved = api.files.get(ledger).sha
+      await winner.page.reload()
+      await replayButton(winner.page).waitFor()
+      await dashboardAward(winner.page, 'De Babbelaar').waitFor()
+      assert.equal(api.files.get(ledger).sha, saved)
+    } finally { await winner.context.close() }
+  } finally { await observer.context.close() }
+  console.log('W52 publishes at 07:00 with crossing timers, excludes their saved sessions, and distributes awards once per opening.')
 }
 
 async function verifyStudyW51Recovery({ fixture, visit, arrive }) {
