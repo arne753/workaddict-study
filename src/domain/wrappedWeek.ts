@@ -1,6 +1,5 @@
 import type { StudyWindow } from './studyAnalytics'
 import type { RunningTimer } from './types'
-import type { WrappedAwardId } from './wrappedAwardIds'
 import { addDays, addWeeks, atClockTime, dateKey, differenceInCalendarDays, fromWallClock, startOfDay, startOfWeek, wallClock } from './zoned'
 
 export interface WrappedWeek extends StudyWindow {
@@ -11,22 +10,7 @@ export interface WrappedWeek extends StudyWindow {
 
 export type WrappedViews = Readonly<Record<string, string | null>>
 
-export interface WrappedOpeningProof {
-  start: number
-  end: number
-  awardIds: readonly WrappedAwardId[]
-}
-
-export function wrappedOpeningProof(week: WrappedWeek, awardIds: readonly WrappedAwardId[]): WrappedOpeningProof {
-  return { start: week.start, end: week.end, awardIds: [...awardIds].sort() }
-}
-
-export const WRAPPED_REISSUE_WEEK = '2026-W51'
-
-// Version 2 starts with the W51 reissue. Legacy markers are retained for the
-// archive, but cannot prove a verified opening from this release onward.
-export const VERIFIED_WRAPPED_VIEWS = 'wrappedVerifiedViewsV2'
-export const requiresVerifiedWrappedView = (weekId: string) => weekId >= WRAPPED_REISSUE_WEEK
+export const WRAPPED_RECOVERY_WEEK_ID = '2026-W51'
 
 export function wrappedTimerSignature(timers: readonly RunningTimer[], end: number) {
   return JSON.stringify(timers.filter((timer) => Date.parse(timer.start) < end)

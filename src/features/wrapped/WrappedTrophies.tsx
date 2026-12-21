@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { Icon, type IconName } from '../../components/Icon'
 import { useTip } from '../../components/InfoTip'
 import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
-import type { WrappedTrophyAward } from '../../domain/weeklyWrapped'
+import type { WrappedAward } from '../../domain/weeklyWrapped'
 import { WRAPPED_AWARDS, type WrappedAwardId } from '../../domain/wrappedAwardIds'
 import { useI18n } from '../../i18n'
 import { doorzetterIcon, wrappedAwardCopy } from './wrappedCopy'
@@ -18,13 +18,11 @@ const appearances: Record<WrappedAwardId, readonly [IconName, string]> = {
 }
 type Project = (id: string) => { name: string } | undefined
 
-function Trophy({ award, zone, project, nameOfWinner }: { award: WrappedTrophyAward; zone: string; project: Project; nameOfWinner: string }) {
+function Trophy({ award, zone, project, nameOfWinner }: { award: WrappedAward; zone: string; project: Project; nameOfWinner: string }) {
   const { name, stat, rule } = wrappedAwardCopy[award.id]
-  const winner = award.winner
-  const result = winner.score === undefined ? undefined
-    : formattedAward({ id: award.id, winner: { ...winner, score: winner.score } }, zone, (id) => project(id)?.name)
+  const { score, detail } = formattedAward(award, zone, (id) => project(id)?.name)
   const [icon, tone] = appearances[award.id]
-  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(<span lang="nl"><strong>{nameOfWinner}{result && ` · ${result.score}`}</strong>{result && ` ${stat}`}{result?.detail && ` · ${result.detail}`}<br />{rule}</span>,
+  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(<span lang="nl"><strong>{nameOfWinner} · {score}</strong> {stat}{detail && ` · ${detail}`}<br />{rule}</span>,
     { touch: 'tap', interactive: true })
   return <>
     <button type="button" className="wrapped-trophy" data-tone={tone} ref={setTrigger} {...props} onClick={onTriggerClick}>
@@ -35,7 +33,7 @@ function Trophy({ award, zone, project, nameOfWinner }: { award: WrappedTrophyAw
 }
 
 export const WrappedTrophies = memo(function WrappedTrophies({ awards, zone, project, nameOfWinner }: {
-  awards: readonly WrappedTrophyAward[]; zone: string; project: Project; nameOfWinner: string
+  awards: readonly WrappedAward[]; zone: string; project: Project; nameOfWinner: string
 }) {
   return <div className="wrapped-trophies" lang="nl">
     {awards.map((award) => <Trophy key={award.id} award={award} zone={zone} project={project} nameOfWinner={nameOfWinner} />)}

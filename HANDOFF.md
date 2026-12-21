@@ -2,11 +2,10 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
-## Weekly Wrapped W51 reissue — December 21, 2026
+## Weekly Wrapped verification and recovery — December 21, 2026
 
-- Verification compares timers that overlap the selected week and reconciles history after a crossing timer stops. The first saved session in W51 can start midweek. Complete history for the selected week can publish even when there is too little prior history for comparisons.
-- The optional `wrappedVerifiedViewsV2` preference and `verifiedWeeksV2` trophy ledger fields record a verified opening and its grants in one guarded branch update. W51 opens again for legacy viewers. The upgraded Dashboard counts the versioned grants from W51 onward and continues to count confirmed trophies from earlier weeks.
-- Older browsers preserve the new fields when writing preferences or trophies. Any W51 ledger entry without a verified grant is still on disk. A production audit of those entries requires separate owner authorization for the named private repository.
+- Wrapped verifies each selected week against timer starts and history from a matching snapshot. A timer that crosses the reporting boundary holds verification until its activity reconciles. A provisional story records no opening.
+- W51 recovery uses the existing opening markers and guarded award ledger, including after rollover. Members who already opened continue to see the replay button. Missing earned awards can be recorded once, with existing grants and opening times retained.
 
 ## Weekly Wrapped award corrections — December 21, 2026
 

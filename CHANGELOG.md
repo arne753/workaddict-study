@@ -1,9 +1,9 @@
 # Study edition changelog
 
-## Weekly Wrapped W51 reissue — December 21, 2026
+## Weekly Wrapped verification and recovery — December 21, 2026
 
-- The December 14–20 recap returns as new. It waits for verified activity in the reporting week, then opens with rankings, milestones, award results and image sharing.
-- From W51 onward, everyone can see all verified winners in the story. Opening the recap adds only the signed-in member’s awards to the Dashboard and Lifetime Trophies, once per category.
+- Wrapped waits for a verified reporting week before recording an opening. Timers started after the week ended leave the recap available during normal Dashboard activity.
+- Members who already opened W51 keep their opening and can replay it. Once the week is verified, existing openings qualify for any earned awards that are still missing from the ledger.
 
 ## Weekly Wrapped award corrections — December 21, 2026
 

@@ -6,12 +6,6 @@
 
 This is a Pages-only source release. Verify the count and breakdown in the isolated demo at desktop and mobile widths, and confirm the exact shipped version in the public demo after merge. No owner migration, production data probe, credential change or Worker deploy is needed. A source revert leaves the optional award ledger in place for the next compatible release.
 
-## December 21 Weekly Wrapped W51 reissue
-
-The reissue follows the source PR and Pages release gates below. Check the December 14–20 banner, verified story, public winner slides and per-member grants. Members reload the app and open **Bekijk mijn Wrapped** on the Dashboard. The archived W51 reissue stays available after rollover for members who have yet to open it.
-
-The source rollout preserves the old opening and award records. The versioned ledger determines W51 and later grants in the updated app. Any production audit of unverified legacy entries requires a separately authorized read for the named private workspace before proposing a correction.
-
 ## December 21 Weekly Wrapped awards
 
 Ship the reviewed Pages build before December 21, 2026 at 07:00 workspace-local time, when the December 14–20 recap publishes. Verify the word score, weighted score, winner-opened visibility and both trophy categories against the matching isolated preview. For recovery, use the normal source-only Pages rollback and retain the award ledger.

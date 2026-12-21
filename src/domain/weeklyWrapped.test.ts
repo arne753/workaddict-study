@@ -78,18 +78,6 @@ describe('completed workspace weeks', () => {
     expect(result.awards).toEqual([])
   })
 
-  it('verifies the W51 publication from sparse saved history while a new-week timer is running', () => {
-    const now = Date.parse('2026-12-21T06:00:00Z')
-    const week = publishedStudyWeek(now, BRUSSELS)
-    const entry = study('grind', '2026-12-16T08:00:00Z', 3)
-    const newWeek = study('grind', '2026-12-20T23:00:00Z', 3)
-    const crossing = study('grind', '2026-12-20T22:59:00Z', 3)
-    const input = { entries: [entry], timers: [newWeek], week, zone: BRUSSELS, now }
-    expect(recap(input)).toMatchObject({ availability: 'ready', personal: { ms: 3 * HOUR_MS, rank: { rank: 1 } } })
-    expect(recap({ ...input, timers: [newWeek, crossing] }).availability).toBe('provisional')
-    expect(recap({ ...input, verified: false }).availability).toBe('provisional')
-  })
-
   it('excludes future activity and refuses to generate an unavailable recap', () => {
     const entry = study('grind', '2026-12-14T19:00:00Z', 12, 'future')
     const entries = [...archive, entry]

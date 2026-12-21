@@ -1,7 +1,7 @@
 import { cleanRepos, isBoardRef } from '../domain/issueRef'
 import { isRole } from '../domain/permissions'
 import { isValidZone } from '../domain/zoneNames'
-import { isWrappedWeekId, requiresVerifiedWrappedView, type WrappedViews } from '../domain/wrappedWeek'
+import { isWrappedWeekId, type WrappedViews } from '../domain/wrappedWeek'
 import { confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import { confirmedComebacks, type ComebackConfirmations, type MembershipHistory } from '../domain/comeback'
 import type { StudyWindow } from '../domain/studyAnalytics'
@@ -104,12 +104,6 @@ export function hasWrappedViewMarker(raw: unknown, weekId: string): boolean {
   return openedAt === null || (isIsoTimestamp(openedAt) && new Date(openedAt).toISOString() === openedAt)
 }
 
-export function decodeVerifiedWrappedViews(raw: unknown): WrappedViews | null {
-  const views = decodeWrappedViews(raw)
-  return views && Object.entries(views).every(([week, openedAt]) => requiresVerifiedWrappedView(week) && openedAt !== null)
-    ? views : null
-}
-
 function canonicalUtc(value: unknown): number {
   return isIsoTimestamp(value) && new Date(value).toISOString() === value ? Date.parse(value) : NaN
 }
@@ -135,7 +129,6 @@ function decodeMemberships(raw: unknown): MembershipHistory {
 export function decodeWrappedAwardFile(raw: unknown): {
   raw: Record<string, unknown>
   weeks: WrappedAwardLedger
-  verifiedWeeks: WrappedAwardLedger
   babbelaarWords: BabbelaarWordConfirmations
   comebackWinners: ComebackConfirmations
   memberships: MembershipHistory
@@ -150,12 +143,6 @@ export function decodeWrappedAwardFile(raw: unknown): {
     }
   }
   const weeks = raw.weeks as WrappedAwardLedger
-  const verifiedWeeks = isObject(raw.verifiedWeeksV2) ? Object.fromEntries(
-    Object.entries(raw.verifiedWeeksV2).flatMap(([weekId, week]) =>
-      isWrappedWeekId(weekId) && isObject(week) ? [[weekId, Object.fromEntries(
-        Object.entries(week).filter(([login, awards]) => isLogin(login) && login === login.toLowerCase() && isStringArray(awards)),
-      )]] : []),
-  ) as WrappedAwardLedger : {}
   const babbelaarWords: BabbelaarWordConfirmations = isObject(raw.babbelaarWords)
     ? Object.fromEntries(Object.entries(raw.babbelaarWords).flatMap(([id, logins]) =>
       isWrappedWeekId(id) && isStringArray(logins) ? [[id, [...new Set(logins.filter((login) => isLogin(login) && login === login.toLowerCase()))]] as const] : []))
@@ -173,18 +160,8 @@ export function decodeWrappedAwardFile(raw: unknown): {
     }))
     : {}
   const memberships = decodeMemberships(raw.memberships)
-  const recorded = confirmedComebacks(confirmedWrappedAwards(weeks, babbelaarWords), comebackWinners, memberships)
-  const confirmed = Object.fromEntries(Object.entries(recorded).flatMap(([weekId, week]) => {
-    if (!requiresVerifiedWrappedView(weekId)) return [[weekId, week]]
-    const proof = verifiedWeeks[weekId]
-    if (!proof) return []
-    return [[weekId, Object.fromEntries(Object.entries(week).flatMap(([login, awards]) => {
-      const eligible = Object.hasOwn(proof, login) ? awards.filter((id) => proof[login]?.includes(id)) : []
-      return eligible.length ? [[login, eligible]] : []
-    }))]]
-  }))
-  return { raw, weeks, verifiedWeeks, babbelaarWords, comebackWinners, memberships,
-    membershipRevision: JSON.stringify([...memberships]), confirmed }
+  return { raw, weeks, babbelaarWords, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
+    confirmed: confirmedComebacks(confirmedWrappedAwards(weeks, babbelaarWords), comebackWinners, memberships) }
 }
 
 /**

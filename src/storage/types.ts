@@ -9,9 +9,9 @@ import type {
   TimeEntry,
   Workspace,
 } from '../domain/types'
-import type { WrappedOpeningProof, WrappedViews } from '../domain/wrappedWeek'
+import type { WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
-import type { WrappedTrophyAward } from '../domain/weeklyWrapped'
+import type { WrappedAward } from '../domain/weeklyWrapped'
 import type { MembershipHistory } from '../domain/comeback'
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
@@ -21,7 +21,7 @@ export interface WrappedTrophySnapshot {
   historyRevision: number
   rosterRevision: number
   membershipRevision?: string
-  awards: readonly WrappedTrophyAward[]
+  awards: readonly WrappedAward[]
   viewed: readonly string[]
   confirmedAwards?: WrappedAwardLedger
   confirmedFromRevision?: string
@@ -71,7 +71,6 @@ export interface StudyTimerSnapshot {
 export interface PersonalPreferences {
   favoriteProjectIds: string[]
   wrappedViews: WrappedViews | null
-  verifiedWrappedViews?: WrappedViews | null
 }
 
 export interface WrappedAnalyticsSnapshot {
@@ -139,12 +138,12 @@ export interface StorageAdapter {
   setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]>
   getPersonalPreferences(refresh?: boolean): Promise<PersonalPreferences>
   setDisplayName(name: string | null, target?: string): Promise<string | null>
-  recordWrappedViews(views: WrappedViews, proof?: WrappedOpeningProof): Promise<WrappedViews>
+  recordWrappedViews(views: WrappedViews): Promise<WrappedViews>
   listWrappedHistoryTimers(timerRevision: string): Promise<RunningTimer[] | null>
   getWrappedTrophyRosterRevision(): number
   getWrappedTrophyMembers(): ReadonlySet<string> | undefined
   canShowWrappedTrophies(login: string): boolean
-  getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void): Promise<WrappedTrophySnapshot | null>
+  getWrappedTrophies(confirm?: boolean, onVerified?: (snapshot: WrappedTrophySnapshot) => void, weekId?: string): Promise<WrappedTrophySnapshot | null>
   getLifetimeWrappedAwards(): Promise<WrappedAwardLedger>
   getWrappedAwardHistory(): Promise<{ awards: WrappedAwardLedger; memberships?: MembershipHistory; membershipRevision?: string }>
   getWrappedAnalytics(): Promise<WrappedAnalyticsSnapshot>
