@@ -78,7 +78,7 @@ export async function verifyStudyStatistics({ dashboardFixture, dashboardDate, v
     for (const id of CHARTS) assert.equal(await chart(page, id).count(), 1)
 
     const filters = page.locator('.filters')
-    assert.match(await filters.innerText(), /Reporting time zone: UTC/)
+    await page.getByText('Reporting time zone: UTC', { exact: true }).waitFor()
     const group = filters.getByRole('combobox', { name: 'Study group', exact: true })
     const allMembers = await page.locator(comparisonTotal).first().textContent()
     assert.notEqual(allMembers, '7:00')

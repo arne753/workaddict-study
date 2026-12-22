@@ -46,13 +46,13 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
       const expected = ['#/dashboard', '#/', '#/calendar', '#/stats',
         ...(manager ? ['#/projects', '#/people'] : []), '#/settings']
 
-      for (const width of [1600, 1537, 1536, 1440, 1377, 1376, 1201, 1001, 768, 390, 320]) {
+      for (const width of [1600, 1440, 1393, 1392, 1280, 1153, 1152, 1151, 1001, 768, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 256 : 800 })
         const nav = navigation(page)
         const label = `${login} at ${width} CSS px`
         const collapsed = manager && width <= 560
         assert.equal(await nav.count(), 1, label)
-        assert.equal(await nav.getAttribute('class'), width > 1376 ? 'nav' : 'bottom-nav', label)
+        assert.equal(await nav.getAttribute('class'), width > 1152 ? 'nav' : 'bottom-nav', label)
         assert.deepEqual(await nav.locator('a:visible').evaluateAll(links => links.map(link => link.getAttribute('href'))),
           collapsed ? expected.slice(0, 4) : expected, label)
         assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'), '#/dashboard', label)
@@ -126,6 +126,10 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
     await navigate(page, 'Statistics')
     await page.locator('.kpis').waitFor()
     await navigate(page, 'Settings')
+    await page.getByText('Nocturne', { exact: true }).click()
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), 'nocturne')
+    await page.getByRole('radio', { name: 'Graphite' }).press('Space')
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), null)
     await button(page, 'Save as a workspace').click()
     await page.getByText('Enabled on this device', { exact: true }).waitFor()
     const newTab = await admin.context.newPage()
@@ -203,6 +207,7 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
   try {
     const { page } = phone
     const verifyErrors = watchErrors(page)
+    await page.addInitScript(() => localStorage.setItem('workaddict.themeFamily', 'amethyst'))
     await page.clock.install({ time: dashboardDate })
     await page.goto(`${origin}/#/dashboard`)
     await bar(page, adminLogin).tap()
@@ -215,6 +220,9 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
     await navigate(page, 'Calendar')
     await navigate(page, 'Statistics')
     await navigate(page, 'Settings')
+    assert.equal(await page.getByRole('group', { name: 'Themes' }).count(), 0)
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), null)
+    assert.equal(await page.evaluate(() => localStorage.getItem('workaddict.themeFamily')), 'amethyst')
     await navigate(page, 'Tracker')
     await navigate(page, 'Dashboard')
     await bar(page, workerLogin).waitFor()

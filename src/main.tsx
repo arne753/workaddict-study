@@ -14,12 +14,14 @@ import './styles/global.css'
 import './styles/help.css'
 import './styles/study.css'
 import { applyTheme } from './theme'
+import { applyThemeFamily } from './themeFamilies'
 import { initFirstVersion } from './features/help/newFeatures'
 import { takeGitHubCallback } from './features/auth/githubSignIn'
 
 // Before the router: a return from GitHub carries `?code=…&state=…`, which must leave the address.
 takeGitHubCallback()
 applyTheme()
+applyThemeFamily()
 initFirstVersion()
 void initPresence()
 

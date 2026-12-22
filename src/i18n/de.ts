@@ -379,7 +379,7 @@ const de: Resources = {
     demo: 'Demo ausprobieren',
     signIn: 'Anmelden',
     signInPrompt: 'Schon eingerichtet?',
-    highlightsTitle: 'Alles, was ein kleines Team braucht',
+    highlightsTitle: 'Funktionen',
     highlights: {
       freeTitle: 'Kostenlos, ohne Server',
       freeText: 'Eine statische Website auf GitHub Pages. Kein Abo, keine Lizenzen pro Kopf.',
@@ -1259,6 +1259,7 @@ const de: Resources = {
     },
   },
   entries: {
+    historyTitle: "Sitzungsverlauf",
     addedBy: 'hinzugefügt von {{login}}',
     addedVia: 'über {{client}}',
     editDescription: 'Beschreibung bearbeiten',
@@ -1589,6 +1590,7 @@ const de: Resources = {
     personal: 'Das Kontingent gehört zum angemeldeten GitHub-Konto, nicht zum Team. Es kann Aktivität außerhalb von Workaddict Study enthalten.',
   },
   settings: {
+    themeFamilies: "Designs",
     helpLink: 'Hilfe',
     advancedData: 'Erweitert / Datenverwaltung',
     statisticsExport: 'Statistikbericht exportieren',

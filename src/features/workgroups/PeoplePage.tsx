@@ -76,7 +76,6 @@ export default function PeoplePage() {
       <div className="page-head">
         <div>
           <h1>{t('nav.people')}</h1>
-          <p className="muted small study-page-subtitle">{t('study.peopleSubtitle')}</p>
         </div>
         {canManage && (
           <div className="row wrap">

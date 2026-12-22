@@ -5,7 +5,7 @@
   --wrapped-muted: #e8ddff;
   --wrapped-highlight: #ffe294;
   --wrapped-paper: #ffffff14;
-  position: fixed; inset: 0; margin: auto; padding: 0; border: 1px solid #ffffff50; border-radius: 24px;
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 1px solid #ffffff50; border-radius: 16px;
   width: min(990px, 96vw); height: min(890px, 94vh); height: min(890px, 94dvh); max-width: none; max-height: none;
   overflow: hidden; color: var(--wrapped-ink); color-scheme: dark;
   background: radial-gradient(ellipse at 87% 14%, var(--wrapped-flare), transparent 62%), var(--wrapped-base);
@@ -31,7 +31,7 @@ body:has(.wrapped-dialog[open]) { overflow: hidden; }
 .wrapped-brand { display: flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 780; }
 .wrapped-brand span { color: var(--wrapped-highlight); font-size: 1.33rem; }
 .wrapped-actions { display: flex; gap: 6px; }
-.wrapped-button { min-height: 42px; min-width: 42px; padding: 7px 12px; border: 1px solid #ffffff65; border-radius: 999px;
+.wrapped-button { min-height: 42px; min-width: 42px; padding: 7px 12px; border: 1px solid #ffffff65; border-radius: 8px;
   font: inherit; font-size: .86rem; font-weight: 650; color: var(--wrapped-ink); background: #18112e45; cursor: pointer; }
 .wrapped-button:focus-visible, .wrapped-select:focus-visible { outline: 2px solid var(--wrapped-highlight); outline-offset: 3px; }
 .wrapped-button:hover:not(:disabled) { background: #ffffff24; }
@@ -54,9 +54,9 @@ body:has(.wrapped-dialog[open]) { overflow: hidden; }
 .wrapped-stage { flex: 1 1 auto; min-height: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
   padding: clamp(16px, 4vw, 42px) clamp(18px, 6vw, 70px); }
 .wrapped-stage:focus-visible { outline: 2px solid var(--wrapped-highlight); outline-offset: -2px; }
-.wrapped-stage > div { width: 100%; margin: auto; animation: wrapped-enter .3s ease-out both; }
+.wrapped-stage > div { width: 100%; margin: auto; animation: wrapped-enter .22s ease-out both; }
 .wrapped-stage h2 { margin: 0; font-size: clamp(1.95rem, 6.4vw, 4.65rem); line-height: 1.03; font-weight: 850;
-  letter-spacing: -.055em; overflow-wrap: anywhere; }
+  letter-spacing: -.045em; overflow-wrap: anywhere; }
 .wrapped-stage p { margin: 8px 0; line-height: 1.5; }
 .wrapped-stage .wrapped-eyebrow { color: var(--wrapped-highlight); font-size: .76rem; font-weight: 820;
   letter-spacing: .13em; text-transform: uppercase; }

@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem 1rem;
-  padding: 0.85rem 1rem;
+  padding: 11px 14px;
 }
 
 .study-management-head h2 {
@@ -27,14 +27,14 @@
 
 .study-management-table :is(th, td) {
   text-align: start;
-  padding: 0.6rem 0.75rem;
+  padding: 9px 14px;
   border-top: 1px solid var(--border);
 }
 
 .study-management-table thead th {
   font-size: 0.76rem;
   color: var(--text-muted);
-  background: var(--surface-2);
+  background: var(--surface-hover);
   white-space: nowrap;
 }
 
@@ -43,15 +43,31 @@
   padding-inline-end: 0;
 }
 
+.study-management-table tr:focus-within,
+.study-management-table tbody tr:has(:checked) {
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .study-management-table tbody tr:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.study-person > strong,
+.study-project-name > strong {
+  overflow-wrap: anywhere;
+}
+
 .study-person,
 .study-project-name {
   min-width: 7rem;
 }
 
 .study-project-color {
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 0.25rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
   flex: none;
 }
 
@@ -62,7 +78,10 @@
 
 .study-management-table .btn-sm {
   white-space: nowrap;
+  border-color: transparent;
+  background: transparent;
 }
+.study-management-table .btn-sm:hover { background: var(--surface-2); }
 
 .study-management-note {
   margin: 0;

@@ -1,3 +1,8 @@
+.feature-reaction[data-reaction='support'] { --vote-ink: var(--success); }
+.feature-reaction[data-reaction='neutral'] { --vote-ink: var(--text-muted); }
+.feature-reaction[data-reaction='against'] { --vote-ink: var(--danger); }
+.feature-react svg { color: var(--vote-ink); }
+
 .suggestions-jump {
   position: relative;
 }
@@ -16,10 +21,6 @@
   line-height: 1.25;
 }
 
-.feature-suggestions {
-  margin-block-start: 14px;
-}
-
 .feature-suggestions-head {
   display: flex;
   justify-content: space-between;
@@ -29,7 +30,7 @@
 
 .feature-suggestions-head h2 {
   margin: 0;
-  font-size: .95rem;
+  font-size: 1.02rem;
   scroll-margin-block-start: calc(var(--header-h) + 12px);
 }
 
@@ -52,7 +53,7 @@
 }
 
 .feature-suggestions-list {
-  margin-block-start: 7px;
+  margin-block-start: 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -62,8 +63,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 6px 12px;
-  padding: 8px 10px;
+  gap: 6px 16px;
+  padding: 11px 14px;
 }
 
 .feature-suggestion + .feature-suggestion {
@@ -81,7 +82,7 @@
 
 .feature-suggestion-copy h3 {
   display: inline;
-  font-weight: 650;
+  font-weight: 680;
 }
 
 .feature-suggestion[data-unanswered] h3::before {
@@ -97,12 +98,13 @@
 
 .feature-suggestion-copy .feature-suggestion-author {
   display: inline;
-  margin-inline-start: 6px;
-  font-size: .75rem;
+  margin-inline-start: 8px;
+  font-size: .76rem;
 }
 
 .feature-suggestion-copy .feature-suggestion-description {
-  margin-block-start: 2px;
+  margin-block-start: 3px;
+  color: var(--text-muted);
   white-space: pre-wrap;
 }
 

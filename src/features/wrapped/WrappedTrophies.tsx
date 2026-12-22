@@ -18,19 +18,19 @@ const appearances: Record<WrappedAwardId, readonly [IconName, string]> = {
 }
 type Project = (id: string) => { name: string } | undefined
 
-function Trophy({ award, weekId, zone, project, nameOfWinner }: {
-  award: WrappedTrophyAward; weekId: string | undefined; zone: string; project: Project; nameOfWinner: string
+function Trophy({ award, weekId, zone, project, nameOfWinner, compact }: {
+  award: WrappedTrophyAward; weekId: string | undefined; zone: string; project: Project; nameOfWinner: string; compact: boolean
 }) {
   const { name, stat, rule } = awardCopyForWeek(award.id, weekId)
   const winner = award.winner
   const result = winner.score === undefined ? undefined
     : formattedAward({ id: award.id, winner: { ...winner, score: winner.score } }, zone, (id) => project(id)?.name)
   const [icon, tone] = appearances[award.id]
-  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(<span lang="nl"><strong>{nameOfWinner}{result && ` · ${result.score}`}</strong>{result && ` ${stat}`}{result?.detail && ` · ${result.detail}`}<br />{rule}</span>,
+  const { setTrigger, props, onTriggerClick, tip } = useTip<HTMLButtonElement>(<span lang="nl">{compact && <><strong>{name}</strong><br /></>}<strong>{nameOfWinner}{result && ` · ${result.score}`}</strong>{result && ` ${stat}`}{result?.detail && ` · ${result.detail}`}<br />{rule}</span>,
     { touch: 'tap', interactive: true })
   return <>
-    <button type="button" className="wrapped-trophy" data-tone={tone} ref={setTrigger} {...props} onClick={onTriggerClick}>
-      <Icon name={icon} size={12} />{name}
+    <button type="button" className="wrapped-trophy" data-tone={tone} data-compact={compact || undefined} ref={setTrigger} {...props} onClick={onTriggerClick}>
+      <Icon name={icon} size={13} /><span className={compact ? 'visually-hidden' : undefined}>{name}</span>
     </button>
     {tip}
   </>
@@ -40,7 +40,8 @@ export const WrappedTrophies = memo(function WrappedTrophies({ awards, weekId, z
   awards: readonly WrappedTrophyAward[]; weekId: string | undefined; zone: string; project: Project; nameOfWinner: string
 }) {
   return <div className="wrapped-trophies" lang="nl">
-    {awards.map((award) => <Trophy key={award.id} award={award} weekId={weekId} zone={zone} project={project} nameOfWinner={nameOfWinner} />)}
+    {awards.map((award, index) => <Trophy key={award.id} award={award} weekId={weekId} zone={zone} project={project}
+      nameOfWinner={nameOfWinner} compact={awards.length > 4 && index >= 2} />)}
   </div>
 })
 

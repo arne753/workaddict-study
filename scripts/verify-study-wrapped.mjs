@@ -280,15 +280,15 @@ export async function verifyStudyWrapped({ fixture, visit, origin, arrive, mobil
     assert.match(await page.locator('.dashboard-head .range-trigger').innerText(), /This month/)
     const banner = freshButton(page)
     await banner.waitFor()
-    assert.equal(await banner.getByText('NIEUW', { exact: true }).isVisible(), true)
-    assert.equal(await banner.getByText('Jouw Weekly Wrapped is er!', { exact: true }).isVisible(), true)
-    assert.equal(await banner.getByText('Ontdek jouw studieweek, klassement en wekelijkse awards.', { exact: true }).isVisible(), true)
     assert.equal(await banner.getAttribute('lang'), 'nl')
     assert.equal(await banner.evaluate((entry) => getComputedStyle(entry).animationName), 'none')
     assert.equal(await replayButton(page).count(), 0)
-    await page.getByText(/Je bekijkstatus wordt gesynchroniseerd/).waitFor()
+    const privacy = page.getByRole('button', { name: 'Wie kan zien dat ik Wrapped open?' })
+    await privacy.hover()
+    await page.getByRole('tooltip').getByText(/Je bekijkstatus wordt gesynchroniseerd/).waitFor()
+    await page.keyboard.press('Escape')
     assert.match(await banner.evaluate((entry) => entry.getAttribute('aria-describedby').split(' ')
-      .map((id) => document.getElementById(id)?.textContent).join(' ')), /Jouw Weekly Wrapped is er!.+Je bekijkstatus wordt gesynchroniseerd/)
+      .map((id) => document.getElementById(id)?.textContent).join(' ')), /Jouw Weekly Wrapped is er!.+Ontdek jouw studieweek.+Je bekijkstatus wordt gesynchroniseerd/)
     const first = api.calls.length
     const cached = await openAndMeasure(freshButton(page))
     const historyBlobs = new Set([...api.files].filter(([path]) => path.startsWith('entries/')).map(([, file]) => file.sha))
@@ -444,8 +444,14 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
   const installClock = (tab, time) => tab.addInitScript((instant) => {
     const key = 'wrapped-test-instant'
     let now = Number(sessionStorage.getItem(key) ?? instant)
-    Date.now = () => now
-    window.setWrappedTestTime = (value) => { now = value; sessionStorage.setItem(key, String(value)) }
+    let resumedAt
+    Date.now = () => now + (resumedAt === undefined ? 0 : Math.floor(performance.now() - resumedAt))
+    window.setWrappedTestTime = (value) => {
+      now = value
+      resumedAt = undefined
+      sessionStorage.setItem(key, String(value))
+    }
+    window.resumeWrappedTestTime = () => { resumedAt = performance.now() }
   }, time)
   try {
     await installClock(page, release - 1_000)
@@ -474,6 +480,9 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await freshButton(anotherTab).waitFor()
     const member = (tab) => tab.locator('.team-person-cell').filter({ has: tab.locator('[title="@student-1"]') })
     assert.equal(await member(anotherTab).locator('.wrapped-trophy').count(), 0, 'The newly published week remains locked until opening')
+    // Keep the boundary checks pinned, then let query timestamps advance while the tabs synchronize.
+    await page.evaluate(() => window.resumeWrappedTestTime())
+    await anotherTab.evaluate(() => window.resumeWrappedTestTime())
     await freshButton(page).focus()
     assert.equal(await freshButton(page).evaluate((entry) => entry.matches(':focus-visible')), true)
     await page.keyboard.press('Enter')
@@ -481,6 +490,8 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
     await replayButton(anotherTab).waitFor()
     await anotherTab.close()
+    // Return focus to the tab whose awards are checked below.
+    await page.bringToFront()
     await story.getByRole('button', { name: ARCHIVE }).click()
     assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
     await page.keyboard.press('Escape')
@@ -490,8 +501,18 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(await freshButton(page).count(), 0)
     const counter = member(page).getByRole('button', { name: /Lifetime trophies.*student-1/ })
     const chips = member(page).locator('.wrapped-trophy')
-    await chips.first().waitFor()
     const saved = () => api.json('wrapped/awards.json')?.weeks
+    try {
+      await chips.first().waitFor()
+    } catch (cause) {
+      const originalTab = await member(page).evaluateAll((cells) => ({
+        focused: document.hasFocus(),
+        visibility: document.visibilityState,
+        chips: cells[0]?.querySelectorAll('.wrapped-trophy').length ?? 0,
+      })).catch(() => undefined)
+      const savedCount = saved()?.['2026-W50']?.['student-1']?.length ?? 0
+      throw new Error(`The original tab did not show the W50 award chips: ${JSON.stringify({ ...originalTab, savedCount })}`, { cause })
+    }
     for (let attempt = 0; attempt < 30 && !saved()?.['2026-W50']?.['student-1']; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 200))
     }

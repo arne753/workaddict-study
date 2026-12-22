@@ -367,7 +367,7 @@ const en = {
     demo: 'Try the demo',
     signIn: 'Sign in',
     signInPrompt: 'Already set up?',
-    highlightsTitle: 'Everything a small team needs',
+    highlightsTitle: 'Features',
     highlights: {
       freeTitle: 'Free, no server',
       freeText: 'A static website on GitHub Pages. No subscription, no seats to count.',
@@ -1224,6 +1224,7 @@ const en = {
     },
   },
   entries: {
+    historyTitle: "Session history",
     addedBy: 'added by {{login}}',
     addedVia: 'via {{client}}',
     editDescription: 'Edit description',
@@ -1551,6 +1552,7 @@ const en = {
     personal: 'This is the signed-in GitHub user’s quota, not the team’s. It may include activity outside Workaddict Study.',
   },
   settings: {
+    themeFamilies: "Themes",
     helpLink: 'Help',
     advancedData: 'Advanced / Data Management',
     statisticsExport: 'Export a Statistics report',

@@ -109,10 +109,13 @@ export function TrackerPage() {
       {!query.isPending && (
         <FirstSteps hasOwnEntry={(all ?? []).some((e) => e.login === user.login)} />
       )}
-      <TimerBar />
-
       <div className="page-head">
         <h1>{t('nav.tracker')}</h1>
+      </div>
+      <TimerBar />
+
+      <div className="page-head tracker-history-head">
+        <h2>{t('entries.historyTitle')}</h2>
         <div data-tour="filter">
           <div className="segmented" role="group">
             <button

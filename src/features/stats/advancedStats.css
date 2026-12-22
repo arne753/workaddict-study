@@ -1,4 +1,4 @@
-.stats-breakdowns, .advanced-stats { display: grid; gap: 16px; min-width: 0; }
+.advanced-stats { display: grid; gap: 16px; min-width: 0; }
 .advanced-stats { margin-top: 24px; }
 .advanced-stats h2, .study-insight h3 { margin: 0; }
 .advanced-stats p { margin: 6px 0; }

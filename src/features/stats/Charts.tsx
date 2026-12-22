@@ -100,7 +100,7 @@ export const HoursBarChart = forwardRef<
   return (
     <div className="chart-box" ref={ref}>
       <ResponsiveContainer width="100%" height="100%" onResize={(w) => setWidth(w)}>
-        <BarChart data={data} margin={MARGIN}>
+        <BarChart data={data} margin={MARGIN} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis
             dataKey="label"
@@ -134,7 +134,7 @@ export const HoursBarChart = forwardRef<
               fill={p.color}
               isAnimationActive={false}
               radius={i === projects.length - 1 ? BAR_END : undefined}
-              maxBarSize={48}
+              maxBarSize={42}
             />
           ))}
         </BarChart>
@@ -154,8 +154,8 @@ export const ProjectShareChart = forwardRef<HTMLDivElement, { projects: Breakdow
               data={data}
               dataKey="value"
               nameKey="name"
-              innerRadius="58%"
-              outerRadius="88%"
+              innerRadius="64%"
+              outerRadius="86%"
               paddingAngle={data.length > 1 ? 2 : 0}
               stroke="none"
               isAnimationActive={false}

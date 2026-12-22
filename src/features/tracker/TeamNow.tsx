@@ -259,10 +259,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
     <>
     {showPageHeader && (
       <div className="page-head dashboard-head">
-        <div>
-          <h1>{t('nav.dashboard')}</h1>
-          <p className="muted small study-page-subtitle">{t('study.dashboardSubtitle')}</p>
-        </div>
+        <h1>{t('nav.dashboard')}</h1>
         <div className="row dashboard-actions">
           {messages?.header}
           {items.length > 0 && <TipButton className="btn btn-icon suggestions-jump"

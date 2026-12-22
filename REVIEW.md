@@ -4,6 +4,16 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Interface redesign, second iteration
+
+- The visual review covers four theme families in Light and Dark with a twelve-member in-memory workspace. The preview fixture includes long descriptions, four running timers, historical entries and populated voting and messaging states.
+- The draft PR records the independent review, contrast check, performance comparison and checks for the exact isolated artifact. Owner inspection is pending.
+
+## Interface redesign
+
+- The visual review uses the in-memory study demo at desktop and mobile widths in both themes. The optional preview fixture adds synthetic suggestions and longer labels for visual inspection.
+- The source PR records the independent review, responsive checks and isolated artifact verification. Owner approval is pending.
+
 ## Dashboard feature suggestions
 
 - Fake GitHub tests cover optional storage, the one-suggestion limit under concurrent creation, conflicting votes, a vote racing closure, and fresh owner authorization. The isolated browser suite checks the compact board, transparent counts and owner actions on desktop and narrow mobile widths in both themes.

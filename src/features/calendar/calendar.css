@@ -1,7 +1,3 @@
-.calendar-subtitle {
-  margin: 0.25rem 0 0;
-}
-
 .study-calendar {
   min-width: 0;
   overflow: hidden;
@@ -13,7 +9,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
-  padding: 0.75rem;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -40,8 +36,9 @@
   align-items: center;
   inline-size: 1.8rem;
   block-size: 1rem;
-  padding-inline: 0.125rem;
+  padding-inline: 2px;
   border: 1px solid currentColor;
+  background: var(--surface-2);
   border-radius: 1rem;
   color: var(--text-muted);
 }
@@ -56,6 +53,7 @@
 [aria-checked='true'] > .calendar-text-switch {
   justify-content: flex-end;
   color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .calendar-notice {
@@ -86,8 +84,8 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface-hover);
+  border-bottom: 1px solid var(--border);
 }
 
 .time-grid-head,
@@ -99,8 +97,8 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 0.125rem;
-  padding: 0.4rem 0.25rem;
+  gap: 1px;
+  padding: 7px 4px;
 }
 
 .time-grid-weekday,
@@ -118,12 +116,14 @@
   width: 1.75rem;
   height: 1.75rem;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .time-grid-head[data-today],
 .calendar-day[data-today] {
   background: var(--accent-soft);
+  box-shadow: inset 0 -2px var(--accent);
 }
 
 .time-grid-head[data-today] .time-grid-date {
@@ -153,9 +153,10 @@
 .time-grid-axis {
   position: sticky;
   z-index: 2;
-  background: var(--surface);
+  background: var(--surface-hover);
   color: var(--text-muted);
-  font: 0.72rem var(--mono);
+  font-size: .73rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .time-grid-axis span {
@@ -190,15 +191,16 @@
   gap: 0.125rem;
   width: 100%;
   border: 0;
-  border-radius: 0.3rem;
-  background: color-mix(in srgb, var(--session-color) 20%, var(--surface));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--session-color) 19%, var(--surface));
   box-shadow:
-    inset 3px 0 var(--session-color),
-    inset 0 0 0 1px color-mix(in srgb, var(--session-color) 46%, transparent);
+    inset 2px 0 color-mix(in srgb, var(--session-color) 79%, var(--text)),
+    inset 0 0 0 1px color-mix(in srgb, var(--session-color) 26%, var(--border));
   color: var(--text);
   text-align: start;
   cursor: pointer;
-  padding: 0.3rem 0.35rem 0.3rem 0.5rem;
+  padding: 4px 5px 4px 7px;
+  line-height: 1.24;
   overflow: hidden;
   overflow-wrap: anywhere;
 }

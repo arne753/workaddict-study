@@ -1,5 +1,15 @@
 # Study edition changelog
 
+## Interface redesign, second iteration
+
+- Added a desktop sidebar, a cleaner live table with compact overflow trophies, and a Tracker with a dedicated timer display. Removed redundant descriptions from workspace pages.
+- Added the experimental Graphite, Nocturne, Porcelain and Amethyst theme families in Appearance. Each supports Light, Dark and System. Theme-family preferences are local to the browser.
+
+## Interface redesign
+
+- Updated both themes with clearer navigation, shared controls and denser tables. Live timers, trophy counts, study totals and feature suggestions are easier to scan on the Dashboard.
+- Refined Tracker history, Calendar sessions, Statistics charts and legend, project and people management, Settings, messaging and the Weekly Wrapped presentation.
+
 ## Dashboard feature suggestions
 
 - Members can have one active proposal and cast a transparent support, neutral or against vote on each. Workspace owners can complete or delete proposals directly from the Dashboard.

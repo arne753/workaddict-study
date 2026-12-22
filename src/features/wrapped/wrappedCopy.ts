@@ -8,7 +8,7 @@ export const wrappedCopy = {
   availableHint: 'Ontdek jouw studieweek, klassement en wekelijkse awards.',
   availableAction: 'Bekijk mijn Wrapped',
   revisit: 'Bekijk je weekoverzicht',
-  new: 'NIEUW',
+  privacyLabel: 'Wie kan zien dat ik Wrapped open?',
   opening: 'Je weekoverzicht wordt geopend…',
   openingFailed: 'Je weekoverzicht kon niet worden geopend. Probeer het opnieuw.',
   viewPrivacy: 'Je bekijkstatus wordt gesynchroniseerd en is zichtbaar voor beheerders. Na het openen zien werkruimteleden je behaalde weekprijzen op het dashboard.',
