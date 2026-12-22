@@ -72,6 +72,10 @@ jobs:
           npm run test:browser
           cp -r dist dist-preview
           node scripts/isolate-study-preview.mjs
+      - name: Verify bookmarked app startup and asset recovery
+        run: |
+          STUDY_BROWSER=chromium node scripts/verify-study-startup.mjs
+          STUDY_BROWSER=webkit node scripts/verify-study-startup.mjs
       - name: Verify messaging and suggestions in the isolated preview
         run: npm run test:regression -- messaging suggestions --built
 

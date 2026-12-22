@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config'
-import { loadEnv, type Plugin } from 'vite'
+import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import pkg from './package.json' with { type: 'json' }
+import { pagesRecovery } from './scripts/pagesRecovery.ts'
 import { SEO_PAGE_FILES } from './src/app/seoPages.ts'
 import { buildCsp } from './src/config/csp.ts'
 import { APP_ENV_KEYS, githubAppConfig } from './src/config/githubApp.ts'
@@ -9,20 +10,6 @@ import { configuredMessagingOrigin } from './src/config/messaging.ts'
 
 // The config runs in Node; the app's tsconfig has no Node types, so declare the one global used.
 declare const process: { env: Record<string, string | undefined> }
-
-// The Content Security Policy is built in src/config/csp.ts.
-function cspPlugin(csp: string): Plugin {
-  return {
-    name: 'inject-csp',
-    apply: 'build',
-    transformIndexHtml(html) {
-      return html.replace(
-        '<meta charset="UTF-8" />',
-        `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`,
-      )
-    },
-  }
-}
 
 function studyCsp(mode: string, isBuild: boolean): string {
   const env = loadEnv(mode, '.', 'VITE_')
@@ -43,7 +30,7 @@ function studyCsp(mode: string, isBuild: boolean): string {
 export default defineConfig(({ mode, command }) => ({
   plugins: [
     react(),
-    cspPlugin(studyCsp(mode, command === 'build')),
+    pagesRecovery(studyCsp(mode, command === 'build')),
   ],
   // Relative base: works on any GitHub Pages path (hash routing, so no deep-link rewrites needed).
   base: './',

@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path'
 const backend = process.argv[2] === '--messaging-backend'
 const root = resolve(backend ? 'dist-messaging-test' : 'dist-preview')
 const connect = backend ? "'self'" : "'none'"
-const shell = join(root, 'index.html')
+const entry = join(root, 'index.html')
+const recovery = join(root, 'app-recovery.html')
 const policy = /(<meta http-equiv="Content-Security-Policy" content="[^"]*?; )connect-src ([^;]+)(;[^"]*"\s*\/?>)/
 const expected = 'https://api.github.com https://*.clockify.me'
 
@@ -19,7 +20,7 @@ async function listHtml(directory) {
 }
 
 const files = await listHtml(root)
-if (!files.includes(shell)) throw new Error('Build into dist-preview before isolating the preview.')
+if (!files.includes(entry)) throw new Error('Build into dist-preview before isolating the preview.')
 const changes = []
 for (const path of files) {
   const html = await readFile(path, 'utf8')
@@ -27,7 +28,7 @@ for (const path of files) {
     throw new Error('Refusing to publish: expected the CSP of a build without GitHub App settings.')
   }
   const isolated = html.replace(policy, `$1connect-src ${connect}$3`)
-  changes.push([path, path === shell ? isolated.replace(/<body>/i,
+  changes.push([path, path === entry || path === recovery ? isolated.replace(/<body>/i,
     backend
       ? '<body><p class="banner banner-warning" role="status">Isolated messaging test — use the demo only. Do not enter GitHub credentials or real data.</p>'
       : '<body><p class="banner banner-warning" role="status">Synthetic preview — use the demo only. Never enter a credential here.</p>') : isolated])
