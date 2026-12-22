@@ -1,7 +1,29 @@
+.settings-preferences {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+.settings-preferences .settings-row { gap: 8px; }
+
+@media (max-width: 860px) {
+  .settings-preferences { grid-template-columns: minmax(0, 1fr); }
+}
+
 .settings-disclosure > summary {
   cursor: pointer;
-  padding: 0.8rem 1rem;
+  padding: 12px 15px;
   font-weight: 650;
+  border-radius: var(--radius);
+}
+
+.settings-disclosure > summary:hover,
+.settings-disclosure[open] > summary {
+  background: var(--surface-hover);
+}
+
+.settings-disclosure > summary::marker {
+  color: var(--accent);
 }
 
 .settings-disclosure[open] > summary {

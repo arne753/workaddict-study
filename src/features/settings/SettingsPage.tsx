@@ -132,50 +132,52 @@ export default function SettingsPage() {
       {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
       {session.mode === 'github' && <PrivateCacheSection />}
 
-      <section className="section">
-        <h2>{t('settings.appearance')}</h2>
-        <div className="card settings-list">
-          <label className="settings-row">
-            <span>{t('settings.language')}</span>
-            <select
-              className="select"
-              value={lang}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="settings-row">
-            <span>{t('settings.theme')}</span>
-            <select
-              className="select"
-              value={theme}
-              onChange={(e) => setTheme(e.target.value as ThemePref)}
-            >
-              <option value="system">{t('settings.themeSystem')}</option>
-              <option value="light">{t('settings.themeLight')}</option>
-              <option value="dark">{t('settings.themeDark')}</option>
-            </select>
-          </label>
-          <label className="settings-row">
-            <span>{t('settings.timeFormat')}</span>
-            <select
-              className="select"
-              value={timeFormat}
-              onChange={(e) => setTimeFormat(e.target.value as TimeFormat)}
-            >
-              <option value="24h">{t('settings.timeFormat24')}</option>
-              <option value="12h">{t('settings.timeFormat12')}</option>
-            </select>
-          </label>
-        </div>
-      </section>
+      <div className="settings-preferences">
+        <section className="section">
+          <h2>{t('settings.appearance')}</h2>
+          <div className="card settings-list">
+            <label className="settings-row">
+              <span>{t('settings.language')}</span>
+              <select
+                className="select"
+                value={lang}
+                onChange={(e) => setLanguage(e.target.value as Language)}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-row">
+              <span>{t('settings.theme')}</span>
+              <select
+                className="select"
+                value={theme}
+                onChange={(e) => setTheme(e.target.value as ThemePref)}
+              >
+                <option value="system">{t('settings.themeSystem')}</option>
+                <option value="light">{t('settings.themeLight')}</option>
+                <option value="dark">{t('settings.themeDark')}</option>
+              </select>
+            </label>
+            <label className="settings-row">
+              <span>{t('settings.timeFormat')}</span>
+              <select
+                className="select"
+                value={timeFormat}
+                onChange={(e) => setTimeFormat(e.target.value as TimeFormat)}
+              >
+                <option value="24h">{t('settings.timeFormat24')}</option>
+                <option value="12h">{t('settings.timeFormat12')}</option>
+              </select>
+            </label>
+          </div>
+        </section>
 
-      <TimeZoneSection />
+        <TimeZoneSection />
+      </div>
 
       <section className="section">
         <h2>{t('settings.timer')}</h2>

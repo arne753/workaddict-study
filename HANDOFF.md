@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Interface redesign
+
+- The presentation uses shared theme tokens and page-specific layout rules. The isolated preview at `/?review=1#/dashboard` seeds extra proposals and longer labels in the existing in-memory demo. Use **Try the demo** to enter it.
+- The source PR contains the before-and-after gallery and verification record. Owner inspection of the isolated preview is pending.
+
 ## Dashboard feature suggestions
 
 - The optional branch-scoped `suggestions.json` holds one active proposal per member and one vote per account per proposal. Closing a proposal removes it from the board and frees the author's slot. Git commit messages distinguish completion and deletion.

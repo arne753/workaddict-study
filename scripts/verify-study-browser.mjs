@@ -46,13 +46,13 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
       const expected = ['#/dashboard', '#/', '#/calendar', '#/stats',
         ...(manager ? ['#/projects', '#/people'] : []), '#/settings']
 
-      for (const width of [1600, 1537, 1536, 1440, 1377, 1376, 1201, 1001, 768, 390, 320]) {
+      for (const width of [1600, 1440, 1393, 1392, 1280, 1153, 1152, 1151, 1001, 768, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 256 : 800 })
         const nav = navigation(page)
         const label = `${login} at ${width} CSS px`
         const collapsed = manager && width <= 560
         assert.equal(await nav.count(), 1, label)
-        assert.equal(await nav.getAttribute('class'), width > 1376 ? 'nav' : 'bottom-nav', label)
+        assert.equal(await nav.getAttribute('class'), width > 1152 ? 'nav' : 'bottom-nav', label)
         assert.deepEqual(await nav.locator('a:visible').evaluateAll(links => links.map(link => link.getAttribute('href'))),
           collapsed ? expected.slice(0, 4) : expected, label)
         assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'), '#/dashboard', label)

@@ -1,5 +1,6 @@
 import { addDays, setHours, setMinutes, startOfDay } from 'date-fns'
 import { monthKey } from '../../domain/month'
+import type { FeatureSuggestion } from '../../domain/featureSuggestions'
 import { publishedStudyWeek, wrappedWeekId } from '../../domain/wrappedWeek'
 import {
   SCHEMA_VERSION,
@@ -145,11 +146,46 @@ export function createDemoAdapter() {
       memberships: Object.fromEntries(demoMembers.map((login) => [login, [{ joinedAt: addDays(now, -30).toISOString() }]])),
     },
   }
+  // The richer fixture is opt-in and only exists in the isolated review build.
+  const review = import.meta.env.MODE === 'study-preview' &&
+    new URLSearchParams(location.search).get('review') === '1'
+  if (review) {
+    const createdAt = addDays(now, -2).toISOString()
+    const active: FeatureSuggestion[] = [
+      {
+        id: 'preview-quiet-hours',
+        name: 'Quiet hours for messages',
+        description: 'Let each person mute message notifications during their usual focus hours.',
+        author: 'sam', createdAt, votes: { kim: 'support', alex: 'support', riley: 'neutral' },
+      },
+      {
+        id: 'preview-weekly-target',
+        name: 'Personal weekly study targets',
+        description: 'Show progress against a personal study target without adding it to the team rankings.',
+        author: 'kim', createdAt, votes: { sam: 'support', alex: 'neutral' },
+      },
+      {
+        id: 'preview-calendar-jump',
+        name: 'Jump to a session from Calendar',
+        description: 'Make it easier to open the corresponding entry when reviewing a busy week.',
+        author: 'alex', createdAt, votes: { you: 'neutral', riley: 'support' },
+      },
+    ]
+    files['suggestions.json'] = { active }
+    files['workspace.json'] = {
+      ...workspace,
+      projects: workspace.projects.map((project) => project.id === 'thermo'
+        ? { ...project, name: 'Thermodynamics and Transport Phenomena' }
+        : project),
+    }
+  }
   for (const e of sampleEntries()) {
     const path = `entries/${e.login}/${monthKey(e.start)}.json`
     ;((files[path] ??= []) as TimeEntry[]).push(e)
   }
-  for (const t of sampleTimers()) files[`timers/${t.login}.json`] = t
+  const timers = sampleTimers()
+  if (review) timers[0]!.description = 'Heat transfer problem set — compare the transient and steady-state solutions before Friday’s lab'
+  for (const t of timers) files[`timers/${t.login}.json`] = t
   return createMemoryAdapter(
     { login: 'you', avatarUrl: null },
     {

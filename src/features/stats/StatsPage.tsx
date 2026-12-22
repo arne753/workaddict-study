@@ -264,16 +264,16 @@ export default function StatsPage() {
         </div>
       ) : (
         <>
-          <div className="kpis">
-            <div className="card kpi">
+          <div className="card kpis">
+            <div className="kpi">
               <span className="label">{t('stats.total')}</span>
               <div className="value">{formatHM(summary.totalMs)}</div>
             </div>
-            <div className="card kpi">
+            <div className="kpi">
               <span className="label">{t('stats.entryCount')}</span>
               <div className="value">{summary.count}</div>
             </div>
-            <div className="card kpi">
+            <div className="kpi">
               <span className="label">{t('stats.avgPerDay')}</span>
               <div className="value">{formatHM(summary.avgPerDayMs)}</div>
             </div>
@@ -292,9 +292,18 @@ export default function StatsPage() {
               </div>
               <HoursBarChart ref={barRef} buckets={buckets} projects={projectRows} granularity={granularity} zone={zone} />
             </section>
-            <section className="card chart-card">
-              <h2>{t('stats.chartShare')}</h2>
+            <section className="card chart-card project-share">
+              <h2 id="project-share-title">{t('stats.chartShare')}</h2>
               <ProjectShareChart ref={shareRef} projects={projectRows} />
+              <ul className="project-share-legend" role="list" aria-labelledby="project-share-title" tabIndex={0}>
+                {projectRows.map((project) => (
+                  <li key={project.key}>
+                    <span className="dot" style={{ background: project.color }} aria-hidden="true" />
+                    <span>{project.label}</span>
+                    <span className="num">{formatHM(project.ms)}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           </div>
 

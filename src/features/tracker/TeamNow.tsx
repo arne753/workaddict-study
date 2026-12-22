@@ -406,9 +406,9 @@ const TeamActivity = memo(function TeamActivity({ activity, project, editTimer }
     <td role="cell" className="team-activity-cell">
       {activity ? (
         <div className="team-activity">
-          <ProjectChip project={project} />
           {editTimer ? <LiveDescription key={editTimer.id} timer={editTimer} /> :
             <span className="team-activity-description">{activity.description || t('common.noDescription')}</span>}
+          <ProjectChip project={project} />
         </div>
       ) : <span className="small muted">{t('study.noActivity')}</span>}
     </td>
