@@ -7,36 +7,35 @@ afterEach(() => {
   vi.resetModules()
 })
 
-it('only enables theme families for the confirmed GitHub owner or isolated preview', async () => {
-  const { canSelectThemeFamily } = await import('./themeFamilies')
-  const owner = { owner: true, isPending: false, isError: false }
-  expect(canSelectThemeFamily('github', owner, false)).toBe(true)
-  expect(canSelectThemeFamily('github', { ...owner, owner: false }, false)).toBe(false)
-  expect(canSelectThemeFamily('github', { ...owner, isPending: true }, false)).toBe(false)
-  expect(canSelectThemeFamily('github', { ...owner, isError: true }, false)).toBe(false)
-  expect(canSelectThemeFamily('demo', owner, false)).toBe(false)
-  expect(canSelectThemeFamily('demo', { ...owner, owner: false }, true)).toBe(true)
-  expect(canSelectThemeFamily('github', { ...owner, owner: false }, true)).toBe(false)
+it('applies a previously saved family at startup without changing the saved appearance mode', async () => {
+  localStorage.setItem('workaddict.themeFamily', 'amethyst')
+  localStorage.setItem('workaddict.theme', 'dark')
+  const { applyTheme } = await import('./theme')
+  const { applyThemeFamily } = await import('./themeFamilies')
+
+  applyTheme()
+  applyThemeFamily()
+
+  expect(document.documentElement.dataset.themeFamily).toBe('amethyst')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(localStorage.getItem('workaddict.themeFamily')).toBe('amethyst')
+  expect(localStorage.getItem('workaddict.theme')).toBe('dark')
 })
 
-it('remembers the family locally and clears its appearance when leaving an eligible workspace', async () => {
-  const first = await import('./themeFamilies')
-  document.documentElement.dataset.theme = 'dark'
-  first.selectThemeFamily('nocturne')
-  expect(localStorage.getItem('workaddict.themeFamily')).toBeNull()
-
-  first.setThemeFamilyAccess(true)
-  first.selectThemeFamily('porcelain')
-  expect(document.documentElement.dataset.themeFamily).toBe('porcelain')
-  expect(document.documentElement.dataset.theme).toBe('dark')
-  first.setThemeFamilyAccess(false)
+it('persists a selected family and restores the default Graphite appearance when reset', async () => {
+  const { applyThemeFamily, selectThemeFamily } = await import('./themeFamilies')
+  applyThemeFamily()
   expect(document.documentElement.dataset.themeFamily).toBeUndefined()
+  selectThemeFamily('porcelain')
+  expect(document.documentElement.dataset.themeFamily).toBe('porcelain')
   expect(localStorage.getItem('workaddict.themeFamily')).toBe('porcelain')
 
   vi.resetModules()
   const restored = await import('./themeFamilies')
   restored.applyThemeFamily()
-  expect(document.documentElement.dataset.themeFamily).toBeUndefined()
-  restored.setThemeFamilyAccess(true)
   expect(document.documentElement.dataset.themeFamily).toBe('porcelain')
+
+  restored.selectThemeFamily('graphite')
+  expect(document.documentElement.dataset.themeFamily).toBeUndefined()
+  expect(localStorage.getItem('workaddict.themeFamily')).toBeNull()
 })

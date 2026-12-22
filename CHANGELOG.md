@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Themes for all users
+
+- Graphite, Nocturne, Porcelain and Amethyst are available to everyone under Settings → Appearance. Existing browser preferences and the Graphite default carry forward.
+
 ## Bookmark startup recovery
 
 - Recover once if a cached Pages document cannot load the initial script, its imports, or the app stylesheet. The original bookmark, tracking parameters and invitation or sign-in address are kept.

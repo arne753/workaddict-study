@@ -20,7 +20,6 @@ import { LANGUAGES, setLanguage, useI18n, type Language } from '../../i18n'
 import type { TimeFormat } from '../../domain/time'
 import { getGitHubApiUsage } from '../../storage/github/githubAdapter'
 import { setTheme, useThemePref, type ThemePref } from '../../theme'
-import { canSelectThemeFamily } from '../../themeFamilies'
 import { ThemeFamilyPicker } from './ThemeFamilyPicker'
 import { setTimeFormat, useTimeFormat } from '../../timeFormat'
 import { useSessionData } from '../auth/AuthContext'
@@ -129,7 +128,7 @@ export default function SettingsPage() {
                 </select>
               </label>
             </div>
-            {canSelectThemeFamily(session.mode, access) && <ThemeFamilyPicker />}
+            <ThemeFamilyPicker />
           </section>
 
           <TimeZoneSection />
