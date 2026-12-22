@@ -1324,6 +1324,12 @@ button.entry-duration,
 }
 
 /* ---------- Stats ---------- */
+.stats-breakdowns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-4);
+}
 .filters {
   display: flex;
   flex-wrap: wrap;
