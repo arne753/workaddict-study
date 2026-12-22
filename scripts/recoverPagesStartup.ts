@@ -2,7 +2,8 @@ export const startup = `// Runs in the built HTML before the module graph loads.
 (() => {
   const base = new URL('./', location.href)
   const recovery = new URL('app-recovery.html', base)
-  const recovering = location.pathname === recovery.pathname
+  // Some static hosts serve .html pages at their extensionless address.
+  const recovering = location.pathname === recovery.pathname || location.pathname === recovery.pathname.slice(0, -5)
 
   if (recovering) {
     // The original address travels in the fragment so it is never sent in the recovery request.

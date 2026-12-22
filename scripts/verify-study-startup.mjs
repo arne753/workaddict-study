@@ -6,6 +6,9 @@ import { preview } from 'vite'
 const engine = process.env.STUDY_BROWSER === 'webkit' ? webkit : chromium
 const directory = '/workaddict-study/'
 const recovery = directory + 'app-recovery.html'
+const extensionless = recovery.slice(0, -5)
+let redirectRecovery = false
+const recoveryHtml = await readFile('dist-preview/app-recovery.html', 'utf8')
 const shell = await readFile('dist-preview/index.html', 'utf8')
 const moduleEntry = /(<script data-entry-resource[^>]* src=")[^"]+/
 const stylesheet = /(<link data-entry-resource[^>]* href=")[^"]+/
@@ -13,6 +16,24 @@ assert.match(shell, moduleEntry)
 assert.match(shell, stylesheet)
 const server = await preview({
   base: directory,
+  plugins: [{
+    name: 'synthetic-html-redirect',
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (!redirectRecovery) return next()
+        const url = new URL(request.url, 'http://localhost')
+        if (url.pathname === recovery) {
+          response.writeHead(308, { location: extensionless + url.search })
+          return response.end()
+        }
+        if (url.pathname === extensionless) {
+          response.writeHead(200, { 'content-type': 'text/html' })
+          return response.end(recoveryHtml)
+        }
+        next()
+      })
+    },
+  }],
   build: { outDir: 'dist-preview' },
   preview: { host: '127.0.0.1', port: 0 },
 })
@@ -92,6 +113,24 @@ try {
     expectRecovery(requests, address)
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     assert.equal(await page.evaluate(() => sessionStorage.getItem('workaddict.recovery-test')), 'present')
+  })
+
+  await scenario('the recovery host can redirect to an extensionless document', async (page, context, requests) => {
+    redirectRecovery = true
+    try {
+      await serveShell(context, shell.replace(moduleEntry, '$1./missing-entry.js'))
+      await context.route('**/missing-entry.js', route => route.fulfill({ status: 404 }))
+      const address = directory + '?utm_source=chatgpt.com'
+      const url = origin + address + '#/dashboard'
+      await page.goto(url, { waitUntil: 'commit' })
+      await expectDemo(page)
+      assert.equal(page.url(), url)
+      assert.equal(requests.length, 3)
+      expectRecovery(requests.slice(0, 2), address)
+      assert.equal(new URL(requests[2], origin).pathname, extensionless)
+    } finally {
+      redirectRecovery = false
+    }
   })
 
   await scenario('a missing static dependency recovers before the router starts', async (page, context, requests) => {
