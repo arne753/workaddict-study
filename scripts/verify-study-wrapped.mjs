@@ -481,6 +481,8 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(Number(await story.getAttribute('data-week-start')), Date.parse('2026-12-06T23:00:00Z'))
     await replayButton(anotherTab).waitFor()
     await anotherTab.close()
+    // Return focus to the tab whose awards are checked below.
+    await page.bringToFront()
     await story.getByRole('button', { name: ARCHIVE }).click()
     assert.match(await archive.getByRole('option').first().textContent(), releasedDates)
     await page.keyboard.press('Escape')
@@ -490,8 +492,18 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     assert.equal(await freshButton(page).count(), 0)
     const counter = member(page).getByRole('button', { name: /Lifetime trophies.*student-1/ })
     const chips = member(page).locator('.wrapped-trophy')
-    await chips.first().waitFor()
     const saved = () => api.json('wrapped/awards.json')?.weeks
+    try {
+      await chips.first().waitFor()
+    } catch (cause) {
+      const originalTab = await member(page).evaluateAll((cells) => ({
+        focused: document.hasFocus(),
+        visibility: document.visibilityState,
+        chips: cells[0]?.querySelectorAll('.wrapped-trophy').length ?? 0,
+      })).catch(() => undefined)
+      const savedCount = saved()?.['2026-W50']?.['student-1']?.length ?? 0
+      throw new Error(`The original tab did not show the W50 award chips: ${JSON.stringify({ ...originalTab, savedCount })}`, { cause })
+    }
     for (let attempt = 0; attempt < 30 && !saved()?.['2026-W50']?.['student-1']; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
