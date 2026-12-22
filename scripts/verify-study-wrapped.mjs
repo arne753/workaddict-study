@@ -444,8 +444,14 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
   const installClock = (tab, time) => tab.addInitScript((instant) => {
     const key = 'wrapped-test-instant'
     let now = Number(sessionStorage.getItem(key) ?? instant)
-    Date.now = () => now
-    window.setWrappedTestTime = (value) => { now = value; sessionStorage.setItem(key, String(value)) }
+    let resumedAt
+    Date.now = () => now + (resumedAt === undefined ? 0 : Math.floor(performance.now() - resumedAt))
+    window.setWrappedTestTime = (value) => {
+      now = value
+      resumedAt = undefined
+      sessionStorage.setItem(key, String(value))
+    }
+    window.resumeWrappedTestTime = () => { resumedAt = performance.now() }
   }, time)
   try {
     await installClock(page, release - 1_000)
@@ -474,6 +480,9 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
     await freshButton(anotherTab).waitFor()
     const member = (tab) => tab.locator('.team-person-cell').filter({ has: tab.locator('[title="@student-1"]') })
     assert.equal(await member(anotherTab).locator('.wrapped-trophy').count(), 0, 'The newly published week remains locked until opening')
+    // Keep the boundary checks pinned, then let query timestamps advance while the tabs synchronize.
+    await page.evaluate(() => window.resumeWrappedTestTime())
+    await anotherTab.evaluate(() => window.resumeWrappedTestTime())
     await freshButton(page).focus()
     assert.equal(await freshButton(page).evaluate((entry) => entry.matches(':focus-visible')), true)
     await page.keyboard.press('Enter')
