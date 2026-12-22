@@ -43,6 +43,7 @@ let browser
 async function scenario(name, run) {
   const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' })
   const requests = []
+  await context.route(url => url.origin !== origin, route => route.abort())
   const page = await context.newPage()
   page.setDefaultTimeout(12_000)
   page.on('request', request => {
@@ -169,10 +170,10 @@ try {
       duringRecovery = page.url()
       return route.continue()
     })
-    const address = directory + '?code=demo-oauth-code&state=demo-oauth-state&setup_action=install'
+    const address = directory + '?code=demo-oauth-code&state=demo-oauth-state&setup_action=synthetic'
     const original = origin + address + '#/dashboard'
     await page.goto(original, { waitUntil: 'commit' })
-    await page.waitForURL('**/#/github')
+    await page.waitForURL(url => /[?&]reason=oauth_attempt_missing(?:&|$)/.test(url.hash))
     assert.equal(duringRecovery, original)
     expectRecovery(requests, address)
     assert.equal(new URL(page.url()).search, '')
@@ -206,7 +207,7 @@ try {
       await held
       return route.continue()
     })
-    const suffix = '?code=demo-oauth-code&state=demo-oauth-state&setup_action=install&utm_source=chatgpt.com'
+    const suffix = '?code=demo-oauth-code&state=demo-oauth-state&setup_action=synthetic&utm_source=chatgpt.com'
     const address = directory + suffix
     const url = origin + address + '#/dashboard'
     const recovering = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === recovery)
@@ -220,7 +221,7 @@ try {
       unblock()
     }
     await loaded
-    await page.waitForURL('**/#/github')
+    await page.waitForURL(url => /[?&]reason=oauth_attempt_missing(?:&|$)/.test(url.hash))
     assert.equal(new URL(page.url()).search, '')
   })
 } finally {
