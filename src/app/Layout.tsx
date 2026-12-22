@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Avatar, Spinner } from '../components/bits'
 import { memberName } from '../domain/displayName'
@@ -8,7 +8,6 @@ import { useConfirm } from '../components/Modal'
 import { Popover } from '../components/Popover'
 import { moveFocus } from '../components/moveFocus'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { canSelectThemeFamily, setThemeFamilyAccess } from '../themeFamilies'
 import { useToast } from '../components/Toasts'
 import { formatClock } from '../domain/time'
 import { useI18n } from '../i18n'
@@ -293,11 +292,6 @@ export function Layout() {
   const navigation = manage ? NAV : NAV.filter((item) => !item.management)
   const primary = navigation.filter(({ to }) => ['/', '/dashboard', '/calendar', '/stats'].includes(to))
   const secondary = navigation.filter((item) => !primary.includes(item))
-  const themesAllowed = canSelectThemeFamily(session.mode, access)
-  useLayoutEffect(() => {
-    setThemeFamilyAccess(themesAllowed)
-    return () => setThemeFamilyAccess()
-  }, [themesAllowed])
   useStoppedByNotice()
   useSyncDiagnostics(adapter, session.mode === 'github' && access.owner && !access.isError)
 

@@ -4,6 +4,10 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Themes for all users
+
+- The release removes only the experimental theme gate. The source PR records the worker smoke check, independent review, exact-commit build and public demo verification.
+
 ## Bookmark startup recovery
 
 - Both live bookmark variants returned the same current Pages HTML with a ten-minute cache lifetime. Replaying the previous Pages artifact reproduced the unstyled fallback and 404s for the initial script and stylesheet. The first failing browser's exact cache layer could not be established.

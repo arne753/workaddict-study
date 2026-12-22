@@ -2,6 +2,10 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Themes for all users
+
+- Theme family selection and application are independent of workspace roles. The existing browser-local family and Light, Dark or System preferences keep their original keys and defaults.
+
 ## Bookmark startup recovery
 
 - The Pages build emits an independently cached recovery document, generated from the same app HTML. Startup uses it after an initial script or stylesheet load failure and restores the original address before React starts. When recovery itself fails, the page offers a retry.
