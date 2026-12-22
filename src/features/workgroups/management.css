@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem 1rem;
-  padding: 13px 16px;
+  padding: 11px 14px;
 }
 
 .study-management-head h2 {
@@ -34,7 +34,7 @@
 .study-management-table thead th {
   font-size: 0.76rem;
   color: var(--text-muted);
-  background: var(--surface-2);
+  background: var(--surface-hover);
   white-space: nowrap;
 }
 
@@ -78,7 +78,10 @@
 
 .study-management-table .btn-sm {
   white-space: nowrap;
+  border-color: transparent;
+  background: transparent;
 }
+.study-management-table .btn-sm:hover { background: var(--surface-2); }
 
 .study-management-note {
   margin: 0;

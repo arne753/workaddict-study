@@ -84,10 +84,7 @@ function HelpIndex({ notFound }: { notFound?: boolean }) {
   const results = useMemo(() => searchHelp(query, lang, t), [query, lang, t])
   return (
     <>
-      <div className="stack" style={{ gap: 6 }}>
-        <h1>{t('help.title')}</h1>
-        <p className="help-summary">{t('help.index.intro')}</p>
-      </div>
+      <h1>{t('help.title')}</h1>
       {notFound && (
         <div className="banner banner-warning" role="status">
           {t('help.index.notFound')}

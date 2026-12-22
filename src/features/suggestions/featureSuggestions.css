@@ -1,3 +1,8 @@
+.feature-reaction[data-reaction='support'] { --vote-ink: var(--success); }
+.feature-reaction[data-reaction='neutral'] { --vote-ink: var(--text-muted); }
+.feature-reaction[data-reaction='against'] { --vote-ink: var(--danger); }
+.feature-react svg { color: var(--vote-ink); }
+
 .suggestions-jump {
   position: relative;
 }
@@ -93,8 +98,8 @@
 
 .feature-suggestion-copy .feature-suggestion-author {
   display: inline;
-  margin-inline-start: 6px;
-  font-size: .75rem;
+  margin-inline-start: 8px;
+  font-size: .76rem;
 }
 
 .feature-suggestion-copy .feature-suggestion-description {

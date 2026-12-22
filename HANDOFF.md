@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Interface redesign, second iteration
+
+- Review the twelve-member synthetic workspace through the isolated PR preview at `/?review=1#/dashboard`. Open **Settings → Appearance → Themes** to switch families. The standard demo remains available at the same origin without the review query parameter.
+- The theme picker checks confirmed repository-owner access in a GitHub workspace and is available to the isolated demo. It uses a browser preference separate from the existing Light, Dark and System choice. Owner inspection is pending.
+
 ## Interface redesign
 
 - The presentation uses shared theme tokens and page-specific layout rules. The isolated preview at `/?review=1#/dashboard` seeds extra proposals and longer labels in the existing in-memory demo. Use **Try the demo** to enter it.

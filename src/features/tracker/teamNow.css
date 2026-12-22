@@ -2,18 +2,40 @@
   overflow: hidden;
 }
 
+[data-theme-family='porcelain'] .team-now {
+  border-inline-color: transparent;
+  background: var(--bg);
+}
+
+[data-theme-family='porcelain'] .team-table thead th,
+[data-theme-family='porcelain'] .team-table tfoot { background: transparent; }
+
+[data-theme-family='porcelain'] .team-today-cell > span {
+  font-family: var(--display-font);
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+[data-theme-family='nocturne'] .team-table thead th {
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+
+[data-theme-family='amethyst'] .team-person-identity > .avatar {
+  border-radius: var(--radius-sm);
+}
+
 .team-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
-  padding: 13px 16px;
+  padding: 12px 16px;
 }
 
 .team-tracking {
   margin-inline-end: auto;
-  padding-inline-start: 10px;
-  border-inline-start: 1px solid var(--border-strong);
+  padding-inline-start: 2px;
   font-size: .79rem;
 }
 
@@ -21,15 +43,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 7px;
-  border-radius: 4px;
+  padding: 0;
+  border-radius: 0;
   font-size: .76rem;
   font-weight: 650;
 }
 
 .team-sync[data-live] {
   color: var(--success);
-  background: var(--success-soft);
 }
 
 .team-sync[data-live]::before,
@@ -57,7 +78,7 @@
 
 .team-table thead th {
   color: var(--text-muted);
-  background: var(--surface-2);
+  background: var(--surface-hover);
   font-size: .76rem;
   font-weight: 650;
 }
@@ -195,16 +216,20 @@
 
 .team-activity .project-chip {
   max-width: 100%;
-  font-size: .77rem;
-  color: var(--text-muted);
+  font-size: .835rem;
+  font-weight: 600;
+  color: var(--text);
 }
+.team-activity .project-chip .dot { border-radius: 2px; }
 .team-activity .project-chip > span:last-child {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .team-activity-description {
-  font-weight: 550;
+  color: color-mix(in srgb, var(--text) 72%, var(--text-muted));
+  font-size: .865rem;
+  font-weight: 450;
 }
 
 .team-activity-description,
@@ -224,12 +249,9 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 4px;
   color: var(--success);
-  background: var(--success-soft);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 630;
   white-space: nowrap;
 }
 
@@ -239,7 +261,7 @@
 
 .team-today-cell > span {
   font-size: .96rem;
-  font-weight: 710;
+  font-weight: 640;
 }
 
 .team-table tfoot {
@@ -328,7 +350,7 @@
     border-color: var(--border);
   }
 }
-.dashboard-head { flex-wrap: wrap; }
+.dashboard-head { flex-wrap: wrap; align-items: center; }
 .dashboard-actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
 .messages-button { position: relative; }
 .messages-badge {

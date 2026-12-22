@@ -115,7 +115,7 @@ export function TrackerPage() {
       <TimerBar />
 
       <div className="page-head tracker-history-head">
-        <h2>{t('study.syncSource.history')}</h2>
+        <h2>{t('entries.historyTitle')}</h2>
         <div data-tour="filter">
           <div className="segmented" role="group">
             <button

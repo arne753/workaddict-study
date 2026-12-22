@@ -65,7 +65,7 @@ export default function ProjectsPage() {
       <div className="page-head bulk-project-head">
         <div>
           <h1>{t('nav.projects')}</h1>
-          <p className="muted small study-page-subtitle">{t(canManage ? 'study.projectsSubtitle' : 'study.assignedProjectsSubtitle')}</p>
+          {!canManage && <p className="muted small page-context">{t('study.assignedProjectsSubtitle')}</p>}
         </div>
         {canManage && <div className="row wrap">
           <button type="button" className="btn btn-primary" onClick={() => setEditor({ kind: 'edit' })}>{t('workGroups.newProject')}</button>

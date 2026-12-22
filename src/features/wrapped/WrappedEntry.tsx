@@ -9,6 +9,8 @@ import { useSessionData } from '../auth/AuthContext'
 import { keys, useAllEntries } from '../data/hooks'
 import type { useWrappedViewed } from './useWrappedViewed'
 import { wrappedCopy as copy } from './wrappedCopy'
+import { TipButton } from '../../components/InfoTip'
+import { Icon } from '../../components/Icon'
 import './wrappedEntry.css'
 
 type LoadedStory = (typeof import('./WrappedStory'))['default']
@@ -82,18 +84,22 @@ export default memo(function WrappedEntry({ zone, workspace, entries, timers, ve
       aria-haspopup="dialog" aria-busy={opening}
       onClick={(event) => { event.currentTarget.focus(); open() }}>
       {unread ? <>
-        <span className="wrapped-entry-intro">
-          <span className="wrapped-entry-tag" aria-hidden="true">{copy.new}</span>
-          <strong id={`${banner}-title`}>{copy.available}</strong>
-          <span id={`${banner}-hint`} className="wrapped-entry-hint">{copy.availableHint}</span>
-        </span>
-        <span className="wrapped-entry-cta" id={`${banner}-action`}>{copy.availableAction}<span aria-hidden="true">→</span></span>
+        <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
+        <span className="visually-hidden" id={`${banner}-title`}>{copy.available}</span>
+        <span className="visually-hidden" id={`${banner}-hint`}>{copy.availableHint}</span>
+        <span id={`${banner}-action`}>{copy.availableAction}</span>
       </> : <>
         <span className="wrapped-entry-spark" aria-hidden="true">✷</span>
         <span className="wrapped-entry-copy"><strong>{copy.revisit}</strong></span>
       </>}
     </button>
-    {sync && <p id={privacy} className="small muted wrapped-privacy">{copy.viewPrivacy}</p>}
+    {sync && <>
+      <span id={privacy} className="visually-hidden">{copy.viewPrivacy}</span>
+      <TipButton className="btn btn-icon wrapped-disclosure" aria-label={copy.privacyLabel} tip={copy.viewPrivacy}
+        tipOptions={{ touch: 'tap', interactive: true }}>
+        <Icon name="help" size={16} />
+      </TipButton>
+    </>}
     {syncFailed && <p className="small muted wrapped-privacy" role="status">{copy.viewSyncFailed}{' '}
       <button type="button" className="btn btn-sm" onClick={retry}>{copy.retry}</button>
     </p>}

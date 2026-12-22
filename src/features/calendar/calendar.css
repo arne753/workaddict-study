@@ -1,7 +1,3 @@
-.calendar-subtitle {
-  margin: 0.25rem 0 0;
-}
-
 .study-calendar {
   min-width: 0;
   overflow: hidden;
@@ -13,7 +9,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
-  padding: 11px 14px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -89,7 +85,7 @@
   top: 0;
   z-index: 3;
   background: var(--surface-hover);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
 }
 
 .time-grid-head,
@@ -127,7 +123,7 @@
 .time-grid-head[data-today],
 .calendar-day[data-today] {
   background: var(--accent-soft);
-  box-shadow: inset 0 2px var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
 }
 
 .time-grid-head[data-today] .time-grid-date {

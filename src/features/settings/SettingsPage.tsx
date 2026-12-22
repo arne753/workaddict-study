@@ -20,6 +20,8 @@ import { LANGUAGES, setLanguage, useI18n, type Language } from '../../i18n'
 import type { TimeFormat } from '../../domain/time'
 import { getGitHubApiUsage } from '../../storage/github/githubAdapter'
 import { setTheme, useThemePref, type ThemePref } from '../../theme'
+import { canSelectThemeFamily } from '../../themeFamilies'
+import { ThemeFamilyPicker } from './ThemeFamilyPicker'
 import { setTimeFormat, useTimeFormat } from '../../timeFormat'
 import { useSessionData } from '../auth/AuthContext'
 import { tokenKind } from '../auth/session'
@@ -84,119 +86,123 @@ export default function SettingsPage() {
         </Link>
       </div>
 
-      <section className="section">
-        <h2>{t('settings.connection')}</h2>
-        <div className="card settings-list">
-          {session.mode === 'demo' ? (
-            <div className="settings-row">
-              <span className="muted">{t('settings.demoMode')}</span>
+      <div className="settings-overview">
+        <div className="settings-preferences">
+          <section className="section settings-appearance">
+            <h2>{t('settings.appearance')}</h2>
+            <div className="card settings-list">
+              <label className="settings-row">
+                <span>{t('settings.language')}</span>
+                <select
+                  className="select"
+                  value={lang}
+                  onChange={(e) => setLanguage(e.target.value as Language)}
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="settings-row">
+                <span>{t('settings.theme')}</span>
+                <select
+                  className="select"
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as ThemePref)}
+                >
+                  <option value="system">{t('settings.themeSystem')}</option>
+                  <option value="light">{t('settings.themeLight')}</option>
+                  <option value="dark">{t('settings.themeDark')}</option>
+                </select>
+              </label>
+              <label className="settings-row">
+                <span>{t('settings.timeFormat')}</span>
+                <select
+                  className="select"
+                  value={timeFormat}
+                  onChange={(e) => setTimeFormat(e.target.value as TimeFormat)}
+                >
+                  <option value="24h">{t('settings.timeFormat24')}</option>
+                  <option value="12h">{t('settings.timeFormat12')}</option>
+                </select>
+              </label>
             </div>
-          ) : (
+            {canSelectThemeFamily(session.mode, access) && <ThemeFamilyPicker />}
+          </section>
+
+          <TimeZoneSection />
+
+        <section className="section">
+          <h2>{t('settings.timer')}</h2>
+          <div className="card settings-list">
             <div className="settings-row">
-              <span>{t('settings.repo')}</span>
-              <a href={`https://github.com/${session.repo}`} target="_blank" rel="noreferrer">
-                <code>{session.repo}</code>
-              </a>
-            </div>
-          )}
-          {session.mode === 'github' && tokenKind(session.token) === 'classic' && (
-            <div className="settings-row">
-              <div className="banner banner-warning" role="note">
-                {t('settings.classicToken')}
-                {Array.isArray(session.scopes) && session.scopes.includes('repo') && (
-                  <> {t('settings.classicTokenRepo')}</>
-                )}
+              <div className="stack" style={{ gap: 2 }}>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={stopOnClose}
+                    onChange={(e) => setStopOnClose(e.target.checked)}
+                  />
+                  <span>{t('settings.stopOnClose')}</span>
+                </label>
+                <span className="muted small">{t('settings.stopOnCloseHint')}</span>
               </div>
             </div>
-          )}
-          {session.mode === 'github' && tokenKind(session.token) === 'app' && (
-            <div className="settings-row">
-              <span>{t('settings.githubApp')}</span>
-              <a href={githubLinks.authorizedApps()} target="_blank" rel="noreferrer">
-                {t('settings.githubAppLink')} ↗
-              </a>
-            </div>
-          )}
-          <div className="settings-row">
-            <span>{t('settings.user')}</span>
-            <span className="row settings-user">
-              <Avatar member={user} />
-              <strong title={`@${user.login}`}>{memberName(member)}</strong>
-              <RoleBadge role={access.role} owner={access.owner} />
-            </span>
-          </div>
-        </div>
-        {!adapter.readOnly && roster.data && <DisplayNameEditor key={user.login} member={member} />}
-        <ProfilesSection />
-      </section>
-      {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
-      {session.mode === 'github' && <PrivateCacheSection />}
-
-      <div className="settings-preferences">
-        <section className="section">
-          <h2>{t('settings.appearance')}</h2>
-          <div className="card settings-list">
-            <label className="settings-row">
-              <span>{t('settings.language')}</span>
-              <select
-                className="select"
-                value={lang}
-                onChange={(e) => setLanguage(e.target.value as Language)}
-              >
-                {LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="settings-row">
-              <span>{t('settings.theme')}</span>
-              <select
-                className="select"
-                value={theme}
-                onChange={(e) => setTheme(e.target.value as ThemePref)}
-              >
-                <option value="system">{t('settings.themeSystem')}</option>
-                <option value="light">{t('settings.themeLight')}</option>
-                <option value="dark">{t('settings.themeDark')}</option>
-              </select>
-            </label>
-            <label className="settings-row">
-              <span>{t('settings.timeFormat')}</span>
-              <select
-                className="select"
-                value={timeFormat}
-                onChange={(e) => setTimeFormat(e.target.value as TimeFormat)}
-              >
-                <option value="24h">{t('settings.timeFormat24')}</option>
-                <option value="12h">{t('settings.timeFormat12')}</option>
-              </select>
-            </label>
           </div>
         </section>
-
-        <TimeZoneSection />
-      </div>
-
-      <section className="section">
-        <h2>{t('settings.timer')}</h2>
-        <div className="card settings-list">
-          <div className="settings-row">
-            <div className="stack" style={{ gap: 2 }}>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={stopOnClose}
-                  onChange={(e) => setStopOnClose(e.target.checked)}
-                />
-                <span>{t('settings.stopOnClose')}</span>
-              </label>
-              <span className="muted small">{t('settings.stopOnCloseHint')}</span>
-            </div>
-          </div>
         </div>
-      </section>
+        <div className="settings-account">
+          <section className="section">
+            <h2>{t('settings.connection')}</h2>
+            <div className="card settings-list">
+              {session.mode === 'demo' ? (
+                <div className="settings-row">
+                  <span className="muted">{t('settings.demoMode')}</span>
+                </div>
+              ) : (
+                <div className="settings-row">
+                  <span>{t('settings.repo')}</span>
+                  <a href={`https://github.com/${session.repo}`} target="_blank" rel="noreferrer">
+                    <code>{session.repo}</code>
+                  </a>
+                </div>
+              )}
+              {session.mode === 'github' && tokenKind(session.token) === 'classic' && (
+                <div className="settings-row">
+                  <div className="banner banner-warning" role="note">
+                    {t('settings.classicToken')}
+                    {Array.isArray(session.scopes) && session.scopes.includes('repo') && (
+                      <> {t('settings.classicTokenRepo')}</>
+                    )}
+                  </div>
+                </div>
+              )}
+              {session.mode === 'github' && tokenKind(session.token) === 'app' && (
+                <div className="settings-row">
+                  <span>{t('settings.githubApp')}</span>
+                  <a href={githubLinks.authorizedApps()} target="_blank" rel="noreferrer">
+                    {t('settings.githubAppLink')} ↗
+                  </a>
+                </div>
+              )}
+              <div className="settings-row">
+                <span>{t('settings.user')}</span>
+                <span className="row settings-user">
+                  <Avatar member={user} />
+                  <strong title={`@${user.login}`}>{memberName(member)}</strong>
+                  <RoleBadge role={access.role} owner={access.owner} />
+                </span>
+              </div>
+            </div>
+            {!adapter.readOnly && roster.data && <DisplayNameEditor key={user.login} member={member} />}
+            <ProfilesSection />
+          </section>
+          {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
+          {session.mode === 'github' && <PrivateCacheSection />}
+        </div>
+      </div>
 
       {canManageData && (
         <details

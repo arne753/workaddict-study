@@ -220,7 +220,10 @@ export default function StatsPage() {
   return (
     <>
       <div className="page-head">
-        <h1 data-tour="stats">{t('stats.title')}</h1>
+        <div className="row wrap">
+          <h1 data-tour="stats">{t('stats.title')}</h1>
+          <span className="small muted page-context">{t('stats.reportingZone', { zone })}</span>
+        </div>
         <span className="head-with-help" data-tour="export">
           <ExportMenu exporting={exporting} disabled={exportDisabled} onExport={runExport} />
           <HelpButton topic="export" />
@@ -229,7 +232,6 @@ export default function StatsPage() {
 
       <section className="card filters stats-filters">
         <StudyRangePicker buttonId="stats-range" value={period} range={range} today={today} zone={zone} onChange={setPeriod} />
-        <span className="small muted">{t('stats.reportingZone', { zone })}</span>
         <StudyGroupFilter groups={groups} value={group} onChange={setGroup} />
         <FilterPicker
           label={t('stats.members')}

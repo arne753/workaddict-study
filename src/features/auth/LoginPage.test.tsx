@@ -35,8 +35,8 @@ describe('landing page', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Track study time together.' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/No paid plans/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Read the code on GitHub' })).toHaveAttribute(
+    expect(screen.getByText(/No subscription/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute(
       'href',
       'https://github.com/arne753/workaddict-study',
     )
@@ -75,7 +75,7 @@ describe('landing page', () => {
 
   it('lists the benefit highlights and setup steps', () => {
     renderLanding()
-    const highlights = screen.getByRole('region', { name: 'Everything a small team needs' })
+    const highlights = screen.getByRole('region', { name: 'Features' })
     expect(within(highlights).getAllByRole('listitem')).toHaveLength(6)
     expect(within(highlights).queryByText(/AI agent/i)).not.toBeInTheDocument()
     expect(within(highlights).getByText('Switch from Clockify')).toBeInTheDocument()
@@ -137,7 +137,7 @@ describe('landing page', () => {
       'href',
       './import-from-clockify/',
     )
-    const highlights = screen.getByRole('region', { name: 'Everything a small team needs' })
+    const highlights = screen.getByRole('region', { name: 'Features' })
     expect(within(highlights).getByRole('link', { name: 'Read the import guide' })).toHaveAttribute(
       'href',
       './import-from-clockify/',

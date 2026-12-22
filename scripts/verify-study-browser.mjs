@@ -126,6 +126,10 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
     await navigate(page, 'Statistics')
     await page.locator('.kpis').waitFor()
     await navigate(page, 'Settings')
+    await page.getByText('Nocturne', { exact: true }).click()
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), 'nocturne')
+    await page.getByRole('radio', { name: 'Graphite' }).press('Space')
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), null)
     await button(page, 'Save as a workspace').click()
     await page.getByText('Enabled on this device', { exact: true }).waitFor()
     const newTab = await admin.context.newPage()
@@ -203,6 +207,7 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
   try {
     const { page } = phone
     const verifyErrors = watchErrors(page)
+    await page.addInitScript(() => localStorage.setItem('workaddict.themeFamily', 'amethyst'))
     await page.clock.install({ time: dashboardDate })
     await page.goto(`${origin}/#/dashboard`)
     await bar(page, adminLogin).tap()
@@ -215,6 +220,9 @@ export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visi
     await navigate(page, 'Calendar')
     await navigate(page, 'Statistics')
     await navigate(page, 'Settings')
+    assert.equal(await page.getByRole('group', { name: 'Themes' }).count(), 0)
+    assert.equal(await page.locator('html').getAttribute('data-theme-family'), null)
+    assert.equal(await page.evaluate(() => localStorage.getItem('workaddict.themeFamily')), 'amethyst')
     await navigate(page, 'Tracker')
     await navigate(page, 'Dashboard')
     await bar(page, workerLogin).waitFor()

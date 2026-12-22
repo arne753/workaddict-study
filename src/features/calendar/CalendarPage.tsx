@@ -247,10 +247,8 @@ export default function CalendarPage() {
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>{t('nav.calendar')}</h1>
-          <p className="muted small calendar-subtitle">{t('study.calendarSubtitle', { zone })}</p>
-        </div>
+        <h1>{t('nav.calendar')}</h1>
+        <span className="muted small page-context">{zone}</span>
       </div>
       <section className="card study-calendar" aria-label={t('nav.calendar')} data-tour="calendar">
         <div className="calendar-toolbar">

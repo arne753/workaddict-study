@@ -1,19 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { REPO_URL } from '../../app/about'
 import { githubAppEnabled } from '../../config/github'
-import { Icon, type IconName } from '../../components/Icon'
 import { seoPageUrl } from '../../app/seoPages'
 import { useI18n } from '../../i18n'
 
-const HIGHLIGHTS: { key: string; icon: IconName }[] = [
-  { key: 'free', icon: 'bolt' },
-  { key: 'repo', icon: 'lock' },
-  { key: 'team', icon: 'users' },
-  { key: 'timer', icon: 'clock' },
-  { key: 'reports', icon: 'chart' },
-  { key: 'import', icon: 'import' },
-]
+const HIGHLIGHTS = ['free', 'repo', 'team', 'timer', 'reports', 'import']
 
 /** Headline, key facts, the start page's buttons (`actions`) and the way to sign in (`signIn`). */
 export function LandingHero({ actions, signIn }: { actions: ReactNode; signIn?: ReactNode }) {
@@ -22,25 +13,6 @@ export function LandingHero({ actions, signIn }: { actions: ReactNode; signIn?: 
     <section className="landing-hero" aria-labelledby="landing-headline">
       <h1 id="landing-headline">{t('landing.headline')}</h1>
       <p className="landing-subline">{t('landing.subline')}</p>
-      <ul className="landing-facts">
-        <li>
-          <Icon name="check" size={18} />
-          {t('landing.factFree')}
-        </li>
-        <li>
-          <Icon name="check" size={18} />
-          <span>
-            {t('landing.factOpenSource')}{' '}
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              {t('landing.factOpenSourceLink')}
-            </a>
-          </span>
-        </li>
-        <li>
-          <Icon name="check" size={18} />
-          {t('landing.factData')}
-        </li>
-      </ul>
       <div className="row landing-actions">{actions}</div>
       {signIn}
     </section>
@@ -53,14 +25,11 @@ export function Highlights() {
     <section className="landing-section" aria-labelledby="landing-highlights">
       <h2 id="landing-highlights">{t('landing.highlightsTitle')}</h2>
       <ul className="highlights">
-        {HIGHLIGHTS.map((h) => (
-          <li key={h.key} className="card highlight">
-            <span className="highlight-icon">
-              <Icon name={h.icon} size={20} />
-            </span>
-            <h3>{t(`landing.highlights.${h.key}Title`)}</h3>
-            <p className="muted">{t(`landing.highlights.${h.key}Text`)}</p>
-            {h.key === 'import' && (
+        {HIGHLIGHTS.map((key) => (
+          <li key={key} className="card highlight">
+            <h3>{t(`landing.highlights.${key}Title`)}</h3>
+            <p className="muted">{t(`landing.highlights.${key}Text`)}</p>
+            {key === 'import' && (
               <a className="highlight-link" href={seoPageUrl('import-from-clockify', lang)}>
                 {t('landing.highlights.importGuide')}
               </a>

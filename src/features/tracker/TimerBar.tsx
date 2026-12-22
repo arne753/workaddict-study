@@ -88,28 +88,28 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
 
   return (
     <>
-      <div className="timer-main">
-        <div className="row wrap study-description">
-          <input
-            {...description.input}
-            className="input desc-input"
-            placeholder={t('timer.placeholder')}
-            aria-label={t('timer.placeholder')}
-            disabled={pending || adapter.readOnly}
-          />
-          <DescriptionStatus saving={description.saving} error={description.error} />
+      <div className="timer-main timer-session">
+        <div className="timer-work">
+          <div className="row wrap study-description">
+            <input
+              {...description.input}
+              className="input desc-input"
+              placeholder={t('timer.placeholder')}
+              aria-label={t('timer.placeholder')}
+              disabled={pending || adapter.readOnly}
+            />
+            <DescriptionStatus saving={description.saving} error={description.error} />
+          </div>
+          <div className="timer-meta" aria-busy={update.isPending}>
+            <AssignedProjectPicker
+              value={timer}
+              disabled={pending || adapter.readOnly}
+              onChange={(patch) => update.mutate(patch, { onError })}
+            />
+          </div>
+          <TimerStart timer={timer} />
         </div>
-        <div className="timer-meta" aria-busy={update.isPending}>
-          <AssignedProjectPicker
-            value={timer}
-            disabled={pending || adapter.readOnly}
-            onChange={(patch) => update.mutate(patch, { onError })}
-          />
-        </div>
-      </div>
-      <div className="timer-foot">
-        <TimerStart timer={timer} />
-        <div className="row">
+        <div className="timer-controls">
           <TipButton
             className="btn btn-icon"
             tip={t('timer.discard')}
@@ -162,16 +162,18 @@ function StartTimerView({ draft, setDraft }: DraftProps) {
   }
 
   return (
-    <form className="timer-main" onSubmit={submit}>
-      <input
-        className="input desc-input"
-        placeholder={t('timer.placeholder')}
-        aria-label={t('timer.placeholder')}
-        value={draft.description}
-        onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-      />
-      <div className="timer-meta">
+    <form className="timer-main timer-session" onSubmit={submit}>
+      <div className="timer-work">
+        <input
+          className="input desc-input"
+          placeholder={t('timer.placeholder')}
+          aria-label={t('timer.placeholder')}
+          value={draft.description}
+          onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+        />
         <AssignedProjectPicker value={draft} onChange={(p) => setDraft({ ...draft, ...p })} />
+      </div>
+      <div className="timer-controls">
         <span className="timer-clock faint">0:00:00</span>
         <button className="btn btn-primary btn-lg" disabled={busy}>
           <Icon name="play" size={16} filled />
@@ -500,8 +502,8 @@ export function TimerBar() {
   }
 
   return (
-    <section className="card timer-bar" data-tour="timer">
-      <div className="row">
+    <section className="card timer-bar" data-tour="timer" data-running={ownTimer ? true : undefined}>
+      <div className="row timer-modes">
         <div className="segmented" role="group">
           <button type="button" aria-pressed={mode === 'timer'} onClick={() => switchTo('timer')}>
             {t('timer.modeTimer')}

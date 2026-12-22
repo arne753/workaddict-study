@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Icon } from '../../components/Icon'
+import { Icon, type IconName } from '../../components/Icon'
 import { TipButton } from '../../components/InfoTip'
 import { Modal, useConfirm } from '../../components/Modal'
 import { useToast } from '../../components/Toasts'
@@ -20,7 +20,7 @@ import { useErrorToast } from '../data/useErrorText'
 import { featureSuggestionMutationKey, type FeatureSuggestionsBoard, type SuggestionAction, type useFeatureSuggestions } from './useFeatureSuggestions'
 import './featureSuggestions.css'
 
-const emoji: Record<SuggestionReaction, string> = { support: '👍', neutral: '🤷', against: '👎' }
+const reactionIcon: Record<SuggestionReaction, IconName> = { support: 'arrowUp', neutral: 'minus', against: 'arrowDown' }
 
 export const FeatureSuggestions = memo(function FeatureSuggestions({ members, owner, headingId, items, loaded, isError, busy }: {
   members: Member[]
@@ -178,10 +178,10 @@ function Reaction({ reaction, names, pressed, disabled, onVote }: {
     {names.map((name, index) => <li key={index}>{name}</li>)}
   </ul> : t('suggestions.noVotes')
   return (
-    <div className="feature-reaction" data-selected={pressed || undefined}>
+    <div className="feature-reaction" data-reaction={reaction} data-selected={pressed || undefined}>
       <TipButton className="feature-react" tip={label}
         aria-pressed={pressed} disabled={disabled} onClick={onVote}>
-        {emoji[reaction]}
+        <Icon name={reactionIcon[reaction]} size={14} />
       </TipButton>
       <TipButton className="feature-count" tip={tip}
         aria-label={voterLabel}
