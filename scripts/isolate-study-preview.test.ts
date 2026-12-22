@@ -18,7 +18,7 @@ describe('isolating the synthetic release preview', () => {
     mkdirSync(join(preview, 'nested'), { recursive: true })
   })
   afterEach(() => {
-    for (const path of ['_headers', 'index.html', join('nested', 'index.html')]) {
+    for (const path of ['_headers', 'index.html', join('nested', 'index.html'), 'app-recovery.html']) {
       rmSync(join(preview, path), { force: true })
     }
     rmdirSync(join(preview, 'nested'))
@@ -31,11 +31,14 @@ describe('isolating the synthetic release preview', () => {
   it('blocks connections on the app shell and nested pages and writes restrictive host headers', () => {
     writeFileSync(join(preview, 'index.html'), page())
     writeFileSync(join(preview, 'nested', 'index.html'), page())
+    writeFileSync(join(preview, 'app-recovery.html'), page())
     isolate()
     const shell = readFileSync(join(preview, 'index.html'), 'utf8')
     const nested = readFileSync(join(preview, 'nested', 'index.html'), 'utf8')
     expect(shell).toContain('use the demo only')
-    for (const html of [shell, nested]) {
+    const recovery = readFileSync(join(preview, 'app-recovery.html'), 'utf8')
+    expect(recovery).toContain('use the demo only')
+    for (const html of [shell, nested, recovery]) {
       expect(html).toContain("connect-src 'none'")
       expect(html).not.toContain('https://api.github.com')
     }

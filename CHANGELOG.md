@@ -1,5 +1,9 @@
 # Study edition changelog
 
+## Bookmark startup recovery
+
+- Recover once if a cached Pages document cannot load the initial script, its imports, or the app stylesheet. The original bookmark, tracking parameters and invitation or sign-in address are kept.
+
 ## Interface redesign, second iteration
 
 - Added a desktop sidebar, a cleaner live table with compact overflow trophies, and a Tracker with a dedicated timer display. Removed redundant descriptions from workspace pages.

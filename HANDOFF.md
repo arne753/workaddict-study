@@ -2,6 +2,11 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Bookmark startup recovery
+
+- The Pages build emits an independently cached recovery document, generated from the same app HTML. Startup uses it after an initial script or stylesheet load failure and restores the original address before React starts. When recovery itself fails, the page offers a retry.
+- Small redirects at the two previous public entry filenames repair cached shells from immediately before and after the redesign. The verification script checks the initial entry, its imports, the stylesheet, and a pre-recovery OAuth callback.
+
 ## Interface redesign, second iteration
 
 - Review the twelve-member synthetic workspace through the isolated PR preview at `/?review=1#/dashboard`. Open **Settings → Appearance → Themes** to switch families. The standard demo remains available at the same origin without the review query parameter.

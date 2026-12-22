@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Bookmark startup recovery
+
+- Both live bookmark variants returned the same current Pages HTML with a ten-minute cache lifetime. Replaying the previous Pages artifact reproduced the unstyled fallback and 404s for the initial script and stylesheet. The first failing browser's exact cache layer could not be established.
+- The source PR records the independent review, test results, matching isolated artifact and final public Pages verification. Tests use synthetic sessions and callback parameters.
+
 ## Interface redesign, second iteration
 
 - The visual review covers four theme families in Light and Dark with a twelve-member in-memory workspace. The preview fixture includes long descriptions, four running timers, historical entries and populated voting and messaging states.
