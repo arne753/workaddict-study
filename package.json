@@ -21,7 +21,7 @@
     "@unicode/unicode-16.0.0": "2.1.1",
     "date-fns": "^4.4.0",
     "exceljs": "^4.4.0",
-    "i18next": "^26.4.4",
+    "i18next": "^27.2.13",
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
