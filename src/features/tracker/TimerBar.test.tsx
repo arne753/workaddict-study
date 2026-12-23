@@ -362,7 +362,7 @@ describe('switching between timer and manual mode', () => {
     await adapter.stopTimer(at(10))
     await stopAndSave()
     expect(
-      await screen.findByText('This timer was already stopped on another device.'),
+      await screen.findByText('This timer is no longer running.'),
     ).toBeInTheDocument()
     const entries = await adapter.listAllEntries()
     expect(entries).toHaveLength(1)

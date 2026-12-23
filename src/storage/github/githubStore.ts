@@ -55,6 +55,7 @@ function parseJson<T>(text: string, path: string): T {
 }
 
 export const MAX_WRITE_RETRIES = 3
+const WRITE_TIMEOUT_MS = 30_000
 
 function createLimiter(limit: number) {
   let active = 0
@@ -108,6 +109,8 @@ export class GitHubFileStore implements FileStore {
   /** Head commit and file list of the last fetched tree, reused while the head is unchanged. */
   private snapshot: { commit: string; files: Map<string, string> } | null = null
   private timerSnapshot: { commit: string; files: Map<string, string> } | null = null
+  private timerRead = 0
+  private readonly timerVersions = new WeakMap<Map<string, string>, string>()
   private head: { expiresAt: number; pending: Promise<string | null> } | null = null
   private recentWrite?: { sha: string; parents: Set<string>; until: number }
   private readonly trees = new Map<string, Promise<Map<string, string>>>()
@@ -147,6 +150,7 @@ export class GitHubFileStore implements FileStore {
         const files = this.timerSnapshot.files
         this.timerSnapshot = { commit: sha, files: path.startsWith('timers/') ? new Map(files).set(path, version) : files }
       }
+      this.timerRead += 1
       this.head = { expiresAt: Date.now() + this.treeTtlMs, pending: Promise.resolve(sha) }
     }
   }
@@ -234,18 +238,27 @@ export class GitHubFileStore implements FileStore {
   }
 
   async listTimerFiles(): Promise<Map<string, string>> {
+    const read = ++this.timerRead
     const commit = await this.latestHead()
     if (!commit) return new Map()
-    if (this.timerSnapshot?.commit === commit) return this.timerSnapshot.files
-    const loading = this.timerTrees.get(commit)
-    if (loading) return loading
-    const pending = this.loadTimerTree(commit)
+    if (this.timerSnapshot?.commit === commit) {
+      this.timerVersions.set(this.timerSnapshot.files, commit)
+      return this.timerSnapshot.files
+    }
+    const pending = this.timerTrees.get(commit) ?? this.loadTimerTree(commit)
     this.timerTrees.set(commit, pending)
     try {
-      return await pending
+      const files = await pending
+      this.timerVersions.set(files, commit)
+      if (read === this.timerRead) this.timerSnapshot = { commit, files }
+      return files
     } finally {
       this.timerTrees.delete(commit)
     }
+  }
+
+  getObservedTimerVersion(files?: Map<string, string>) {
+    return files ? this.timerVersions.get(files) : this.timerSnapshot?.commit
   }
 
   private async loadTimerTree(commit: string): Promise<Map<string, string>> {
@@ -269,7 +282,6 @@ export class GitHubFileStore implements FileStore {
         files = new Map()
       }
     }
-    this.timerSnapshot = { commit, files }
     return files
   }
 
@@ -303,9 +315,10 @@ export class GitHubFileStore implements FileStore {
     return parseJson<T>(await this.readText(sha, path), path)
   }
 
-  async write<T>(path: string, fn: (current: T | null) => T, message: string): Promise<T> {
+  async write<T>(path: string, fn: (current: T | null) => T, message: string, onCommit?: (version: string) => void): Promise<T> {
+    const timer = /^timers\/[^/]+\.json$/.test(path)
     for (let attempt = 0; ; attempt++) {
-      const files = await (/^timers\/[^/]+\.json$/.test(path) ? this.listTimerFiles() : this.listFiles())
+      const files = await (timer ? this.listTimerFiles() : this.listFiles())
       const sha = files.get(path)
       const currentText = sha ? await this.readText(sha, path) : null
       const next = fn(currentText === null ? null : parseJson<T>(currentText, path))
@@ -317,9 +330,13 @@ export class GitHubFileStore implements FileStore {
           'PUT',
           `${this.base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,
           { branch: this.opts.branch, message, content: encodeBase64(nextText), ...(sha ? { sha } : {}) },
+          false,
+          timer ? WRITE_TIMEOUT_MS : undefined,
         )
-        if (res.commit) this.wrote(res.commit.sha, res.commit.parents?.[0]?.sha, { path, version: res.content.sha, text: nextText })
-        else this.invalidate()
+        if (res.commit) {
+          this.wrote(res.commit.sha, res.commit.parents?.[0]?.sha, { path, version: res.content.sha, text: nextText })
+          onCommit?.(res.commit.sha)
+        } else this.invalidate()
         await this.opts.cache.set(res.content.sha, nextText, /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(path))
         return next
       } catch (e) {
@@ -343,15 +360,33 @@ export class GitHubFileStore implements FileStore {
     message: string,
     prepare?: Parameters<FileStore['writeMany']>[2],
     onConflict?: () => void,
+    observedTimerVersion?: string | true,
   ): Promise<void> {
     const branch = encodeURIComponent(this.opts.branch)
+    const observed = observedTimerVersion === true ? this.getObservedTimerVersion() : observedTimerVersion
+    const timeoutMs = observedTimerVersion ? WRITE_TIMEOUT_MS : undefined
     for (let attempt = 0; ; attempt++) {
-      const ref = await this.opts.client.getConditional<RefResponse>(`${this.base}/git/ref/heads/${branch}`)
-      const deletes = ((await prepare?.(() => this.treeAt(ref.object.sha))) ?? []).filter((p) => !files.has(p))
+      // An older poll can return the head before a timer started and make prepare() skip the write.
+      const head = await this.fetchHead(true)
+      if (!head) throw new StorageError('notFound', 'Cannot write to a missing branch')
+      const deletes = ((await prepare?.(() => this.treeAt(head))) ?? []).filter((p) => !files.has(p))
       const texts = [...files].map(([path, data]) => ({ path, text: `${JSON.stringify(data, null, 2)}\n` }))
-      if (!texts.length && !deletes.length) return
+      if (!texts.length && !deletes.length) {
+        // A no-op never reaches the non-forced ref update. Check it did not use a head older
+        // than the one the timer view already read, even when GitHub itself returns a lagging ref.
+        if (observed && observed !== head) {
+          const compare = await this.opts.client.get<{ status: string }>(
+            `${this.base}/compare/${encodeURIComponent(observed)}...${encodeURIComponent(head)}?per_page=1`,
+          )
+          if (compare.status !== 'ahead' && compare.status !== 'identical') {
+            this.invalidate()
+            throw new StorageError('conflict', 'Timer write could not confirm the current branch head')
+          }
+        }
+        return
+      }
       const parent = await this.opts.client.get<CommitResponse>(
-        `${this.base}/git/commits/${ref.object.sha}`,
+        `${this.base}/git/commits/${head}`,
       )
       const tree = await this.opts.client.request<{ sha: string }>('POST', `${this.base}/git/trees`, {
         base_tree: parent.tree.sha,
@@ -360,17 +395,19 @@ export class GitHubFileStore implements FileStore {
           // sha: null removes the file from the base tree
           ...deletes.map((path) => ({ path, mode: '100644', type: 'blob', sha: null })),
         ],
-      })
+      }, false, timeoutMs)
       const commit = await this.opts.client.request<{ sha: string }>(
         'POST',
         `${this.base}/git/commits`,
-        { message, tree: tree.sha, parents: [ref.object.sha] },
+        { message, tree: tree.sha, parents: [head] },
+        false,
+        timeoutMs,
       )
       try {
         await this.opts.client.request('PATCH', `${this.base}/git/refs/heads/${branch}`, {
           sha: commit.sha,
           force: false,
-        })
+        }, false, timeoutMs)
       } catch (e) {
         if (!isStorageError(e, 'conflict')) throw e
         onConflict?.()
@@ -381,7 +418,7 @@ export class GitHubFileStore implements FileStore {
         await this.sleep((attempt + 1) * 250 + Math.random() * 250)
         continue
       }
-      this.wrote(commit.sha, ref.object.sha)
+      this.wrote(commit.sha, head)
       // Seed the content-addressed cache so the next read does not download what we just wrote.
       await Promise.all(texts.map(async (file) => this.opts.cache.set(await gitBlobSha(file.text), file.text,
         /^entries\/[^/]+\/\d{4}-\d{2}\.json$/.test(file.path))))

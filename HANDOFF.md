@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Timer stop reliability
+
+- The Tracker, header, Manual form and close-page prompt use the same own-timer stop request. GitHub workspaces keep an encrypted unresolved request in browser storage by repository, branch and signed-in member. Reopening resumes pending work, and a failed request offers Retry stop.
+- The guarded repository transaction still saves one entry and clears its timer in a single non-forced commit. An already committed retry confirms that entry when it can match the ID and end. Manual corrections join the same transaction.
+- A closed browser can finish an interrupted request after the workspace reopens on the same origin. Recovery needs the saved vault or the same tab-only credential and the encrypted request in browser storage.
+
 ## Themes for all users
 
 - Theme family selection and application are independent of workspace roles. The existing browser-local family and Light, Dark or System preferences keep their original keys and defaults.

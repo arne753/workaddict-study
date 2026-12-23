@@ -81,7 +81,85 @@ async function verifyNavigation({ dashboardFixture, dashboardDate, visit, origin
   console.log('Responsive navigation: direct Dashboard, all manager and worker links, and no header overflow at 320–1600 CSS px')
 }
 
+export async function verifyStudyTimerStop({ dashboardFixture, visit, origin, until }) {
+  const api = dashboardFixture()
+  const login = 'student-1'
+  const timerPath = `timers/${login}.json`
+  const start = new Date(Date.now() - 3_600_000).toISOString()
+  const entryPath = `entries/${login}/${start.slice(0, 7)}.json`
+  const timer = { id: 'interrupted-browser-stop', login, start,
+    description: 'Synthetic stop recovery', projectId: null, tagIds: [] }
+  api.putRaw(timerPath, JSON.stringify(timer))
+  const { page, context } = await visit(api, login)
+  const stop = (tab) => tab.locator('.header-timer').getByRole('button', { name: 'Stop', exact: true })
+  const pending = (tab) => tab.getByText('Stopping timer and saving study time…')
+  const refUpdate = (method, path) => method === 'PATCH' && path.includes('/git/refs/heads/')
+  const entries = (id) => (api.json(entryPath) ?? []).filter((entry) => entry.id === id)
+  const verifyEnd = (id, earliest, latest) => {
+    const saved = entries(id)
+    assert.equal(saved.length, 1)
+    const end = Date.parse(saved[0].end)
+    assert(end >= earliest && end <= latest, 'Stored end time was outside the original click window')
+  }
+  try {
+    await page.goto(`${origin}/#/dashboard`)
+    const other = await context.newPage()
+    await other.goto(`${origin}/#/`)
+    await stop(other).waitFor()
+    let interrupted = false
+    api.stall = (method, path) => {
+      if (!refUpdate(method, path) || interrupted) return false
+      interrupted = true
+      return true
+    }
+
+    const clicked = Date.now()
+    await stop(page).click()
+    await pending(page).waitFor()
+    await until(() => interrupted, 'Stop did not reach the simulated interrupted ref update')
+    const interruptedAt = Date.now()
+    assert.equal(api.json(timerPath)?.id, timer.id)
+    assert.equal(entries(timer.id).length, 0)
+    await page.close()
+
+    const reopened = await context.newPage()
+    await reopened.goto(`${origin}/#/`)
+    await until(() => api.json(timerPath) === null, 'Reopened tab did not finish the pending stop')
+    await stop(other).waitFor({ state: 'hidden' })
+    verifyEnd(timer.id, clicked, interruptedAt)
+
+    const next = { ...timer, id: 'failed-browser-stop', description: 'Synthetic stop retry' }
+    api.putRaw(timerPath, JSON.stringify(next))
+    await reopened.reload()
+    const trackerStop = reopened.locator('.timer-bar').getByRole('button', { name: 'Stop', exact: true })
+    let fail = true
+    api.fail = (method, path) => {
+      if (!fail || !refUpdate(method, path)) return undefined
+      fail = false
+      return 503
+    }
+    const secondClick = Date.now()
+    await trackerStop.click()
+    const retry = reopened.getByRole('button', { name: 'Retry stop' })
+    await retry.waitFor()
+    const failedAt = Date.now()
+    assert.equal(api.json(timerPath)?.id, next.id)
+    assert.equal(entries(next.id).length, 0)
+    await retry.click()
+    await until(() => api.json(timerPath) === null, 'Retry did not finish the stop')
+    await retry.waitFor({ state: 'hidden' })
+    verifyEnd(next.id, secondClick, failedAt)
+    await reopened.reload()
+    await reopened.locator('.timer-bar').getByRole('button', { name: 'Start', exact: true }).waitFor()
+    await trackerStop.waitFor({ state: 'hidden' })
+    console.log('Timer stop: desktop header, Tracker, interrupted tab, retry, second tab and persisted end times passed')
+  } finally {
+    await context.close()
+  }
+}
+
 export async function verifyStudyBrowser({ dashboardFixture, dashboardDate, visit, origin, until, readTimeout, mobile }) {
+  await verifyStudyTimerStop({ dashboardFixture, visit, origin, until })
   await verifyNavigation({ dashboardFixture, dashboardDate, visit, origin })
   const api = dashboardFixture()
   const adminLogin = 'student-1'

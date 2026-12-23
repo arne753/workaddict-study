@@ -14,6 +14,7 @@ import { useI18n } from '../i18n'
 import { useAuth, useSessionData } from '../features/auth/AuthContext'
 import { useNow } from '../features/tracker/useNow'
 import { StopOnClosePrompt } from '../features/tracker/StopOnClosePrompt'
+import { TimerStopStatus } from '../features/tracker/TimerStopStatus'
 import { useStoppedByNotice } from '../features/tracker/useStoppedByNotice'
 import { useTimerActions } from '../features/tracker/useTimerActions'
 import { preloadWorkspacePage } from './workspacePages'
@@ -323,6 +324,7 @@ export function Layout() {
         <NotSavedNotice />
         <PasswordQuestion />
         <DataProblemsNotice />
+        <TimerStopStatus />
         <StopOnClosePrompt />
         {/* Keyed by path so an error on one page clears when the user navigates away. */}
         <PageErrorBoundary key={pathname}>

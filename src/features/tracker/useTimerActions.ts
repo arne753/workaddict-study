@@ -2,18 +2,35 @@ import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useI18n } from '../../i18n'
 import { useToast } from '../../components/Toasts'
+import { newId } from '../../domain/ids'
+import type { TimerStopEdits } from '../../storage/types'
 import { useMyTimer, useStartTimer, useStopTimer, useTimerTransitionPending } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
+import { useSessionData } from '../auth/AuthContext'
 import { clearTimerDescription, descriptionForStop } from './useTimerDescription'
 
-/** Start/stop with the user-facing feedback shared by the timer bar, header and entry list. */
+export function useSubmitTimerStop() {
+  const { t } = useI18n()
+  const toast = useToast()
+  const onError = useErrorToast()
+  const client = useQueryClient()
+  return useStopTimer({
+    onSuccess: (entry) => {
+      if (entry) clearTimerDescription(client, entry.id)
+      toast.info(entry ? t('timer.saved') : t('timer.noLongerRunning'))
+    },
+    onError,
+  })
+}
+
+/** Start/stop with feedback that survives navigation away from the calling button. */
 export function useTimerActions(onStarted?: () => void) {
   const { t } = useI18n()
   const toast = useToast()
   const onError = useErrorToast()
   const client = useQueryClient()
+  const { adapter } = useSessionData()
   const timer = useMyTimer()
-  // Feedback goes through the hooks, not mutate(): the caller may unmount before the write settles.
   const startTimer = useStartTimer({
     onSuccess: ({ stopped }) => {
       onStarted?.()
@@ -21,18 +38,19 @@ export function useTimerActions(onStarted?: () => void) {
     },
     onError,
   })
-  const stop = useStopTimer({
-    onSuccess: (entry) => {
-      if (entry) clearTimerDescription(client, entry.id)
-      toast.info(entry ? t('timer.saved') : t('timer.alreadyStopped'))
-    },
-    onError,
-  })
+  const stop = useSubmitTimerStop()
 
-  const timerId = timer?.id
-  const stopTimerAt = useCallback((end: Date) => {
-    if (timerId) stop(timerId, end, descriptionForStop(client, timerId))
-  }, [stop, timerId, client])
+  const stopTimerAt = useCallback((end: Date, target = timer, edits?: TimerStopEdits) => {
+    if (target) stop({
+      id: newId(),
+      timerId: target.id,
+      start: target.start,
+      end: end.toISOString(),
+      observedVersion: adapter.getObservedTimerVersion?.({ login: target.login, timerId: target.id }),
+      description: descriptionForStop(client, target.id),
+      edits,
+    }, edits !== undefined)
+  }, [adapter, stop, timer, client])
   const stopTimer = useCallback(() => stopTimerAt(new Date()), [stopTimerAt])
   const busy = useTimerTransitionPending()
 

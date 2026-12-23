@@ -4,6 +4,12 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Timer stop reliability
+
+- Reproduced an interrupted Stop on the baseline with a synthetic timer and fresh session cache. The browser discarded the mutation, the timer remained in storage and no completed entry existed.
+- Synthetic regressions exercise desktop Stop, a tab closing mid-write, a failed request, a lost commit response, conflict re-preparation, stale polling and an original stop retry after a newer timer starts. Check both the visible controls and the persisted timer and entry.
+- Record the independent review, exact-head CI and preview evidence, and successful public Pages version check in the source PR.
+
 ## Themes for all users
 
 - The release removes only the experimental theme gate. The source PR records the worker smoke check, independent review, exact-commit build and public demo verification.
