@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
-import { verifyStudyBrowser } from './verify-study-browser.mjs'
+import { verifyStudyBrowser, verifyStudyTimerStop } from './verify-study-browser.mjs'
 import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyStudyMobile } from './verify-study-mobile.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
@@ -213,7 +213,9 @@ try {
         { ...browserOptions, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' }) })
   }
 
-  if (process.env.STUDY_MOBILE_MATRIX === '1') {
+  if (process.argv.includes('--verify-timer-stop')) {
+    await verifyStudyTimerStop({ dashboardFixture, visit, origin, until })
+  } else if (process.env.STUDY_MOBILE_MATRIX === '1') {
     const device = browsers.devices[engine === 'webkit' ? 'iPhone 13' : 'Pixel 7']
     await verifyStudyMobile({ FakeGitHub, visit, origin, device })
   } else if (verifyCacheScope) {

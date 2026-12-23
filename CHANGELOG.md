@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Timer stop reliability
+
+- Stop shows when study time is being saved and offers a retry if the write cannot be confirmed. Reopening the same workspace in the browser resumes an interrupted stop using its original end time.
+- Retrying keeps the original timer ID. A saved stop stays stopped when an older timer response arrives, and Manual mode saves its time and project corrections together with the stop.
+
 ## Themes for all users
 
 - Graphite, Nocturne, Porcelain and Amethyst are available to everyone under Settings → Appearance. Existing browser preferences and the Graphite default carry forward.

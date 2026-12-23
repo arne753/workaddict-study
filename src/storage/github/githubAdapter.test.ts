@@ -251,6 +251,130 @@ describe('GitHub adapter specifics', () => {
     expect(await writer.getTimer()).toBeNull()
   })
 
+  it('prepares a stop at the current head even when an older timer poll is in flight', async () => {
+    const gh = fake()
+    const starter = adapterFor(gh, 'tok-a')
+    await starter.init()
+    const fetch = gh.fetch
+    let hold = false
+    let captured!: () => void
+    const capturedHead = new Promise<void>((resolve) => { captured = resolve })
+    let release!: () => void
+    const delayed = new Promise<void>((resolve) => { release = resolve })
+    gh.fetch = async (input, init) => {
+      const response = await fetch(input, init)
+      if (hold && String(input).includes('/git/ref/heads/')) {
+        hold = false
+        captured()
+        await delayed
+      }
+      return response
+    }
+    const stopper = adapterFor(gh, 'tok-a')
+    await stopper.init()
+    hold = true
+    const poll = stopper.listTimers()
+    await capturedHead
+    try {
+      const { timer } = await starter.startTimer({ description: 'Recent start', projectId: null, tagIds: [] })
+      const stop = stopper.stopTimer(new Date(), { login: timer.login, timerId: timer.id })
+      // If the stop joins the earlier poll, that poll will return the head before start.
+      const result = await Promise.race([stop, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000))])
+      expect(result).toMatchObject({ id: timer.id })
+      expect(gh.json('timers/alice.json')).toBeNull()
+    } finally {
+      release()
+      await poll
+    }
+    expect(await stopper.listAllEntries()).toEqual([expect.objectContaining({ id: expect.any(String), description: 'Recent start' })])
+  })
+
+  it('times out a lost GitHub ref response and confirms the same stored entry on retry', async () => {
+    const gh = fake()
+    const fetch = gh.fetch
+    let committed!: () => void
+    const reachedRefUpdate = new Promise<void>((resolve) => { committed = resolve })
+    let loseResponse = true
+    gh.fetch = async (input, init) => {
+      const response = await fetch(input, init)
+      if (loseResponse && init?.method === 'PATCH') {
+        loseResponse = false
+        committed()
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+      }
+      return response
+    }
+    const writer = adapterFor(gh, 'tok-a')
+    await writer.init()
+    const fields = { description: 'Saved before the timeout', projectId: null, tagIds: [] }
+    const { timer } = await writer.startTimer(fields, new Date(Date.now() - 3_600_000))
+    const end = new Date()
+    const args = [end, { login: timer.login, timerId: timer.id }, undefined, { originalStart: timer.start }] as const
+    vi.useFakeTimers()
+    try {
+      const first = expect(writer.stopTimer(...args)).rejects.toMatchObject({ kind: 'timeout' })
+      await reachedRefUpdate
+      await vi.advanceTimersByTimeAsync(30_000)
+      await first
+      const head = gh.head
+      expect(gh.json('timers/alice.json')).toBeNull()
+      expect(await writer.stopTimer(...args)).toMatchObject({ id: timer.id, end: end.toISOString() })
+      expect(gh.head).toBe(head)
+      expect(await writer.listAllEntries()).toEqual([expect.objectContaining({ id: timer.id, end: end.toISOString() })])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses to confirm a no-op from a branch head older than the timer already shown', async () => {
+    const gh = fake()
+    const starter = adapterFor(gh, 'tok-a')
+    await starter.init()
+    const older = gh.head
+    const fetch = gh.fetch
+    let lagging = false
+    gh.fetch = (input, init) => lagging && String(input).includes('/git/ref/heads/')
+      ? Promise.resolve(Response.json({ object: { sha: older } }))
+      : fetch(input, init)
+    const writer = adapterFor(gh, 'tok-a')
+    await writer.init()
+    const { timer } = await starter.startTimer(
+      { description: 'Visible before reload', projectId: null, tagIds: [] }, new Date(Date.now() - 60_000),
+    )
+    expect(await writer.listTimers()).toMatchObject([{ id: timer.id }])
+    const observedVersion = writer.getObservedTimerVersion({ login: timer.login, timerId: timer.id })
+    expect(observedVersion).toBe(gh.head)
+    lagging = true
+    expect(await writer.listTimers()).toEqual([])
+    expect(writer.getObservedTimerVersion({ login: timer.login, timerId: timer.id })).toBe(observedVersion)
+    const end = new Date()
+    const args = [end, { login: timer.login, timerId: timer.id }, undefined,
+      { originalStart: timer.start, observedVersion }] as const
+    await expect(writer.stopTimer(...args)).rejects.toMatchObject({ kind: 'conflict' })
+    expect(gh.json('timers/alice.json')).toMatchObject({ id: timer.id })
+    lagging = false
+    await expect(writer.stopTimer(...args)).resolves.toMatchObject({ id: timer.id, end: end.toISOString() })
+    expect(gh.json('timers/alice.json')).toBeNull()
+  })
+
+  it('pins a newly started timer to its Contents commit even if the cached parent changed', async () => {
+    const gh = fake()
+    const writer = adapterFor(gh, 'tok-a')
+    await writer.init()
+    const cachedHead = gh.head
+    expect(await writer.listTimers()).toEqual([])
+    gh.beforePut = () => {
+      gh.beforePut = null
+      gh.putRaw('unrelated.json', '{}')
+    }
+    const { timer } = await writer.startTimer({ description: 'Immediately stoppable', projectId: null, tagIds: [] })
+    const target = { login: timer.login, timerId: timer.id }
+    expect(gh.head).not.toBe(cachedHead)
+    expect(writer.getObservedTimerVersion(target)).toBe(gh.head)
+  })
+
   it('initializes an empty repository (409 on the head request)', async () => {
     const gh = fake()
     await adapterFor(gh, 'tok-a').init()

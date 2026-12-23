@@ -17,6 +17,15 @@ import type { FeatureSuggestion, SuggestionReaction } from '../domain/featureSug
 
 export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagIds' | 'issueRef'>
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
+export type TimerStopEdits = Pick<RunningTimer, 'start' | 'projectId'>
+export interface TimerStopOptions {
+  /** Applies a corrected start and project in the same commit that saves the entry. */
+  edits?: TimerStopEdits
+  /** Allows a retry to identify an already saved entry after a lost response. */
+  originalStart?: string
+  /** Opaque repository version that the timer view had already observed at the click. */
+  observedVersion?: string
+}
 export interface WrappedTrophySnapshot {
   weekId: string
   historyRevision: number
@@ -130,6 +139,7 @@ export interface StorageAdapter {
 
   getTimer(): Promise<RunningTimer | null>
   listTimers(): Promise<RunningTimer[]>
+  getObservedTimerVersion?(target: TimerTarget): string | undefined
   /** Starts a timer; a running timer is stopped first and returned as `stopped`. */
   startTimer(
     fields: TimerFields,
@@ -141,7 +151,7 @@ export interface StorageAdapter {
    * With `target`, stops that member's timer (editors and team leaders for other members) and
    * returns null when it is gone or was replaced by a timer with another id.
    */
-  stopTimer(end?: Date, target?: TimerTarget, description?: string): Promise<TimeEntry | null>
+  stopTimer(end?: Date, target?: TimerTarget, description?: string, options?: TimerStopOptions): Promise<TimeEntry | null>
   /** Discards the running timer; `target` as for `stopTimer`. Returns whether a timer was cleared. */
   discardTimer(target?: TimerTarget): Promise<boolean>
 
@@ -228,13 +238,14 @@ export interface FileStore {
   listFiles(fresh?: boolean): Promise<Map<string, string>>
   listFilesAtCurrentHead?(separateRequest?: boolean): Promise<Map<string, string>>
   listTimerFiles?(): Promise<Map<string, string>>
+  getObservedTimerVersion?(files?: Map<string, string>): string | undefined
   /** Reads a file; pass a snapshot from listFiles() to read many files consistently. */
   read<T>(path: string, snapshot?: Map<string, string>): Promise<T | null>
   /**
    * Conflict-safe write: `fn` receives the current content (null if absent) and returns the
    * new content. It is re-applied to fresh content on conflicts, so it must be pure.
    */
-  write<T>(path: string, fn: (current: T | null) => T, message: string): Promise<T>
+  write<T>(path: string, fn: (current: T | null) => T, message: string, onCommit?: (version: string) => void): Promise<T>
   /**
    * Writes all files in one commit: either every change is applied or none. `prepare` runs
    * before each attempt (again after a concurrent commit); it may throw to abort and returns
@@ -245,6 +256,7 @@ export interface FileStore {
     message: string,
     prepare?: (snapshot: () => Promise<Map<string, string>>) => Promise<string[] | void>,
     onConflict?: () => void,
+    observedTimerVersion?: string | true,
   ): Promise<void>
   commitIsolatedProjectDeletion?(files: Map<string, unknown>, expected: Map<string, string>, projectIds: readonly string[]): Promise<void>
   /** Drops any cached snapshot so the next read sees the latest remote state. */

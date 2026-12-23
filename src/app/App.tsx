@@ -8,6 +8,7 @@ import { useAccess } from '../features/data/hooks'
 import { TrackerPage } from '../features/tracker/TrackerPage'
 import { DashboardPage } from '../features/tracker/TeamNow'
 import { useTimerTitle } from '../features/tracker/useTimerTitle'
+import { TimerStopRecovery } from '../features/tracker/TimerStopStatus'
 import { HelpOverlayProvider } from '../features/help/HelpOverlayProvider'
 import { useI18n } from '../i18n'
 import { Layout } from './Layout'
@@ -55,7 +56,7 @@ export function App() {
   return (
     <HashRouter>
       <HelpOverlayProvider signedIn={state.status !== 'loggedOut'}>
-        {state.status === 'ready' && <TimerTitle />}
+        {state.status === 'ready' && <><TimerTitle /><TimerStopRecovery /></>}
         <PageErrorBoundary>
         <Suspense fallback={<Spinner label={t('common.loading')} />}>
         {state.status === 'loggedOut' ? (

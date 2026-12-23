@@ -8,6 +8,7 @@ import { renderWithSession } from '../../test/renderWithSession'
 import type { PresenceSnapshot } from './presence'
 import { recordTimerStart, readTimerDevice, setStopOnClose } from './stopOnClose'
 import { StopOnClosePrompt } from './StopOnClosePrompt'
+import { TimerStopRecovery } from './TimerStopStatus'
 
 const alice = { login: 'alice', avatarUrl: null }
 const github: Session = { mode: 'github', token: 'x', repo: 'team/time-data', branch: 'main' }
@@ -40,7 +41,7 @@ async function setup(opts: {
   })
   if (opts.startedHere !== false) recordTimerStart('team/time-data', 't1')
   await renderWithSession(
-    <StopOnClosePrompt presence={Promise.resolve(opts.presence)} />,
+    <><TimerStopRecovery /><StopOnClosePrompt presence={Promise.resolve(opts.presence)} /></>,
     adapter,
     undefined,
     opts.session ?? github,
@@ -126,7 +127,7 @@ describe('stop on page close', () => {
     await adapter.stopTimer()
     fireEvent.click(screen.getByRole('button', { name: /^Stop at / }))
     expect(
-      await screen.findByText('This timer was already stopped on another device.'),
+      await screen.findByText('This timer is no longer running.'),
     ).toBeTruthy()
     expect(await adapter.listAllEntries()).toHaveLength(1)
   })

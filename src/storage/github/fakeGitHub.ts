@@ -32,6 +32,7 @@ export class FakeGitHub {
   /** Highest number of blob requests in flight at the same time. */
   peakBlobsInFlight = 0
   private trees = new Map<string, { path: string; content?: string; sha?: null }[]>()
+  private parents = new Map<string, string>()
   private pendingCommits = new Map<string, { tree: string; parent: string; message: string }>()
   messages: string[] = []
   private n = 0
@@ -45,7 +46,9 @@ export class FakeGitHub {
     const sha = `sha${++this.n}`
     this.files.set(path, { sha, text })
     this.blobs.set(sha, text)
-    this.head = `c${++this.n}`
+    const next = `c${++this.n}`
+    this.parents.set(next, this.head)
+    this.head = next
     this.commits++
   }
 
@@ -147,6 +150,19 @@ export class FakeGitHub {
       if (this.files.size === 0) return res(409, { message: 'Git Repository is empty.' })
       return res(200, { object: { sha: this.head } })
     }
+    if (sub.startsWith('/compare/') && method === 'GET') {
+      const [base, head] = sub.slice('/compare/'.length).split('...')
+      const hasAncestor = (commit: string | undefined, ancestor: string) => {
+        while (commit) {
+          if (commit === ancestor) return true
+          commit = this.parents.get(commit)
+        }
+        return false
+      }
+      const status = base === head ? 'identical' : hasAncestor(head, base!) ? 'ahead'
+        : hasAncestor(base, head!) ? 'behind' : 'diverged'
+      return res(200, { status })
+    }
     if (sub.startsWith('/git/commits/') && method === 'GET') {
       const sha = sub.slice('/git/commits/'.length)
       return res(200, { sha, tree: { sha: `tree-of-${sha}` } })
@@ -191,6 +207,7 @@ export class FakeGitHub {
         this.files.set(f.path, { sha: blobSha, text: f.content })
         this.blobs.set(blobSha, f.content)
       }
+      this.parents.set(body.sha, commit.parent)
       this.head = body.sha
       this.commits++
       this.messages.push(commit.message)

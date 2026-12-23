@@ -42,6 +42,7 @@ import type {
   TeamRoles,
   TimerFields,
   TimerPatch,
+  TimerStopOptions,
   TimerTarget,
   WrappedAnalyticsSnapshot,
   WrappedTrophySnapshot,
@@ -145,9 +146,11 @@ function viaClient(store: FileStore, client: string): FileStore {
     listFiles: (fresh) => store.listFiles(fresh),
     listFilesAtCurrentHead: () => store.listFilesAtCurrentHead?.() ?? store.listFiles(true),
     listTimerFiles: () => store.listTimerFiles?.() ?? store.listFiles(),
+    getObservedTimerVersion: (files) => store.getObservedTimerVersion?.(files),
     read: (path, snapshot) => store.read(path, snapshot),
-    write: (path, fn, message) => store.write(path, fn, via(message)),
-    writeMany: (files, message, prepare) => store.writeMany(files, via(message), prepare),
+    write: (path, fn, message, onCommit) => store.write(path, fn, via(message), onCommit),
+    writeMany: (files, message, prepare, onConflict, observedTimerVersion) =>
+      store.writeMany(files, via(message), prepare, onConflict, observedTimerVersion),
     invalidate: () => store.invalidate(),
   }
 }
@@ -187,6 +190,7 @@ export class RepoAdapter implements StorageAdapter {
   private history?: { versions: Map<string, string>; pending: Promise<TimeEntry[]> }
   private studyHistorySnapshot?: StudyHistorySnapshot & { files: Map<string, string>; historyRevision: number }
   private studyTimerSnapshot?: StudyTimerSnapshot & { files: Map<string, string> }
+  private readonly observedTimerVersions = new Map<string, string>()
   private studyMemberLogins?: ReadonlySet<string>
   private studyRosterVerified = false
   private studyRosterRevision = 0
@@ -280,6 +284,7 @@ export class RepoAdapter implements StorageAdapter {
     fn: (current: T | null) => T,
     message: string,
     strict = false,
+    onCommit?: (version: string) => void,
   ): Promise<T> {
     let result!: T
     await this.store.write<unknown>(
@@ -292,6 +297,7 @@ export class RepoAdapter implements StorageAdapter {
         return codec.encode(result, d.rest)
       },
       message,
+      onCommit,
     )
     return result
   }
@@ -1332,11 +1338,23 @@ export class RepoAdapter implements StorageAdapter {
   async getTimer(): Promise<RunningTimer | null> {
     const me = await this.getCurrentUser()
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
-    return this.readFile(PATHS.timer(me.login), timerCodec, files)
+    const timer = await this.readFile(PATHS.timer(me.login), timerCodec, files)
+    if (timer) this.recordTimerVersions(files, [timer])
+    return timer
   }
 
   async listTimers(): Promise<RunningTimer[]> {
     return this.timersAt(await (this.store.listTimerFiles?.() ?? this.store.listFiles()))
+  }
+
+  getObservedTimerVersion(target: TimerTarget) {
+    return this.observedTimerVersions.get(`${target.login}:${target.timerId}`)
+  }
+
+  private recordTimerVersions(files: Map<string, string>, timers: RunningTimer[]) {
+    const version = this.store.getObservedTimerVersion?.(files)
+    if (!version) return
+    for (const { login, id } of timers) this.observedTimerVersions.set(`${login}:${id}`, version)
   }
 
   async listStudyTimers() {
@@ -1370,7 +1388,9 @@ export class RepoAdapter implements StorageAdapter {
       if (decoded.unreadable || decoded.issues) throw new StorageError('corruptData', 'Wrapped timer cannot be verified', { path })
       return decoded.value
     }))
-    return timers.filter((timer): timer is RunningTimer => timer !== null)
+    const present = timers.filter((timer): timer is RunningTimer => timer !== null)
+    if (live) this.recordTimerVersions(files, present)
+    return present
   }
 
   async startTimer(
@@ -1383,7 +1403,10 @@ export class RepoAdapter implements StorageAdapter {
       throw new StorageError('projectNotAssigned')
     }
     const current = await this.getTimer()
-    const stopped = current ? await this.stopTimer(now, { login: me.login, timerId: current.id }) : null
+    const previous = current && { login: me.login, timerId: current.id }
+    const stopped = previous ? await this.stopTimer(now, previous, undefined, {
+      observedVersion: this.getObservedTimerVersion(previous),
+    }) : null
     const timer: RunningTimer = {
       id: newId(),
       login: me.login,
@@ -1401,6 +1424,8 @@ export class RepoAdapter implements StorageAdapter {
         return timer
       },
       `timer: start ${quote(timer.description)} (${me.login})`,
+      false,
+      (version) => this.observedTimerVersions.set(`${timer.login}:${timer.id}`, version),
     )
     return { timer, stopped }
   }
@@ -1426,11 +1451,24 @@ export class RepoAdapter implements StorageAdapter {
     )
   }
 
-  async stopTimer(end: Date = new Date(), target?: TimerTarget, description?: string): Promise<TimeEntry | null> {
+  async stopTimer(
+    end: Date = new Date(),
+    target?: TimerTarget,
+    description?: string,
+    { edits, originalStart, observedVersion }: TimerStopOptions = {},
+  ): Promise<TimeEntry | null> {
     const { login, by } = await this.timerActor(target)
     assertTimerTime(end)
-    if (by && description !== undefined) throw new StorageError('forbidden')
+    if (by && (description !== undefined || edits || originalStart !== undefined)) throw new StorageError('forbidden')
+    if (edits) {
+      if (!isIsoTimestamp(edits.start)) throw new StorageError('invalid', 'Invalid timer start')
+      assertTimerTime(new Date(edits.start))
+    }
     const timerPath = PATHS.timer(login)
+    const endAt = (start: string) => {
+      const startMs = Date.parse(start)
+      return new Date(end.getTime() > startMs ? end.getTime() : startMs + 1000).toISOString()
+    }
     let expectedId = target?.timerId
     const writes = new Map<string, unknown>()
     let saved: TimeEntry | null = null
@@ -1439,9 +1477,25 @@ export class RepoAdapter implements StorageAdapter {
       saved = null
       const files = await snapshot()
       const timer = await this.readFile(timerPath, timerCodec, files)
-      if (!timer || (expectedId !== undefined && timer.id !== expectedId)) return
+      if (!timer || (expectedId !== undefined && timer.id !== expectedId)) {
+        const start = edits?.start ?? originalStart
+        if (expectedId && start && isIsoTimestamp(start)) {
+          const entries = await this.readFile(PATHS.entries(login, monthKey(start)), entriesCodec, files)
+          saved = entries?.find((entry) => entry.id === expectedId &&
+            entry.end === endAt(entry.start) && (description === undefined || entry.description === description) &&
+            (!edits || (entry.start === edits.start && entry.projectId === edits.projectId))) ?? null
+        }
+        return
+      }
       expectedId ??= timer.id
-      const path = PATHS.entries(login, monthKey(timer.start))
+      if (edits?.projectId != null && edits.projectId !== timer.projectId) {
+        const workspace = await this.readFile(PATHS.workspace, workspaceCodec, files)
+        if (!isProjectAllowed(workspace ?? EMPTY_WORKSPACE, login, edits.projectId)) {
+          throw new StorageError('projectNotAssigned')
+        }
+      }
+      const start = edits?.start ?? timer.start
+      const path = PATHS.entries(login, monthKey(start))
       const raw = await this.store.read<unknown>(path, files)
       const decoded = entriesCodec.decode(raw ?? [], path)
       if (decoded.unreadable) throw new StorageError('corruptData', undefined, { path })
@@ -1452,8 +1506,10 @@ export class RepoAdapter implements StorageAdapter {
         const now = new Date().toISOString()
         const entry: TimeEntry = {
           ...timer,
+          start,
+          projectId: edits ? edits.projectId : timer.projectId,
           description: description ?? timer.description,
-          end: new Date(Math.max(end.getTime(), new Date(timer.start).getTime() + 1000)).toISOString(),
+          end: endAt(start),
           createdAt: now,
           updatedAt: now,
           ...(by ? { stoppedBy: by } : {}),
@@ -1462,7 +1518,7 @@ export class RepoAdapter implements StorageAdapter {
         saved = entry
       }
       writes.set(timerPath, null)
-    })
+    }, undefined, observedVersion ?? true)
     return saved
   }
 

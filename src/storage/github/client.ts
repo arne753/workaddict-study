@@ -27,10 +27,13 @@ export class GitHubClient {
     this.fetchFn = opts.fetchFn ?? ((...args) => fetch(...args))
   }
 
-  async request<T>(method: string, path: string, body?: unknown, conditional = false): Promise<T> {
-    if (method !== 'GET') return this.sendRequest<T>(method, path, body, conditional)
+  async request<T>(
+    method: string, path: string, body?: unknown, conditional = false,
+    timeoutMs = method === 'GET' ? GITHUB_READ_TIMEOUT_MS : undefined,
+  ): Promise<T> {
+    if (timeoutMs === undefined) return this.sendRequest<T>(method, path, body, conditional)
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), GITHUB_READ_TIMEOUT_MS)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
     try {
       return await this.sendRequest<T>(method, path, body, conditional, controller.signal)
     } catch (error) {

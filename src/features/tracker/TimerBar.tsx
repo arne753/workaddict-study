@@ -15,6 +15,7 @@ import {
   useMembers,
   useSaveEntries,
   useSaveEntry,
+  useTimerStopState,
   useUpdateTimer,
 } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
@@ -306,7 +307,6 @@ function ManualEntryView({
   const many = forLogins.length > 1
   const save = useSaveEntry()
   const saveMany = useSaveEntries()
-  const update = useUpdateTimer(timer?.id)
   const description = useTimerDescription(timer)
   const { stopTimerAt, busy } = useTimerActions()
   // The running timer's span as of opening the form; the end stays fixed while editing.
@@ -316,28 +316,7 @@ function ManualEntryView({
     span ?? undefined,
     timer !== null,
   )
-  const [finishing, setFinishing] = useState(false)
-  const saving = save.isPending || saveMany.isPending || finishing || (timer !== null && busy)
-
-  const finishTimer = async (start: Date, end: Date) => {
-    setFinishing(true)
-    try {
-      // Apply the edits first so the stop writes them; null means the timer is gone.
-      const updated = await update.mutateAsync({
-        projectId: fields.projectId,
-        start: start.toISOString(),
-      })
-      if (!updated) {
-        toast.info(t('timer.alreadyStopped'))
-        return
-      }
-      stopTimerAt(end)
-    } catch (e) {
-      onError(e)
-    } finally {
-      setFinishing(false)
-    }
-  }
+  const saving = save.isPending || saveMany.isPending || busy
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -345,7 +324,7 @@ function ManualEntryView({
     const r = times.confirm()
     if (!r) return
     if (timer) {
-      void finishTimer(r.start, r.end)
+      stopTimerAt(r.end, timer, { start: r.start.toISOString(), projectId: fields.projectId })
       return
     }
     if (single === null && !many) return
@@ -408,7 +387,7 @@ function ManualEntryView({
             <span className="small muted">{t('manual.runningHint')}</span>
             <button
               className="btn btn-danger"
-              disabled={finishing || busy || timer.id === 'pending'}
+              disabled={saving || timer.id === 'pending' || adapter.readOnly}
             >
               <Icon name="stop" size={16} filled />
               {t('manual.stopAndSave')}
@@ -417,7 +396,7 @@ function ManualEntryView({
         ) : (
           <button
             className="btn btn-primary"
-            disabled={save.isPending || saveMany.isPending || forLogins.length === 0}
+            disabled={saving || forLogins.length === 0}
           >
             <Icon name="plus" size={16} />
             {many
@@ -451,6 +430,7 @@ export function TimerBar() {
   const { t } = useI18n()
   const { user } = useSessionData()
   const { timer: ownTimer, busy } = useTimerActions()
+  const stopState = useTimerStopState()
   const ownDescription = useTimerDescription(ownTimer)
   const onError = useErrorToast()
   const update = useUpdateTimer(ownTimer?.id)
@@ -512,7 +492,7 @@ export function TimerBar() {
             {t('timer.modeManual')}
           </button>
         </div>
-        {busy && <span className="small muted" role="status">{t('study.timerSaving')}</span>}
+        {busy && stopState?.status !== 'pending' && <span className="small muted" role="status">{t('study.timerSaving')}</span>}
       </div>
       {mode === 'manual' ? (
         <ManualEntryView

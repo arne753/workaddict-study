@@ -32,34 +32,34 @@ export function StopOnClosePrompt({
   const loaded = useTimers().isSuccess
   const timer = useMyTimer()
   const enabled = useStopOnClose()
-  const { stopTimer, stopTimerAt } = useTimerActions()
-  const [since, setSince] = useState<number | null>(null)
+  const { stopTimerAt, busy } = useTimerActions()
+  const [closed, setClosed] = useState<{ timerId: string; since: number } | null>(null)
 
   useEffect(() => {
     if (!presence || !loaded || checked.has(presence)) return
     checked.add(presence)
-    void presence.then((p) =>
-      setSince(
-        closedTimerSince({
-          enabled,
-          demo: session.mode === 'demo',
-          readOnly: adapter.readOnly,
-          timer,
-          device: readTimerDevice(timerDeviceKey(session)),
-          lastAlive: p.lastAlive,
-          othersOpen: p.othersOpen,
-          reloaded: p.reloaded,
-          now: Date.now(),
-        }),
-      ),
-    )
+    void presence.then((p) => {
+      const since = closedTimerSince({
+        enabled,
+        demo: session.mode === 'demo',
+        readOnly: adapter.readOnly,
+        timer,
+        device: readTimerDevice(timerDeviceKey(session)),
+        lastAlive: p.lastAlive,
+        othersOpen: p.othersOpen,
+        reloaded: p.reloaded,
+        now: Date.now(),
+      })
+      if (timer && since !== null) setClosed({ timerId: timer.id, since })
+    })
   }, [presence, loaded, enabled, session, adapter.readOnly, timer])
 
-  if (since === null || !timer) return null
+  if (!closed || timer?.id !== closed.timerId || busy) return null
+  const { since } = closed
 
   const now = new Date()
   const time = isSameDay(since, now) ? fmtTime(since) : dateTime(since)
-  const close = () => setSince(null)
+  const close = () => setClosed(null)
 
   return (
     <Modal title={t('closeStop.title')} onClose={close} dismissible={false}>
@@ -85,7 +85,7 @@ export function StopOnClosePrompt({
           className="btn"
           data-autofocus-skip
           onClick={() => {
-            stopTimer()
+            stopTimerAt(new Date(), timer)
             close()
           }}
         >
@@ -94,7 +94,7 @@ export function StopOnClosePrompt({
         <button
           className="btn btn-primary"
           onClick={() => {
-            stopTimerAt(new Date(since))
+            stopTimerAt(new Date(since), timer)
             close()
           }}
         >
