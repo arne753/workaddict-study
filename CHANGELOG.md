@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Weekly award pool from 2026-W53
+
+- From Monday 4 January 2027 at 07:00 workspace time, each published Wrapped features either De Babbelaar or De 9 to 5'er. Everyone sees the same category, including on replay. The winner receives the trophy when opening a verified Wrapped.
+- De 9 to 5'er recognizes a consistent study schedule at any hour. At least four days must each include an hour of completed study. Weekly results and tooltips show a score out of 100.
+
 ## Durable timer stops
 
 - In configured GitHub App workspaces, Stop now shows when Cloudflare has accepted the request and when GitHub has saved it. You can close the page after acceptance.

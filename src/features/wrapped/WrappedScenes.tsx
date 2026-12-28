@@ -44,7 +44,7 @@ function AwardScene({ award, weekId, login, zone, project, display }: {
   const { winner } = award
   const own = winner.login === login
   const { name, rule, stat } = awardCopyForWeek(award.id, weekId)
-  const icon = award.id === 'babbelaar' ? 'message' : award.id === 'doorzetter' ? doorzetterIcon : undefined
+  const icon = award.id === 'nineToFive' ? 'routineClock' : award.id === 'babbelaar' ? 'message' : award.id === 'doorzetter' ? doorzetterIcon : undefined
   const { score, detail } = formattedAward(award, zone, (id) => project(id).name)
   return <div className="wrapped-award" data-award={award.id}>
     {own && <div className="wrapped-confetti" aria-hidden="true">

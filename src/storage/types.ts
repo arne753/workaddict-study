@@ -102,6 +102,7 @@ export interface WrappedAnalyticsSnapshot {
  * so a different backend can replace the implementation.
  */
 export interface StorageAdapter {
+  readonly wrappedWorkspaceId?: string
   /** True when the data was written by a newer app version; all writes then fail. */
   readonly readOnly: boolean
   /** Prepares the data store (creates initial files, checks the schema version). */

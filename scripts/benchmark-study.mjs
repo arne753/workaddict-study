@@ -8,7 +8,7 @@ import { verifyStudyDashboard } from './verify-study-dashboard.mjs'
 import { verifyStudyMobile } from './verify-study-mobile.mjs'
 import { verifyBulkProjects } from './verify-bulk-projects.mjs'
 import { verifyStudyStatistics } from './verify-study-statistics.mjs'
-import { verifyStudyAwardLatency, verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
+import { verifyStudyRoutine, verifyStudyAwardLatency, verifyStudyTrophyStability, verifyStudyWrapped, verifyStudyWrappedRelease } from './verify-study-wrapped.mjs'
 import { verifyWrappedTracking } from './verify-study-wrapped-tracking.mjs'
 import { verifyStudyDiagnostics } from './verify-study-diagnostics.mjs'
 import { verifyStudyRestart } from './verify-study-restart.mjs'
@@ -227,6 +227,8 @@ try {
   } else if (process.env.STUDY_BENCH_AWARD_LATENCY) {
     await verifyStudyAwardLatency({ fixture, visit, arrive: arrived, until, benchmark: true,
       baseline: process.env.STUDY_BENCH_AWARD_LATENCY === 'baseline' })
+  } else if (process.argv.includes('--verify-study-routine')) {
+    await verifyStudyRoutine({ fixture, visit, arrive: arrived })
   } else if (process.env.STUDY_BENCH_WRAPPED_RELEASE === '1') {
     await verifyStudyAwardLatency({ fixture, visit, arrive: arrived, until })
     await verifyStudyTrophyStability({ fixture, visit, arrive: arrived })

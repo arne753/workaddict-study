@@ -15,6 +15,7 @@ export class FakeGitHub {
   push = true
   readOnlyMembers = new Set<string>()
   privateRepo = true
+  repoId?: number
   repoSizeKb: number | undefined
   /** Logins with admin permission on the repository (owners). */
   admins = new Set<string>()
@@ -90,6 +91,7 @@ export class FakeGitHub {
     }
     if (path === base) {
       return res(200, {
+        id: this.repoId,
         full_name: `${this.owner}/${this.repo}`,
         owner: { login: this.owner, type: this.accounts[this.owner] ?? 'Organization' },
         default_branch: 'main',

@@ -13,6 +13,7 @@ const PATHS = {
   message: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h7',
   bulb: 'M9 18h6m-5 4h4m-5-7c0-2-3-3-3-7a6 6 0 1 1 12 0c0 4-3 5-3 7',
   check: 'M5 12.5l4.5 4.5L19 7',
+  routineClock: 'M12 9v4l3 1M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM3 6l4-3m10 0 4 3M7 19l-2 2m12-2 2 2',
   clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   calendar: 'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18',

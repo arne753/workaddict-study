@@ -1,5 +1,5 @@
 import type { WrappedTrophyAward } from './weeklyWrapped'
-import { FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
+import { awardPools, FIRST_WORDS_AND_DOORZETTER_WEEK_ID, WRAPPED_AWARDS, type WrappedAwardId } from './wrappedAwardIds'
 
 export type WrappedAwardLedger = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
 export type BabbelaarWordConfirmations = Readonly<Record<string, readonly string[]>>
@@ -56,6 +56,7 @@ export function lifetimeTrophyCounts(ledger: WrappedAwardLedger, latest: string)
       const login = member.toLowerCase()
       for (const category of new Set(awards)) {
         if (!knownAwards.has(category)) continue
+        if (category === 'nineToFive' && weekId < awardPools[0].firstWeek) continue
         if (category === 'doorzetter' && weekId < FIRST_WORDS_AND_DOORZETTER_WEEK_ID) continue
         const id = category as WrappedAwardId
         let counts = totals.get(login)

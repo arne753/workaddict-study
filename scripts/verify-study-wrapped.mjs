@@ -544,6 +544,7 @@ export async function verifyStudyWrappedRelease({ fixture, visit, arrive }) {
   await verifyStudyW51Recovery({ fixture, visit, arrive })
   await verifyStudyAwardRollout({ fixture, visit, arrive })
   await verifyStudyW52Publication({ fixture, visit, arrive })
+  await verifyStudyRoutine({ fixture, visit, arrive })
 }
 
 async function verifyStudyW52Publication({ fixture, visit, arrive }) {
@@ -682,7 +683,7 @@ async function verifyStudyW52Publication({ fixture, visit, arrive }) {
       if (init?.method === 'POST' && new URL(String(url)).pathname.endsWith('/git/commits')) {
         const { message } = JSON.parse(String(init.body))
         if (message === 'preferences: record Weekly Wrapped openings') await heldOpening
-        if (message === 'wrapped: confirm overnight trophy from an existing opening' && !failedRecovery) {
+        if (message === 'wrapped: confirm trophies from existing openings' && !failedRecovery) {
           failedRecovery = true
           return new Response(JSON.stringify({ message: 'Simulated recovery failure' }), { status: 503 })
         }
@@ -914,4 +915,56 @@ async function verifyStudyAwardRollout({ fixture, visit, arrive }) {
     assert.equal(await newAwards.count(), 0)
   } finally { await observer.context.close() }
   console.log('2026-W51 award rollout: Dutch word and weighted scores, winner-opened visibility, ledger and desktop trophies passed.')
+}
+
+export async function verifyStudyRoutine({ fixture, visit, arrive }) {
+  const api = prepare(fixture)
+  api.repoId = 2 // Stable W53 routine draw on main.
+  for (const [path] of api.files) {
+    if (path.startsWith('timers/')) api.putRaw(path, 'null')
+    if (path.startsWith('entries/') && path.endsWith('/2026-12.json')) {
+      api.putRaw(path, JSON.stringify(api.json(path).filter(({ end }) => end < '2026-12-27T23:00:00Z')))
+    }
+  }
+  const login = 'student-2'
+  api.putRaw('entries/student-2/2026-12.json', JSON.stringify([28, 29, 30, 31].map(day => {
+    const start = '2026-12-' + day + 'T19:00:00Z'
+    const end = start.replace('19:', '20:')
+    return { id: 'evening-' + day, start, end, login, createdAt: start, updatedAt: end, description: 'regular evening',
+      projectId: 'synthetic-subject', tagIds: [] }
+  })))
+  const name = "De 9 to 5'er"
+  for (const viewer of ['student-1', login]) {
+    const { page, context } = await visit(api, viewer, { reducedMotion: 'reduce' })
+    try {
+      await page.addInitScript(() => { Date.now = () => Date.parse('2027-01-04T06:00:00Z') })
+      await arrive(page, 'Dashboard', true, api, false)
+      await freshButton(page).click()
+      const story = storyFor(page).and(page.locator('[data-recap-availability="ready"]'))
+      await story.waitFor()
+      const award = story.locator('[data-award="nineToFive"]')
+      for (let step = 0; step < 24 && !await award.isVisible(); step++) {
+        assert.equal(await story.locator('[data-award="babbelaar"]').count(), 0)
+        await story.getByRole('button', { name: NEXT, exact: true }).click()
+      }
+      assert.equal(await award.locator('h2').innerText(), name)
+      assert.equal(await award.locator('.wrapped-award-stat').innerText(), '100 / 100')
+      assert.match(await award.innerText(), /student-2/i)
+      await story.getByRole('button', { name: 'Sluiten', exact: true }).click()
+      const badge = page.getByRole('button', { name, exact: true })
+      const recorded = () => api.json('wrapped/awards.json')?.completedWeekAwards?.['2026-W53']?.[login]
+      if (viewer !== login) {
+        assert.equal(await badge.count(), 0)
+        assert.equal(recorded(), undefined)
+      } else {
+        await badge.hover()
+        await page.getByRole('tooltip').filter({ hasText: '100 / 100 consistentiescore' }).waitFor()
+        await page.reload()
+        await replayButton(page).waitFor()
+        await badge.waitFor()
+        assert.deepEqual(recorded().filter(id => id === 'nineToFive'), ['nineToFive'])
+      }
+    } finally { await context.close() }
+  }
+  console.log('W53 routine story, verified opening, badge, tooltip and reload passed.')
 }

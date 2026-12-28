@@ -948,3 +948,62 @@ it.each([true, false])('does not rescore an archived week on a cutoff conflict (
   expect(github.json(preference)).toMatchObject({ wrappedViews: { [latest]: beforeRelease } })
   expect(github.json(ledgerPath)).toEqual(changed ? undefined : { weeks: { [latest]: { bob: awards } } })
 })
+
+it.each([['data', 'nineToFive'], ['study', 'babbelaar']])('distributes the W53 pool to the verified opener only in %s', async (repo, selected) => {
+  const at = '2027-01-04T06:00:00.000Z'
+  const id = '2026-W53'
+  vi.mocked(Date.now).mockReturnValue(Date.parse(at))
+  const { github, adapter } = fixture(repo)
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([28, 29, 30, 31].map(day => awardEntry('bob', day, 'study note'))))
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: {}, extra: true, completedWeekAwards: {
+    [week52]: { carol: ['babbelaar'] }, [id]: { carol: [selected === 'nineToFive' ? 'babbelaar' : 'nineToFive'] },
+  } }))
+  const observer = adapter('owner-token')
+  const bob = adapter()
+  for (const client of [observer, bob]) {
+    await client.init()
+    await client.listMembers()
+    await client.listStudyHistory(true)
+  }
+  expect((await observer.getWrappedTrophies(true))?.awards).toEqual([])
+  expect((await observer.getLifetimeWrappedAwards())[id]?.bob).toBeUndefined()
+  const awards = (await bob.getWrappedTrophies())!.awards
+  expect(awards.filter(a => a.id === 'nineToFive' || a.id === 'babbelaar').map(a => a.id)).toEqual([selected])
+  const week = wrappedWeekFromId(id, 'Europe/Brussels')!
+  const proof = wrappedOpeningProof(week, awards.map(a => a.id))
+  await expect(bob.recordWrappedViews({ [id]: at }, wrappedOpeningProof(week, []))).rejects.toMatchObject({ kind: 'conflict' })
+  await bob.recordWrappedViews({ [id]: at }, proof)
+  const sha = github.files.get(ledgerPath)!.sha
+  await bob.recordWrappedViews({ [id]: at }, proof)
+  await observer.listStudyHistory(true)
+  const unlocked = await observer.getWrappedTrophies(true)
+  expect(unlocked?.awards.find(a => a.id === selected)?.winner).toMatchObject({ login: 'bob', score: selected === 'nineToFive' ? 100 : 8 })
+  const history = await observer.getLifetimeWrappedAwards()
+  expect(history[id]?.bob?.filter(a => a === selected)).toEqual([selected])
+  expect(history[week52]?.carol).toEqual(['babbelaar'])
+  expect(github.files.get(ledgerPath)!.sha).toBe(sha)
+  expect(github.json(ledgerPath)).toMatchObject({ extra: true })
+})
+
+it('recovers a previous-client W53 opening on historical replay using the verified repository ID', async () => {
+  const { github, adapter } = fixture('study')
+  github.repoId = 2
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-11T06:00:00Z'))
+  const id = '2026-W53'
+  const client = adapter()
+  github.putRaw('entries/bob/2026-12.json', JSON.stringify([28, 29, 30, 31].map(day => awardEntry('bob', day, 'words'))))
+  github.putRaw(preference, JSON.stringify({ favoriteProjectIds: [], completedWeekViews: { [id]: '2027-01-04T06:00:00.000Z' } }))
+  github.putRaw(ledgerPath, JSON.stringify({ weeks: {}, completedWeekAwards: { [id]: { bob: ['babbelaar'] } } }))
+  await client.init()
+  await expect(client.getWrappedAnalytics()).rejects.toMatchObject({ kind: 'forbidden' })
+  expect(client.wrappedWorkspaceId).toBe(JSON.stringify([2, 'main']))
+  await client.listMembers()
+  await client.listStudyHistory(true)
+  const recovered = await client.getWrappedTrophies(true, undefined, id)
+  expect(recovered?.confirmedAwards?.[id]?.bob).toEqual(['nineToFive'])
+  expect(github.json(ledgerPath)).toMatchObject({ completedWeekAwards: { [id]: { bob: ['babbelaar', 'nineToFive'] } } })
+  const sha = github.files.get(ledgerPath)?.sha
+  await client.listStudyHistory(true)
+  await client.getWrappedTrophies(true, undefined, id)
+  expect(github.files.get(ledgerPath)?.sha).toBe(sha)
+})

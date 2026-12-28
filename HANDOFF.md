@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## W53 award pool
+
+- The versioned pool in `src/domain/wrappedAwardIds.ts` uses the GitHub repository ID, exact branch and ISO week. The in-memory demo has its own constant identity. Append future versions with a new start week and version. Keep prior versions and hashing unchanged. No draw requests or draw writes are needed.
+- The routine score merges overlapping completed sessions, splits at local day and offset boundaries and smooths 48 elapsed-time bins with circular weights ¼, ½, ¼. Normalize each qualifying day, average all pairwise histogram intersections and round to hundredths out of 100. Ties favor more qualifying days and then the existing login order. No total-hours tie-break. Partial first and last nights can differ from full overnight profiles because Wrapped excludes sessions crossing a week boundary.
+- Opening proof, badge and lifetime calculations share the same selection. The decoder hides unselected awards from older clients while preserving their raw ledger entries. An existing verified opening can recover a missing routine win on dashboard refresh or archived replay.
+
 ## Cloudflare timer stops
 
 - The earlier browser transaction could be interrupted before its final ref update. A local journal alone required a return visit. No individual production incident was inspected.
