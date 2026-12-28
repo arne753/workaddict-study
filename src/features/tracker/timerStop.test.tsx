@@ -301,7 +301,10 @@ it('prevents Continue from changing an accepted end while GitHub is delayed', as
   await render(adapter, undefined, <Controls />)
   await clickStop()
   await screen.findByText(/GitHub sync is taking longer/)
-  const saved = await (await journal())!.read()
+  // React renders the delayed notice before the encrypted journal write resolves.
+  const storage = (await journal())!
+  await waitFor(async () => expect((await storage.read())?.status).toBe('delayed'))
+  const saved = await storage.read()
   await act(async () => { fireEvent.click(screen.getByText('Continue')) })
   expect(start).not.toHaveBeenCalled()
   expect(await (await journal())!.read()).toEqual(saved)

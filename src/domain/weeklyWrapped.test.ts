@@ -286,7 +286,7 @@ describe('weekly awards', () => {
 
   it('preserves the original 12 awards in older published editions', () => {
     const result = recap()
-    expect(WRAPPED_AWARDS).toHaveLength(14)
+    expect(WRAPPED_AWARDS).toHaveLength(15)
     expect(result.awards.map(({ id, winner }) => [id, winner.login])).toEqual([
       ['grinder', 'grind'], ['comeback', 'varied'], ['peakDay', 'grind'], ['earlyBird', 'grind'],
       ['nightOwl', 'night'], ['recordBreaker', 'grind'], ['weekendWarrior', 'night'], ['marathon', 'grind'],

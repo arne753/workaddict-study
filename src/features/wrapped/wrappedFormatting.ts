@@ -21,6 +21,7 @@ export function formattedChange(ms: number, previous: number | null) {
 const awardTime = (ms: number) => ms % 60_000 === 0 ? formatHM(ms) : formatClock(ms)
 export function formattedAward({ id, winner }: WrappedAward, zone: string, projectName: (id: string) => string | undefined) {
   switch (id) {
+    case 'nineToFive': return { score: points.format(winner.score) + ' / 100' }
     case 'babbelaar': return { score: wholeNumber.format(winner.score) }
     case 'doorzetter': return { score: winner.score < 0.005 ? '< 0,01' : points.format(winner.score) }
     case 'specialist': return { score: wrappedPercent(winner.score), detail: wrappedCopy.awardTimeShare(

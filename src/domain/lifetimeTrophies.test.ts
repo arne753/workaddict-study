@@ -9,7 +9,8 @@ it('unions current and confirmed awards by login, ISO week and category without 
   expect(addWrappedAwards(ledger, '2026-W51', current)).toBe(ledger)
   const counts = lifetimeTrophyCounts(ledger, '2026-W51')
   expect([...counts.keys()]).toEqual(['alex', 'bob'])
-  expect(counts.get('alex')?.size).toBe(WRAPPED_AWARDS.length)
+  expect(counts.get('alex')?.size).toBe(14)
+  expect(counts.get('alex')?.has('nineToFive')).toBe(false)
   expect(counts.get('alex')?.get('grinder')).toBe(2)
   expect(counts.get('alex')?.get('babbelaar')).toBe(1)
   expect(counts.get('bob')?.get('grinder')).toBe(1)
@@ -29,4 +30,12 @@ it('preserves the historical Babbelaar and counts only confirmed word results fr
 it('projects a word-only trophy for a login matching a property of Object.prototype', () => {
   const confirmed = confirmedWrappedAwards({}, { '2026-W51': ['constructor'] })
   expect(lifetimeTrophyCounts(confirmed, '2026-W51').get('constructor')?.get('babbelaar')).toBe(1)
+})
+
+it('counts only one routine trophy per member per eligible week', () => {
+  const counts = lifetimeTrophyCounts({
+    '2026-W52': { alex: ['nineToFive'] }, '2026-W53': { alex: ['nineToFive', 'nineToFive'] },
+    '2027-W01': { alex: ['nineToFive'] },
+  }, '2027-W01')
+  expect(counts.get('alex')?.get('nineToFive')).toBe(2)
 })

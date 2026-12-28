@@ -2,6 +2,7 @@ import { nlBE } from 'date-fns/locale'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
 import { memberName } from '../../domain/displayName'
 import type { MembershipHistory } from '../../domain/comeback'
+import { useSessionData } from '../auth/AuthContext'
 import { useMembers } from '../data/hooks'
 import { formatHM } from '../../domain/time'
 import type { RunningTimer, TimeEntry, Workspace } from '../../domain/types'
@@ -34,6 +35,7 @@ interface WrappedStoryProps {
 }
 
 export default function WrappedStory({ login, workspace, entries, timers, now, zone, verifiedFor, waiting, eligibleMembers, memberships, onClose, onOpen }: WrappedStoryProps) {
+  const workspaceId = useSessionData().adapter.wrappedWorkspaceId
   const { data: members } = useMembers()
   const display = (person: string) => memberName(members?.find((member) => member.login.toLowerCase() === person.toLowerCase()) ?? { login: person })
   const ownName = display(login)
@@ -50,8 +52,8 @@ export default function WrappedStory({ login, workspace, entries, timers, now, z
   const week = useMemo(() => publishedStudyWeek(now, zone, offset), [now, zone, offset])
   const verified = verifiedFor(week)
   const recapTimers = usesCompletedWrappedSessions(wrappedWeekId(week)) ? EMPTY_TIMERS : timers ?? EMPTY_TIMERS
-  const input = useMemo(() => entries ? { entries, timers: recapTimers, login, now, zone, week, verified, eligibleMembers, memberships } : null,
-    [entries, recapTimers, login, now, zone, week, verified, eligibleMembers, memberships])
+  const input = useMemo(() => entries ? { workspaceId, entries, timers: recapTimers, login, now, zone, week, verified, eligibleMembers, memberships } : null,
+    [workspaceId, entries, recapTimers, login, now, zone, week, verified, eligibleMembers, memberships])
   useEffect(() => {
     if (!input) return
     const frame = requestAnimationFrame(() => {

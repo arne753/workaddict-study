@@ -2,6 +2,10 @@
 
 **Routine development and deploys never touch production data.** The owner approved the December 5, 2026 cutover specifically; other production access or data changes require separate authorization. Use the [private synthetic sandbox](https://github.com/arne753/workaddict-study-sandbox) for live tests. See [REVIEW.md](REVIEW.md) for owner-reported versus independently verified results.
 
+## Weekly award pool
+
+Deploy reviewed Pages assets only. No configuration change, bulk award backfill, new infrastructure or workspace migration is required. W53 always selects De 9 to 5'er. W01 starts the equal draw. Check W53 in the synthetic tests with `node scripts/benchmark-study.mjs --verify-study-routine` after a fresh credential-free build. A source rollback leaves the optional category and existing opening proofs on disk. Older browsers may still present De Babbelaar on routine weeks until refreshed.
+
 ## Durable Stop service
 
 Use the approved, separate `workaddict-study-timer` Worker on the existing free account. No D1, cron, queue, App permission, OAuth change or paid plan is required. The SQLite Durable Object uses a new namespace. Keep observability and previews off. Never log request bodies, authorization headers, private bindings or secrets.

@@ -116,6 +116,7 @@ export const wrappedAwardCopy: Record<WrappedAwardId, { name: string; rule: stri
   podiumKing: { name: 'Podiumkoning', rule: 'Het vaakst bovenaan in het dagklassement van de hele werkruimte. Een gedeelde eerste plaats telt mee.', stat: 'eerste in het dagklassement' },
   runnerUp: { name: 'De Achtervolger', rule: 'De tweede plaats in het weekklassement van de hele werkruimte.', stat: 'plaats in het weekklassement' },
   specialist: { name: 'Specialist', rule: 'Het grootste aandeel studietijd in één vak, bij minstens 3 uur studietijd deze week.', stat: 'van de studietijd in één vak' },
+  nineToFive: { name: "De 9 to 5'er", rule: 'Voor de meest consistente studieroutine van de week.', stat: 'consistentiescore' },
   babbelaar: { name: 'De Babbelaar', rule: 'De meeste woorden in beschrijvingen van studiesessies die deze week zijn afgerond.', stat: 'woorden in sessiebeschrijvingen' },
   doorzetter: { name: 'De Doorzetter', rule: 'Je verdient meer punten per studieminuut als er minder anderen tegelijk studeren. Alleen studeren levert één punt per minuut op.', stat: 'punten voor studeren op rustige momenten' },
 }

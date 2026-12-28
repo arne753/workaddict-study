@@ -38,6 +38,9 @@ const ADMIN_TTL_MS = 60_000
 export class GitHubIdentity implements Identity {
   private admin: { value: boolean; at: number } | null = null
   private adminRevision = 0
+  private verifiedRepoId?: number
+
+  get repositoryId() { return this.verifiedRepoId }
   private metadata: { at: number; repo: GitHubRepoInfo } | null = null
   private user: Promise<Member> | null = null
   private adminCheck?: Promise<GitHubIdentity['metadata']>
@@ -61,6 +64,7 @@ export class GitHubIdentity implements Identity {
     if (!refresh && this.metadata && this.now() - this.metadata.at < ADMIN_TTL_MS) return this.metadata.repo
     const repo = await this.client.getConditional<GitHubRepoInfo>(this.base)
     if (repo.private !== true) throw new StorageError('publicRepo')
+    this.verifiedRepoId ??= repo.id
     this.metadata = { at: this.now(), repo }
     return repo
   }
@@ -359,7 +363,11 @@ export function createGitHubAdapter(opts: CreateGitHubAdapterOptions): RepoAdapt
     sleep: opts.sleep,
   })
   const identity = new GitHubIdentity(client, opts.owner, opts.repo)
-  const adapter = new RepoAdapter(store, identity)
+  const adapter = new RepoAdapter(store, identity, {
+    wrappedWorkspaceId: () => JSON.stringify([
+      identity.repositoryId ?? (opts.owner + '/' + opts.repo).toLowerCase(), opts.branch,
+    ]),
+  })
   apiUsageByAdapter.set(adapter, client.usage)
   diagnosticsByAdapter.set(adapter, { client, identity, cache })
   return adapter

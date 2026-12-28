@@ -4,7 +4,7 @@ import { isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type
 import { isValidZone } from '../domain/zoneNames'
 import { isWrappedWeekId, usesCompletedWrappedSessions, type WrappedViews } from '../domain/wrappedWeek'
 import { confirmedAwardsForRule, confirmedWrappedAwards, type BabbelaarWordConfirmations, type WrappedAwardLedger } from '../domain/lifetimeTrophies'
-import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID } from '../domain/wrappedAwardIds'
+import { FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID, poolAward } from '../domain/wrappedAwardIds'
 import { confirmedComebacks, type ComebackConfirmations, type MembershipHistory } from '../domain/comeback'
 import type { StudyWindow } from '../domain/studyAnalytics'
 import {
@@ -162,7 +162,7 @@ function decodeAwardWinners(raw: unknown): Readonly<Record<string, readonly stri
     : {}
 }
 
-export function decodeWrappedAwardFile(raw: unknown): {
+export function decodeWrappedAwardFile(raw: unknown, workspaceId?: string): {
   raw: Record<string, unknown>
   weeks: WrappedAwardLedger
   completedWeekAwards: WrappedAwardLedger
@@ -209,7 +209,14 @@ export function decodeWrappedAwardFile(raw: unknown): {
   const memberships = decodeMemberships(raw.memberships)
   const legacyWeeks = Object.fromEntries(Object.entries(weeks).filter(([id]) => !usesCompletedWrappedSessions(id)))
   const legacyBabbelaar = Object.fromEntries(Object.entries(babbelaarWords).filter(([id]) => !usesCompletedWrappedSessions(id)))
-  const completed = confirmedAwardsForRule(completedWeekAwards, nightOwlOvernight, 'nightOwl', FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID)
+  // A previous client may still publish Babbelaar every week. Preserve those raw
+  // fields for compatibility, but only expose the category selected for this workspace.
+  const selectedWeeks = Object.fromEntries(Object.entries(completedWeekAwards).map(([id, week]) => {
+    const selected = poolAward(id, workspaceId)
+    return [id, Object.fromEntries(Object.entries(week).map(([login, awards]) => [login,
+      awards.filter(award => (award !== 'babbelaar' && award !== 'nineToFive') || award === selected)]))]
+  }))
+  const completed = confirmedAwardsForRule(selectedWeeks, nightOwlOvernight, 'nightOwl', FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID)
   return { raw, weeks, completedWeekAwards, babbelaarWords, nightOwlOvernight, comebackWinners, memberships, membershipRevision: JSON.stringify([...memberships]),
     confirmed: confirmedComebacks({ ...confirmedWrappedAwards(legacyWeeks, legacyBabbelaar), ...completed }, comebackWinners, memberships) }
 }
