@@ -22,6 +22,7 @@ interface GitHubAccount {
 }
 
 export interface GitHubRepoInfo {
+  id?: number
   full_name: string
   owner?: GitHubAccount
   default_branch: string

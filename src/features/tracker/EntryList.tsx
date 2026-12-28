@@ -286,7 +286,7 @@ export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showM
   const { adapter, user } = useSessionData()
   const canEditOthers = useAccess().can('editOthersEntries')
   const lookups = useLookups()
-  const { startTimer, busy } = useTimerActions()
+  const { startTimer, busy, unresolved } = useTimerActions()
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null)
   const closeEditor = useCallback(() => setEditingEntry(null), [])
   const groups = useMemo(() => groupByDay(entries, zone).map((day) => ({
@@ -301,7 +301,7 @@ export function EntryList({ entries, showMember }: { entries: TimeEntry[]; showM
       lookups={lookups}
       editable={!adapter.readOnly && (entry.login === user.login || canEditOthers)}
       startTimer={startTimer}
-      busy={busy}
+      busy={busy || unresolved}
     />
   )
 

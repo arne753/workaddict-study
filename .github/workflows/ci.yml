@@ -34,6 +34,7 @@ jobs:
       - run: npm test -- --maxWorkers=2
       - run: npm exec -- tsc --project messaging-test/tsconfig.json
       - run: npm exec -- tsc --project messaging/tsconfig.json
+      - run: npm exec -- tsc --project timer/tsconfig.json
       # MCP tests also run in the full Vitest suite above.
       - run: npm run typecheck -w mcp
       - run: npm run build -w mcp

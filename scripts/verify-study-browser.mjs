@@ -92,7 +92,7 @@ export async function verifyStudyTimerStop({ dashboardFixture, visit, origin, un
   api.putRaw(timerPath, JSON.stringify(timer))
   const { page, context } = await visit(api, login)
   const stop = (tab) => tab.locator('.header-timer').getByRole('button', { name: 'Stop', exact: true })
-  const pending = (tab) => tab.getByText('Stopping timer and saving study time…')
+  const pending = (tab) => tab.getByText('Saving stop… Keep this page open until confirmed.')
   const refUpdate = (method, path) => method === 'PATCH' && path.includes('/git/refs/heads/')
   const entries = (id) => (api.json(entryPath) ?? []).filter((entry) => entry.id === id)
   const verifyEnd = (id, earliest, latest) => {

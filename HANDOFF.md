@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Cloudflare timer stops
+
+- The earlier browser transaction could be interrupted before its final ref update. A local journal alone required a return visit. No individual production incident was inspected.
+- The timer Worker accepts only signed-in App stops for an allowlisted repository ID and branch. A SQLite Durable Object commits encrypted work and an alarm together. GitHub remains authoritative. See [deployment and rollback](DEPLOYMENT.md).
+- Recovery still depends on browser storage before acceptance. A close before local encryption finishes, unavailable storage, or a switch to an older client can lose the intent. Concurrent devices race for the same GitHub timer ID. The first valid commit wins. Stopping cannot reconstruct a discarded or independently replaced timer.
+
 ## Timer stop reliability
 
 - The Tracker, header, Manual form and close-page prompt use the same own-timer stop request. GitHub workspaces keep an encrypted unresolved request in browser storage by repository, branch and signed-in member. Reopening resumes pending work, and a failed request offers Retry stop.

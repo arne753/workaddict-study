@@ -23,6 +23,8 @@ export interface TimerStopOptions {
   edits?: TimerStopEdits
   /** Allows a retry to identify an already saved entry after a lost response. */
   originalStart?: string
+  /** Owner retry lookup only. Never used to change a timer. */
+  ownerLookupStart?: string
   /** Opaque repository version that the timer view had already observed at the click. */
   observedVersion?: string
 }
