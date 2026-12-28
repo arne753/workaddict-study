@@ -2,7 +2,7 @@
 
 ## Weekly award pool from 2026-W53
 
-- From Monday 4 January 2027 at 07:00 workspace time, each published Wrapped features either De Babbelaar or De 9 to 5'er. Everyone sees the same category, including on replay. The winner receives the trophy when opening a verified Wrapped.
+- W53 features De 9 to 5'er in every workspace on Monday 4 January 2027 at 07:00 local time. From W01 on 11 January, De Babbelaar and De 9 to 5'er each have a 50% chance every week. Everyone sees the same category, including on replay. The winner receives the trophy when opening a verified Wrapped.
 - De 9 to 5'er recognizes a consistent study schedule at any hour. At least four days must each include an hour of completed study. Weekly results and tooltips show a score out of 100.
 
 ## Durable timer stops

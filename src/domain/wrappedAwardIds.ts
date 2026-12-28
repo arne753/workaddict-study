@@ -7,7 +7,8 @@ export const FIRST_OVERNIGHT_NIGHT_OWL_WEEK_ID = '2026-W52'
 
 // Append a new version with a future first week. Never modify a published version.
 export const awardPools = [
-  { firstWeek: '2026-W53', version: 1, categories: ['babbelaar', 'nineToFive'] },
+  { firstWeek: '2026-W53', version: 1, categories: ['nineToFive'] },
+  { firstWeek: '2027-W01', version: 2, categories: ['babbelaar', 'nineToFive'] },
 ] as const satisfies readonly { firstWeek: string; version: number; categories: readonly WrappedAwardId[] }[]
 
 export function poolAward(weekId: string, workspaceId = 'demo') {

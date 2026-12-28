@@ -60,10 +60,20 @@ it('pins the draw across publication, cache reuse, archive, viewers, and empty c
   const selected = pool()
   expect(selected).toEqual([{ id: 'nineToFive', winner: { login: 'alice', score: 100, count: 4 } }])
   expect(formattedAward(selected[0]!, zone, () => '')).toEqual({ score: '100 / 100' })
-  expect(pool({ workspaceId: 'a' })[0]?.id).toBe('babbelaar')
+  for (const workspaceId of ['a', 'c', 'demo', '[1,"main"]', '[2,"main"]']) expect(pool({ workspaceId })).toEqual(selected)
   expect(pool({ login: 'alice', now: now + 14 * 24 * HOUR_MS, entries: [...entries].reverse() })).toEqual(selected)
   expect(pool({ entries: entries.slice(-3) })).toEqual([])
-  expect(pool({ entries: entries.map(e => ({ ...e, description: '' })), workspaceId: 'a' })).toEqual([])
+  const next = {
+    week: wrappedWeekFromId('2027-W01', zone)!, now: now + 7 * 24 * HOUR_MS,
+    entries: entries.map(e => {
+      const shift = (time: string) => new Date(Date.parse(time) + 7 * 24 * HOUR_MS).toISOString()
+      return { ...e, start: shift(e.start), end: shift(e.end) }
+    }),
+  }
+  expect(pool({ ...next, workspaceId: 'demo' })[0]?.id).toBe('babbelaar')
+  expect(pool({ ...next, workspaceId: 'a' })).toEqual(selected)
+  expect(pool({ ...next, entries: next.entries.map(e => ({ ...e, description: '' })), workspaceId: 'demo' })).toEqual([])
+  expect(pool({ ...next, entries: next.entries.slice(-3), workspaceId: 'a' })).toEqual([])
   expect(pool({ verified: false })).toEqual([])
   const tied = entries.map((e, i) => i < 4 ? e : { ...e, start: entries[i - 4]!.start,
     end: new Date(Date.parse(entries[i - 4]!.start) + 4 * HOUR_MS).toISOString() })

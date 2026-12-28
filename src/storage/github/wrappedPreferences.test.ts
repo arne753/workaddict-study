@@ -949,12 +949,20 @@ it.each([true, false])('does not rescore an archived week on a cutoff conflict (
   expect(github.json(ledgerPath)).toEqual(changed ? undefined : { weeks: { [latest]: { bob: awards } } })
 })
 
-it.each([['data', 'nineToFive'], ['study', 'babbelaar']])('distributes the W53 pool to the verified opener only in %s', async (repo, selected) => {
-  const at = '2027-01-04T06:00:00.000Z'
-  const id = '2026-W53'
+it.each([
+  ['study', '2026-W53', 'nineToFive'], ['data', '2027-W01', 'nineToFive'], ['study', '2027-W01', 'babbelaar'],
+])('distributes %s %s to the verified opener only', async (repo, id, selected) => {
+  const launch = id === '2026-W53'
+  const at = launch ? '2027-01-04T06:00:00.000Z' : '2027-01-11T06:00:00.000Z'
   vi.mocked(Date.now).mockReturnValue(Date.parse(at))
   const { github, adapter } = fixture(repo)
-  github.putRaw('entries/bob/2026-12.json', JSON.stringify([28, 29, 30, 31].map(day => awardEntry('bob', day, 'study note'))))
+  const entries = [28, 29, 30, 31].map(day => {
+    const entry = awardEntry('bob', day, 'study note')
+    if (launch) return entry
+    const next = (time: string) => new Date(Date.parse(time) + 7 * 86400_000).toISOString()
+    return { ...entry, start: next(entry.start), end: next(entry.end), createdAt: next(entry.start), updatedAt: next(entry.end) }
+  })
+  github.putRaw(launch ? 'entries/bob/2026-12.json' : 'entries/bob/2027-01.json', JSON.stringify(entries))
   github.putRaw(ledgerPath, JSON.stringify({ weeks: {}, extra: true, completedWeekAwards: {
     [week52]: { carol: ['babbelaar'] }, [id]: { carol: [selected === 'nineToFive' ? 'babbelaar' : 'nineToFive'] },
   } }))

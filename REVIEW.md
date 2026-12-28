@@ -6,7 +6,7 @@ Record workflow changes, benchmark runs and release verification using the [conc
 
 ## Weekly award pool · 2026-12-28
 
-- Synthetic W53 checks cover both draws, previous-client recovery, pre-publication exclusion, cache changes, no redraw, merged overlaps, qualifying thresholds, clock changes, ties and per-recipient persistence. Desktop Chrome and WebKit showed the same result to both accounts and the badge only after the winner opened Wrapped.
+- Synthetic checks cover the guaranteed W53 routine category and both W01 draws, previous-client recovery, pre-publication exclusion, cache changes, no redraw, merged overlaps, qualifying thresholds, clock changes, ties and per-recipient persistence. Desktop Chrome and WebKit showed the same result to both accounts and the badge only after the winner opened Wrapped.
 - Independent review found a risk of changing workspace identity after an admin denial and a missed award after an older browser recorded the opening. The revised candidate retains the verified repository ID and revalidates the opening and current entries before recovery. The source PR tracks the CI, isolated preview and release evidence.
 
 ## Durable stops · 2026-12-28
