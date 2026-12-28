@@ -80,7 +80,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
   const { t } = useI18n()
   const confirm = useConfirm()
   const onError = useErrorToast()
-  const { stopTimer, busy } = useTimerActions()
+  const { stopTimer, busy, unresolved } = useTimerActions()
   const { adapter } = useSessionData()
   const update = useUpdateTimer(timer.id)
   const discard = useDiscardTimer({ onError })
@@ -114,7 +114,7 @@ function RunningTimerView({ timer }: { timer: RunningTimer }) {
           <TipButton
             className="btn btn-icon"
             tip={t('timer.discard')}
-            disabled={busy || pending || adapter.readOnly}
+            disabled={busy || unresolved || pending || adapter.readOnly}
             onClick={async () => {
               if (
                 await confirm({
@@ -155,7 +155,7 @@ interface DraftProps {
 
 function StartTimerView({ draft, setDraft }: DraftProps) {
   const { t } = useI18n()
-  const { startTimer, busy } = useTimerActions(() => setDraft(EMPTY))
+  const { startTimer, busy, unresolved } = useTimerActions(() => setDraft(EMPTY))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -176,7 +176,7 @@ function StartTimerView({ draft, setDraft }: DraftProps) {
       </div>
       <div className="timer-controls">
         <span className="timer-clock faint">0:00:00</span>
-        <button className="btn btn-primary btn-lg" disabled={busy}>
+        <button className="btn btn-primary btn-lg" disabled={busy || unresolved}>
           <Icon name="play" size={16} filled />
           {t('timer.start')}
         </button>

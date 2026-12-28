@@ -6,6 +6,7 @@ import { pagesRecovery } from './scripts/pagesRecovery.ts'
 import { SEO_PAGE_FILES } from './src/app/seoPages.ts'
 import { buildCsp } from './src/config/csp.ts'
 import { APP_ENV_KEYS, githubAppConfig } from './src/config/githubApp.ts'
+import { timerOrigin } from './src/config/timer.ts'
 import { configuredMessagingOrigin } from './src/config/messaging.ts'
 
 // The config runs in Node; the app's tsconfig has no Node types, so declare the one global used.
@@ -24,7 +25,9 @@ function studyCsp(mode: string, isBuild: boolean): string {
   if (isBuild && APP_ENV_KEYS.some((key) => env[key]?.trim()) && !app.loginHelperUrl.startsWith('https://')) {
     throw new Error('Configure all three public GitHub App variables with an HTTPS Worker origin (no path), or leave all three empty.')
   }
-  return buildCsp(app.loginHelperUrl || null, messaging)
+  const timer = timerOrigin(mode, env.VITE_TIMER_ORIGIN)
+  if (env.VITE_TIMER_ORIGIN && (!timer || !app.loginHelperUrl.startsWith('https://'))) throw new Error('Invalid timer configuration')
+  return buildCsp(app.loginHelperUrl || null, messaging, timer)
 }
 
 export default defineConfig(({ mode, command }) => ({

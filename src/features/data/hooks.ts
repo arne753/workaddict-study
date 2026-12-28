@@ -30,6 +30,8 @@ import { StorageError } from '../../storage/errors'
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
 import { useSessionData } from '../auth/AuthContext'
 import { recordTimerStart, timerDeviceKey } from '../tracker/stopOnClose'
+import { cloudStop } from '../tracker/cloudStop'
+import { newId } from '../../domain/ids'
 import { stopJournal, type StopRequest, type StopRequestState } from '../tracker/stopRequest'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
 
@@ -404,7 +406,7 @@ export function useTimerTransitionPending() {
   const { adapter, session } = useSessionData()
   const mutating = useIsMutating({ mutationKey: keys.timerTransition })
   const stop = useTimerStopState()
-  return mutating > 0 || stop?.status === 'pending' || (session.mode === 'github' && !adapter.readOnly && stop === undefined)
+  return mutating > 0 || stop?.status === 'pending' || stop?.status === 'accepted' || (session.mode === 'github' && !adapter.readOnly && stop === undefined)
 }
 
 export function usePendingTimerHistoryStart(timers: readonly RunningTimer[] | undefined) {
@@ -417,14 +419,14 @@ export function usePendingTimerHistoryStart(timers: readonly RunningTimer[] | un
   const own = useMutationState({ filters: { mutationKey: keys.timerWrites, status: 'pending' },
     select: ({ state }) => state.variables as TimerWrite })
   const team = useMutationState({ filters: { mutationKey: keys.teamTimerTransition, status: 'pending' },
-    select: ({ state }) => state.variables as TimerTarget | { target: TimerTarget } })
+    select: ({ state }) => state.variables as TimerTarget | StopRequest })
   const entries = useMutationState({ filters: { mutationKey: keys.entryTransition, status: 'pending' },
     select: ({ state }) => state.variables as TimeEntry })
   const ownStart = own.map((change) => {
     const start = change.kind === 'start' ? change.timer.start : change.kind === 'patch' ? change.patch.start : undefined
     return Math.min(timerStart(user.login), start ? Date.parse(start) : Infinity)
   })
-  const teamStart = team.map((change) => timerStart(('target' in change ? change.target : change).login))
+  const teamStart = team.map((change) => 'login' in change ? timerStart(change.login) : Date.parse(change.start))
   const pendingEntryStart = Math.min(...entries.map((entry) => Date.parse(entry.start)))
   return { pendingStart: Math.min(...ownStart, ...teamStart, pendingEntryStart), pendingEntryStart }
 }
@@ -451,15 +453,16 @@ export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
   })
   return useCallback((fields: TimerFields) => {
     const stop = qc.getQueryData<StopRequestState | null>(stopStateKey)
-    if (qc.isMutating({ mutationKey: keys.timerTransition }) || stop?.status === 'pending' ||
+    if (qc.isMutating({ mutationKey: keys.timerTransition }) || stop ||
         (session.mode === 'github' && stop === undefined)) return
     mutate({ kind: 'start', timer: { ...fields, id: 'pending', login: user.login, start: new Date().toISOString() } })
   }, [mutate, qc, session.mode, user.login])
 }
 
 const stopStateKey = ['timer-stop-request'] as const
+const teamStopKey = ['team-timer-stop-request'] as const
 
-function clearStopState(qc: QueryClient, timerId: string) {
+function clearStopState(qc: QueryClient, timerId: string, stopStateKey: QueryKey) {
   qc.setQueryData<StopRequestState | null>(stopStateKey, (old) => old?.request.timerId === timerId ? null : old)
 }
 
@@ -475,38 +478,50 @@ async function confirmStoppedTimer(qc: QueryClient, login: string, timerId: stri
   qc.setQueryData<RunningTimer[]>(keys.timers, (old) => old?.filter((timer) => timer.login !== login || timer.id !== timerId))
 }
 
-export function useTimerStopState() {
+export function useTimerStopState(team = false) {
   return useQuery<StopRequestState | null>({
-    queryKey: stopStateKey, queryFn: skipToken, enabled: false,
+    queryKey: team ? teamStopKey : stopStateKey, queryFn: skipToken, enabled: false,
   }).data
 }
 
-export function useRecoverTimerStop(submit: (request: StopRequest) => void) {
+export function useRecoverTimerStop(submit: (request: StopRequest) => void, team = false) {
+  const stateKey = team ? teamStopKey : stopStateKey
   const { adapter, session, user, profileId } = useSessionData()
   const qc = useQueryClient()
   useEffect(() => {
     if (session.mode !== 'github' || adapter.readOnly) return
     let active = true
-    const journal = stopJournal(session, user.login, profileId)
+    const journal = stopJournal(session, user.login, profileId, team)
     void journal.then(async (storage) => {
-      if (!active || qc.getQueryData(stopStateKey) !== undefined) return
+      if (!active || qc.getQueryData(stateKey) !== undefined) return
       const stored = (await storage?.read()) ?? null
-      if (!active || qc.getQueryData(stopStateKey) !== undefined) return
-      if (stored?.status === 'pending' && !hasCompletedStop(qc, user.login, stored.request.timerId)) {
+      if (!active || qc.getQueryData(stateKey) !== undefined) return
+      if (stored && stored.status !== 'failed' && !hasCompletedStop(qc, stored.request.targetLogin ?? user.login, stored.request.timerId)) {
         submit(stored.request)
       } else {
-        qc.setQueryData(stopStateKey, stored?.status === 'failed' ? stored : null)
+        qc.setQueryData(stateKey, stored?.status === 'failed' ? stored : null)
       }
     })
 
     const sync = async (event: StorageEvent) => {
-      if (event.newValue !== null || !event.oldValue) return
       const storage = await journal
       if (!storage || event.key !== storage.storageKey) return
+      if (event.newValue) {
+        const next = await storage.decode(event.newValue)
+        if (!active || storage.current() !== event.newValue || qc.isMutating({ mutationKey: team ? keys.teamTimerTransition : keys.timerTransition })) return
+        if (next && !hasCompletedStop(qc, next.request.targetLogin ?? user.login, next.request.timerId)) {
+          qc.setQueryData(stateKey, next.status === 'pending' || next.status === 'accepted' ? { ...next, status: 'peer' } : next)
+        } else if (event.newValue === 'dismissed' && event.oldValue) {
+          const old = await storage.decode(event.oldValue)
+          if (old && storage.current() === event.newValue) clearStopState(qc, old.request.timerId, stateKey)
+        }
+        return
+      }
+      if (!event.oldValue) return
       const completed = (await storage.decode(event.oldValue))?.request
       if (!active || !completed) return
-      clearStopState(qc, completed.timerId)
-      await confirmStoppedTimer(qc, user.login, completed.timerId)
+      clearStopState(qc, completed.timerId, stateKey)
+      await confirmStoppedTimer(qc, completed.targetLogin ?? user.login, completed.timerId)
       if (active) {
         adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries([completed.edits?.start ?? completed.start]))
@@ -517,40 +532,70 @@ export function useRecoverTimerStop(submit: (request: StopRequest) => void) {
       active = false
       window.removeEventListener('storage', sync)
     }
-  }, [adapter, session, profileId, qc, submit, user.login])
+  }, [adapter, session, profileId, qc, submit, user.login, team, stateKey])
 }
 
-export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
+export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null> & { onSynced?: (id: string) => void }, team = false) {
+  const stateKey = team ? teamStopKey : stopStateKey
+  const transition = team ? keys.teamTimerTransition : keys.timerTransition
   const { adapter, session, user, profileId } = useSessionData()
   const qc = useQueryClient()
   const { mutate } = useMutation({
-    mutationKey: keys.timerTransition,
-    scope: timerScope(user.login),
+    mutationKey: transition,
+    scope: timerScope(team ? user.login + ':team' : user.login),
     networkMode: 'always',
-    mutationFn: ({ end, timerId, description, edits, start, observedVersion }: Extract<TimerWrite, { kind: 'stop' }>) =>
-      adapter.stopTimer(new Date(end), { login: user.login, timerId }, description, { edits, originalStart: start, observedVersion }),
-    onSuccess: async (entry, request) => {
-      await confirmStoppedTimer(qc, user.login, request.timerId)
-      await (await stopJournal(session, user.login, profileId))?.write(null, request)
-      clearStopState(qc, request.timerId)
+    mutationFn: async (request: Extract<TimerWrite, { kind: 'stop' }>) => {
+      const { end, timerId, description, edits, start, observedVersion, targetLogin } = request
+      const result = await cloudStop(session, user.login, request, async () => {
+        if (hasCompletedStop(qc, targetLogin ?? user.login, timerId)) return
+        const accepted: StopRequestState = { request: { ...request, accepted: true }, status: 'accepted' }
+        qc.setQueryData(stateKey, accepted)
+        await (await stopJournal(session, user.login, profileId, team))?.write(accepted, request)
+      })
+      if (result !== 'direct') return result
+      return adapter.stopTimer(new Date(end), { login: targetLogin ?? user.login, timerId }, description,
+        { edits, originalStart: targetLogin ? undefined : start, ownerLookupStart: targetLogin ? start : undefined, observedVersion })
+    },
+    onSuccess: async (result, request) => {
+      if (result === 'delayed' || result === 'failed') {
+        if (hasCompletedStop(qc, request.targetLogin ?? user.login, request.timerId)) return
+        // A terminal receipt is immutable. Explicit retry gets a fresh operation with the same end.
+        const next: StopRequestState = { status: result, request: result === 'failed' ? { ...request, accepted: false, id: newId() } : { ...request, accepted: true } }
+        qc.setQueryData(stateKey, next)
+        await (await stopJournal(session, user.login, profileId, team))?.write(next, request)
+        return
+      }
+      const entry = typeof result === 'string' ? null : result
+      await confirmStoppedTimer(qc, request.targetLogin ?? user.login, request.timerId)
+      await (await stopJournal(session, user.login, profileId, team))?.write(null, request)
+      clearStopState(qc, request.timerId, stateKey)
       if (entry) await confirmEntry(qc, entry)
       else {
+        adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries({ queryKey: keys.timers })
         void qc.invalidateQueries({ queryKey: keys.entries })
       }
-      feedback?.onSuccess?.(entry)
+      if (result === 'saved') feedback?.onSynced?.(request.timerId)
+      else feedback?.onSuccess?.(entry)
     },
     onError: async (e, request) => {
-      const journal = await stopJournal(session, user.login, profileId)
-      if (hasCompletedStop(qc, user.login, request.timerId)) {
-        clearStopState(qc, request.timerId)
+      const journal = await stopJournal(session, user.login, profileId, team)
+      if (hasCompletedStop(qc, request.targetLogin ?? user.login, request.timerId)) {
+        clearStopState(qc, request.timerId, stateKey)
         await journal?.write(null, request)
         return
       }
-      const failed: StopRequestState = { status: 'failed', request }
-      qc.setQueryData(stopStateKey, failed)
+      if (team && e instanceof StorageError && ['forbidden', 'forbiddenRole'].includes(e.kind)) {
+        // Permission denied before acceptance. A dismissal is not a completed stop.
+        await journal?.dismiss(request)
+        clearStopState(qc, request.timerId, stateKey)
+        feedback?.onError?.(e)
+        return
+      }
+      const failed: StopRequestState = { status: request.accepted ? 'delayed' : 'failed', request }
+      qc.setQueryData(stateKey, failed)
       await journal?.write(failed, request)
-      if (hasCompletedStop(qc, user.login, request.timerId)) {
+      if (hasCompletedStop(qc, request.targetLogin ?? user.login, request.timerId)) {
         await journal?.write(null, request)
         return
       }
@@ -560,26 +605,31 @@ export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null>) {
     },
   })
   return useCallback((requested: StopRequest, replaceFailed = false) => {
-    if (adapter.readOnly || requested.timerId === 'pending' || qc.isMutating({ mutationKey: keys.timerTransition })) return
-    if (hasCompletedStop(qc, user.login, requested.timerId)) return
-    const local = qc.getQueryData<StopRequestState | null>(stopStateKey)
-    if (local?.status === 'pending') return
-    qc.setQueryData<StopRequestState>(stopStateKey, { request: requested, status: 'pending' })
-    void stopJournal(session, user.login, profileId).then(async (storage) => {
+    if (adapter.readOnly || requested.timerId === 'pending' || qc.isMutating({ mutationKey: transition })) return
+    if (hasCompletedStop(qc, requested.targetLogin ?? user.login, requested.timerId)) return
+    const local = qc.getQueryData<StopRequestState | null>(stateKey)
+    if (local && (local.status === 'pending' || local.status === 'accepted' || local.request.timerId !== requested.timerId)) return
+    qc.setQueryData<StopRequestState>(stateKey, { request: requested, status: 'pending' })
+    void stopJournal(session, user.login, profileId, team).then(async (storage) => {
       const saved = await storage?.read()
+      if (saved && saved.request.timerId !== requested.timerId) {
+        qc.setQueryData(stateKey, saved.status === 'pending' || saved.status === 'accepted'
+          ? { ...saved, status: saved.request.accepted ? 'delayed' : 'failed' } : saved)
+        return
+      }
       const previous = [saved, local].find((state) => state?.request.timerId === requested.timerId)
       const request = previous && !(previous.status === 'failed' && replaceFailed) ? previous.request : requested
-      if (hasCompletedStop(qc, user.login, request.timerId)) return
-      const pending: StopRequestState = { request, status: 'pending' }
+      if (hasCompletedStop(qc, request.targetLogin ?? user.login, request.timerId)) return
+      const pending: StopRequestState = { request, status: request.accepted ? 'accepted' : 'pending' }
       await storage?.write(pending)
-      if (hasCompletedStop(qc, user.login, request.timerId)) {
+      if (hasCompletedStop(qc, request.targetLogin ?? user.login, request.timerId)) {
         await storage?.write(null, request)
         return
       }
-      qc.setQueryData(stopStateKey, pending)
+      qc.setQueryData(stateKey, pending)
       mutate({ ...request, kind: 'stop' })
     })
-  }, [adapter.readOnly, mutate, qc, session, profileId, user.login])
+  }, [adapter.readOnly, mutate, qc, session, profileId, user.login, team, stateKey, transition])
 }
 
 export function useUpdateTimer(expectedId?: string) {
@@ -641,35 +691,6 @@ function restoreTeamTimer(qc: QueryClient, saved: RunningTimer | undefined) {
   if (!saved || hasCompletedStop(qc, saved.login, saved.id)) return
   qc.setQueryData<RunningTimer[]>(keys.timers, (old) =>
     old?.some(({ login }) => login === saved.login) ? old : [...(old ?? []), saved])
-}
-
-/**
- * Stops another member's timer (editors and team leaders). Resolves to null when the timer was
- * stopped or replaced in the meantime; nothing is written then.
- */
-export function useStopOthersTimer(feedback?: MutationFeedback<TimeEntry | null>) {
-  const { adapter } = useSessionData()
-  const qc = useQueryClient()
-  return useMutation({
-    mutationKey: keys.teamTimerTransition,
-    networkMode: 'always',
-    mutationFn: ({ target, end }: { target: TimerTarget; end: Date }) =>
-      adapter.stopTimer(end, target, undefined, { observedVersion: adapter.getObservedTimerVersion?.(target) }),
-    onMutate: ({ target }) => hideTeamTimer(qc, target),
-    onSuccess: async (entry, { target }) => {
-      await confirmStoppedTimer(qc, target.login, target.timerId)
-      if (entry) await confirmEntry(qc, entry)
-      feedback?.onSuccess?.(entry)
-    },
-    onError: (e, _v, saved) => {
-      restoreTeamTimer(qc, saved)
-      feedback?.onError?.(e)
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.timers })
-      void qc.invalidateQueries({ queryKey: keys.entries })
-    },
-  })
 }
 
 /** Discards another member's timer; resolves to false when it was already gone or replaced. */

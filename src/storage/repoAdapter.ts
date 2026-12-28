@@ -1335,6 +1335,15 @@ export class RepoAdapter implements StorageAdapter {
 
   // ---- timers --------------------------------------------------------------
 
+  /** Read-only admission check. The alarm repeats authorization at write time. */
+  async observeTimerStop(target: TimerTarget) {
+    const { login } = await this.timerActor(target)
+    const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
+    const timer = await this.readFile(PATHS.timer(login), timerCodec, files)
+    return timer?.id === target.timerId && timer.login === login
+      ? this.store.getObservedTimerVersion?.(files) : undefined
+  }
+
   async getTimer(): Promise<RunningTimer | null> {
     const me = await this.getCurrentUser()
     const files = await (this.store.listTimerFiles?.() ?? this.store.listFiles())
@@ -1455,7 +1464,7 @@ export class RepoAdapter implements StorageAdapter {
     end: Date = new Date(),
     target?: TimerTarget,
     description?: string,
-    { edits, originalStart, observedVersion }: TimerStopOptions = {},
+    { edits, originalStart, ownerLookupStart, observedVersion }: TimerStopOptions = {},
   ): Promise<TimeEntry | null> {
     const { login, by } = await this.timerActor(target)
     assertTimerTime(end)
@@ -1476,12 +1485,20 @@ export class RepoAdapter implements StorageAdapter {
       writes.clear()
       saved = null
       const files = await snapshot()
+      const meta = await this.readFile(PATHS.meta, metaCodec, files)
+      if (meta && meta.schemaVersion > SCHEMA_VERSION) throw new StorageError('schemaTooNew')
+      if (by) {
+        const roles = await this.readFile(PATHS.roles, rolesCodec, files)
+        const access = accessFor(by, roles?.roles ?? {}, new Set(await this.identity.isAdmin() ? [by] : []))
+        if (!can(access, 'stopOthersTimer')) throw new StorageError('forbiddenRole')
+      }
       const timer = await this.readFile(timerPath, timerCodec, files)
+      if (timer && timer.login !== login) throw new StorageError('corruptData')
       if (!timer || (expectedId !== undefined && timer.id !== expectedId)) {
-        const start = edits?.start ?? originalStart
+        const start = by ? ownerLookupStart : edits?.start ?? originalStart
         if (expectedId && start && isIsoTimestamp(start)) {
           const entries = await this.readFile(PATHS.entries(login, monthKey(start)), entriesCodec, files)
-          saved = entries?.find((entry) => entry.id === expectedId &&
+          saved = entries?.find((entry) => entry.id === expectedId && (!by || entry.stoppedBy === by) &&
             entry.end === endAt(entry.start) && (description === undefined || entry.description === description) &&
             (!edits || (entry.start === edits.start && entry.projectId === edits.projectId))) ?? null
         }

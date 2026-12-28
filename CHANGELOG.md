@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Durable timer stops
+
+- In configured GitHub App workspaces, Stop now shows when Cloudflare has accepted the request and when GitHub has saved it. You can close the page after acceptance.
+- Retry preserves the original stop time. A pending stop keeps Continue from extending the session. Team stops have a separate recovery record.
+
 ## Timer stop reliability
 
 - Stop shows when study time is being saved and offers a retry if the write cannot be confirmed. Reopening the same workspace in the browser resumes an interrupted stop using its original end time.

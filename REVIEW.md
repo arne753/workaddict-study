@@ -4,6 +4,11 @@
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.
 
+## Durable stops · 2026-12-28
+
+- Synthetic FakeGitHub and local workerd checks cover alarm processing without a browser, conflicts, failed writes, lost acknowledgements, authorization, duplicate delivery, terminal cleanup and stale timers. Local workerd caught unsupported redirect handling. GitHub redirects now fail closed.
+- Independent review found an auto-switch race and loss of durable status on offline recovery. Added regression checks for both, plus owner retry verification. Final checks, preview, versions and any open gates belong in the source PR. No live workspace acceptance is implied.
+
 ## Timer stop reliability
 
 - Reproduced an interrupted Stop on the baseline with a synthetic timer and fresh session cache. The browser discarded the mutation, the timer remained in storage and no completed entry existed.

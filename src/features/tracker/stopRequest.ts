@@ -7,6 +7,8 @@ import { open, seal, type Sealed } from '../profiles/vaultCrypto'
 export interface StopRequest {
   id: string
   timerId: string
+  targetLogin?: string
+  accepted?: boolean
   start: string
   end: string
   observedVersion?: string
@@ -16,7 +18,7 @@ export interface StopRequest {
 
 export interface StopRequestState {
   request: StopRequest
-  status: 'pending' | 'failed'
+  status: 'pending' | 'accepted' | 'delayed' | 'failed' | 'peer'
 }
 
 function parseStopRequest(value: string): StopRequestState | null {
@@ -31,11 +33,12 @@ function parseStopRequest(value: string): StopRequestState | null {
         (request.description !== undefined && typeof request.description !== 'string') ||
         (request.edits !== undefined && (!request.edits || !timestamp(request.edits.start) ||
           (request.edits.projectId !== null && typeof request.edits.projectId !== 'string'))) ||
-        (state.status !== 'pending' && state.status !== 'failed')) return null
-    const { id, timerId, start, end, observedVersion, description, edits } = request
+        (request.targetLogin !== undefined && typeof request.targetLogin !== 'string') ||
+        !['pending', 'accepted', 'delayed', 'failed'].includes(state.status)) return null
+    const { id, timerId, targetLogin, start, end, observedVersion, description, edits } = request
     return {
       status: state.status,
-      request: { id, timerId, start, end, observedVersion, description, edits: edits && { start: edits.start, projectId: edits.projectId } },
+      request: { id, timerId, accepted: request.accepted === true || state.status === 'accepted' || state.status === 'delayed', targetLogin, start, end, observedVersion, description, edits: edits && { start: edits.start, projectId: edits.projectId } },
     }
   } catch {
     return null
@@ -46,20 +49,21 @@ function sameStopRequest(a: StopRequest | undefined, b: StopRequest) {
   return a?.id === b.id
 }
 
-async function createStopJournal(session: Extract<Session, { mode: 'github' }>, login: string, profileId?: string) {
+async function createStopJournal(session: Extract<Session, { mode: 'github' }>, login: string, profileId?: string, team = false) {
   const encoder = new TextEncoder()
   const scope = JSON.stringify([session.repo.toLowerCase(), session.branch, login.toLowerCase()])
+  const suffix = team ? '.team' : ''
   if (profileId) {
     const vault = getVault()
-    const context = 'timer-stop:v1:' + JSON.stringify([profileId, scope])
-    return makeJournal('workaddict.timerStop.profile.' + profileId, async (text) => {
+    const context = 'timer-stop:v1:' + JSON.stringify([profileId, scope + suffix])
+    return makeJournal('workaddict.timerStop.profile.' + profileId + suffix, async (text) => {
       const sealed = await vault.sealStudyCache(context, text)
       return sealed && { iv: bytesToBase64(sealed.iv), data: bytesToBase64(new Uint8Array(sealed.data)) }
     }, (sealed) => vault.openStudyCache(context, { iv: base64ToBytes(sealed.iv), data: base64ToBytes(sealed.data).buffer }))
   }
   const token = await crypto.subtle.importKey('raw', encoder.encode(session.token), 'HKDF', false, ['deriveKey', 'deriveBits'])
   const params = (purpose: string) => ({
-    name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('workaddict-timer-stop:v1'), info: encoder.encode(purpose + scope),
+    name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('workaddict-timer-stop:v1'), info: encoder.encode(purpose + scope + suffix),
   })
   const [key, locator] = await Promise.all([
     crypto.subtle.deriveKey(params('request'), token, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
@@ -100,22 +104,29 @@ function makeJournal(
     }
   }
 
-  return { storageKey, decode, read: () => decode(get()), write }
+  async function dismiss(request: StopRequest) {
+    const previous = get()
+    if (sameStopRequest((await decode(previous))?.request, request) && previous === get()) {
+      try { localStorage.setItem(storageKey, 'dismissed') } catch { /* unavailable */ }
+    }
+  }
+
+  return { storageKey, decode, current: get, read: () => decode(get()), write, dismiss }
 }
 
 const journals = new WeakMap<Session, Map<string, Promise<Awaited<ReturnType<typeof createStopJournal>> | null>>>()
 
-export function stopJournal(session: Session, login: string, profileId?: string) {
+export function stopJournal(session: Session, login: string, profileId?: string, team = false) {
   if (session.mode === 'demo') return Promise.resolve(null)
   let scoped = journals.get(session)
   if (!scoped) {
     scoped = new Map()
     journals.set(session, scoped)
   }
-  const identity = JSON.stringify([login.toLowerCase(), profileId])
+  const identity = JSON.stringify([login.toLowerCase(), profileId, team])
   let journal = scoped.get(identity)
   if (!journal) {
-    journal = createStopJournal(session, login, profileId).catch(() => null)
+    journal = createStopJournal(session, login, profileId, team).catch(() => null)
     scoped.set(identity, journal)
   }
   return journal

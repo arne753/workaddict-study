@@ -4,23 +4,27 @@ import { useI18n } from '../../i18n'
 import { useToast } from '../../components/Toasts'
 import { newId } from '../../domain/ids'
 import type { TimerStopEdits } from '../../storage/types'
-import { useMyTimer, useStartTimer, useStopTimer, useTimerTransitionPending } from '../data/hooks'
+import { useMyTimer, useStartTimer, useStopTimer, useTimerStopState, useTimerTransitionPending } from '../data/hooks'
 import { useErrorToast } from '../data/useErrorText'
 import { useSessionData } from '../auth/AuthContext'
 import { clearTimerDescription, descriptionForStop } from './useTimerDescription'
 
-export function useSubmitTimerStop() {
+export function useSubmitTimerStop(team = false) {
   const { t } = useI18n()
   const toast = useToast()
   const onError = useErrorToast()
   const client = useQueryClient()
   return useStopTimer({
+    onSynced: (id) => {
+      if (!team) clearTimerDescription(client, id)
+      toast.info(t('timer.saved'))
+    },
     onSuccess: (entry) => {
       if (entry) clearTimerDescription(client, entry.id)
       toast.info(entry ? t('timer.saved') : t('timer.noLongerRunning'))
     },
     onError,
-  })
+  }, team)
 }
 
 /** Start/stop with feedback that survives navigation away from the calling button. */
@@ -54,5 +58,6 @@ export function useTimerActions(onStarted?: () => void) {
   const stopTimer = useCallback(() => stopTimerAt(new Date()), [stopTimerAt])
   const busy = useTimerTransitionPending()
 
-  return { timer, startTimer, stopTimer, stopTimerAt, busy }
+  const unresolved = !!useTimerStopState()
+  return { timer, startTimer, stopTimer, stopTimerAt, busy, unresolved }
 }

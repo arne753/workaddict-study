@@ -36,11 +36,13 @@ import {
   useDiscardOthersTimer,
   useLastTimerSync,
   useLookups,
-  useStopOthersTimer,
+  useStopTimer,
+  useTimerStopState,
   useTimers,
 } from '../data/hooks'
 import { useErrorText, useErrorToast } from '../data/useErrorText'
 import { useDashboardPeriod, useStudyRange } from '../data/useStudyRange'
+import { newId } from '../../domain/ids'
 import { useNow } from './useNow'
 import { useTimerDescription } from './useTimerDescription'
 import { DescriptionStatus } from './DescriptionStatus'
@@ -128,13 +130,15 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   const rangePicker = <StudyRangePicker range={range} today={today} zone={zone} value={period} onChange={setPeriod}
     datesPending={lookups.workspace === undefined || (period.preset === 'allTime' && !ready)} />
 
-  const stop = useStopOthersTimer({
+  const teamStop = useTimerStopState(true)
+  const stop = useStopTimer({
+    onSynced: () => toast.info(t('timer.saved')),
     onSuccess: (entry) =>
       entry
         ? toast.info(t('team.stopped', { login: entry.login }))
         : toast.info(t('team.timerChanged')),
     onError,
-  })
+  }, true)
   const discard = useDiscardOthersTimer({
     onSuccess: (cleared) => toast.info(cleared ? t('team.discarded') : t('team.timerChanged')),
     onError,
@@ -226,7 +230,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
               trophyWeekId={trophyWeekId}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
               message={messages?.member(row.member.login, memberName(row.member))}
-              onStop={setStopping}
+              onStop={teamStop ? () => toast.info(t('timer.finishTeamStop')) : setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
             />
           ))}
@@ -248,7 +252,9 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
           timer={stopping}
           onClose={() => setStopping(null)}
           onSubmit={(end) => {
-            stop.mutate({ target: { login: stopping.login, timerId: stopping.id }, end })
+            const target = { login: stopping.login, timerId: stopping.id }
+            stop({ id: newId(), targetLogin: target.login, timerId: target.timerId, start: stopping.start,
+              end: end.toISOString(), observedVersion: adapter.getObservedTimerVersion?.(target) })
             setStopping(null)
           }}
         />

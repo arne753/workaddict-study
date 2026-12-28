@@ -8,6 +8,7 @@ import { fakeDevice } from '../profiles/testVault'
 import { resetVaultForTests } from '../profiles/vaultStore'
 import { TimerBar } from './TimerBar'
 import { TimerStopRecovery, TimerStopStatus } from './TimerStopStatus'
+import * as cloud from './cloudStop'
 import { stopJournal } from './stopRequest'
 import { useTimerActions } from './useTimerActions'
 
@@ -26,6 +27,7 @@ function fixture(name: string) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   localStorage.clear()
   onlineManager.setOnline(true)
   resetVaultForTests()
@@ -44,7 +46,7 @@ it('resumes an interrupted stop after refresh and saves the original click time'
   const page = await render(first)
   await clickStop()
   await waitFor(() => expect(interrupted).toHaveBeenCalledOnce())
-  expect(screen.getByText('Stopping timer and saving study time…')).toBeVisible()
+  expect(screen.getByText('Saving stop… Keep this page open until confirmed.')).toBeVisible()
   const end = interrupted.mock.calls[0]![0]!.toISOString()
   const key = (await journal())!.storageKey
   expect(localStorage.getItem(key)).toMatch(/"iv":"[^"]+","data":"/)
@@ -196,7 +198,7 @@ it('settles a late local failure after a different request for the same timer co
   await other.init()
   await other.stopTimer(new Date(), { login: timer.login, timerId: timer.id })
   await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: storage.storageKey, oldValue: peer })))
-  await waitFor(() => expect(screen.queryByText('Stopping timer and saving study time…')).toBeNull())
+  await waitFor(() => expect(screen.queryByText('Saving stop… Keep this page open until confirmed.')).toBeNull())
   reject(new StorageError('timeout'))
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled())
@@ -253,4 +255,54 @@ it('recovers the vault-encrypted stop after same-profile credential replacement'
   expect(await replacement?.read()).toMatchObject({ status: 'failed', request })
   const otherBranch = await stopJournal({ ...session, branch: 'other' }, 'alice', 'saved-profile')
   expect(await otherBranch?.read()).toBeNull()
+})
+
+it('distinguishes durable acceptance from sync and checks a delayed receipt on reopen', async () => {
+  const { render, journal, makeAdapter, timer } = fixture('accepted')
+  const adapter = makeAdapter()
+  const direct = vi.spyOn(adapter, 'stopTimer')
+  let release!: () => void
+  const pause = new Promise<void>(resolve => { release = resolve })
+  const post = vi.spyOn(cloud, 'cloudStop').mockImplementationOnce(async (_s, _actor, _stop, accepted) => {
+    await accepted()
+    await pause
+    return 'delayed'
+  }).mockRejectedValueOnce(new StorageError('offline')).mockResolvedValueOnce('saved')
+  const page = await render(adapter)
+  await clickStop()
+  await screen.findByText(/Stop accepted by Cloudflare/)
+  await waitFor(async () => expect((await (await journal())?.read())?.status).toBe('accepted'))
+  release()
+  await screen.findByText(/GitHub sync is taking longer/)
+  await waitFor(async () => expect((await (await journal())?.read())?.status).toBe('delayed'))
+  page.unmount()
+  const offline = await render(adapter)
+  await screen.findByText(/GitHub sync is taking longer/)
+  await waitFor(async () => expect((await (await journal())?.read())?.status).toBe('delayed'))
+  offline.unmount()
+  await render(adapter)
+  await waitFor(async () => expect(await (await journal())?.read()).toBeNull())
+  expect(post).toHaveBeenCalledTimes(3)
+  expect(post.mock.calls[1]![2]).toMatchObject({ timerId: timer.id, end: post.mock.calls[0]![2].end, id: post.mock.calls[0]![2].id })
+  expect(direct).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+})
+
+it('prevents Continue from changing an accepted end while GitHub is delayed', async () => {
+  const { render, makeAdapter, journal } = fixture('switch')
+  const adapter = makeAdapter()
+  const start = vi.spyOn(adapter, 'startTimer')
+  vi.spyOn(cloud, 'cloudStop').mockResolvedValueOnce('delayed')
+  function Controls() {
+    const actions = useTimerActions()
+    return <><button disabled={actions.busy || !actions.timer} onClick={actions.stopTimer}>Stop</button>
+      <button onClick={() => actions.startTimer({ description: '', projectId: null, tagIds: [] })}>Continue</button></>
+  }
+  await render(adapter, undefined, <Controls />)
+  await clickStop()
+  await screen.findByText(/GitHub sync is taking longer/)
+  const saved = await (await journal())!.read()
+  await act(async () => { fireEvent.click(screen.getByText('Continue')) })
+  expect(start).not.toHaveBeenCalled()
+  expect(await (await journal())!.read()).toEqual(saved)
 })

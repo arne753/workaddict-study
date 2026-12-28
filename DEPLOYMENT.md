@@ -2,6 +2,16 @@
 
 **Routine development and deploys never touch production data.** The owner approved the December 5, 2026 cutover specifically; other production access or data changes require separate authorization. Use the [private synthetic sandbox](https://github.com/arne753/workaddict-study-sandbox) for live tests. See [REVIEW.md](REVIEW.md) for owner-reported versus independently verified results.
 
+## Durable Stop service
+
+Use the approved, separate `workaddict-study-timer` Worker on the existing free account. No D1, cron, queue, App permission, OAuth change or paid plan is required. The SQLite Durable Object uses a new namespace. Keep observability and previews off. Never log request bodies, authorization headers, private bindings or secrets.
+
+1. Prepare an ignored `timer/wrangler.production.local.toml` from the checked-in template. Set only the existing approved messaging workspace allowlist (private repository name, immutable ID and branch). Keep the service unreachable while provisioning. Bind a fresh random 32-byte lowercase hex `STOP_KEY` through Wrangler secret input. Never pass it in command arguments. Keep the key stable while operations are pending.
+2. After independent review, green candidate CI and isolated demo verification, enable workers.dev for that config. Verify the exact Pages CORS preflight, denial of anonymous POSTs and foreign origins, and no caching. Set the public source Actions variable `VITE_TIMER_ORIGIN` to `https://workaddict-study-timer.arne753.workers.dev` before the reviewed main deploy. Check the deployed version and CSP in a clean demo. Never send real test stops.
+3. The browser sends one keepalive submission, then at most five receipt checks per attempt, only for outstanding stops. Typical synthetic acceptance used five GitHub reads and processing used nine further requests for a new month. Existing data, conflicts and throttling increase that number. Each stop uses one object, a processing alarm and a cleanup alarm. Watch free request, CPU, storage and row quotas. Limits can delay work. Do not upgrade billing automatically.
+4. Only encrypted operation data including the App user token is retained while pending. Processing stops at six hours. Success, permanent failure or the expiry alarm replaces it with a status-only receipt for 24 hours. Cloudflare scheduling can delay cleanup and platform recovery retention may outlive logical deletion. Reopen the same profile to check an unfinished stop. Retry with the original end, reauthorizing the same account if required.
+5. Roll back by unsetting the Pages variable and redeploying reviewed main. Leave the Worker, allowlist and key intact through pending work and receipt cleanup. Retain the namespace. Never reset Git refs or rewrite sessions as a rollback.
+
 ## Lifetime Trophies release
 
 This is a Pages-only source release. Verify the count and breakdown in the isolated demo at desktop and mobile widths, and confirm the exact shipped version in the public demo after merge. No owner migration, production data probe, credential change or Worker deploy is needed. A source revert leaves the optional award ledger in place for the next compatible release.

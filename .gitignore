@@ -28,6 +28,8 @@ messaging/.wrangler/
 messaging/.dev.vars*
 messaging/.env*
 messaging/wrangler.*.local.toml
+timer/wrangler.*.local.toml
+timer/.local/
 dist-messaging-acceptance/
 dist-messaging-test/
 dist-preview/
