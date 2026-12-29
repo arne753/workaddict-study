@@ -268,12 +268,12 @@ const awardCache = new WeakMap<WeeklyMeasurement, WeakMap<WrappedArchive, {
 const noAwards: readonly WrappedAward[] = []
 
 function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, archive: WrappedArchive, week: WrappedWeek, zone: string,
-  priorAvailable: boolean, workspaceId?: string, eligibleMembers?: ReadonlySet<string>, memberships?: MembershipHistory): readonly WrappedAward[] {
+  priorAvailable: boolean, workspaceId?: string, eligibleMembers?: ReadonlySet<string>, memberships?: MembershipHistory, priorRecords?: ReadonlyMap<string, number>): readonly WrappedAward[] {
   let byArchive = awardCache.get(current)
   if (!byArchive) { byArchive = new WeakMap(); awardCache.set(current, byArchive) }
   const cached = byArchive.get(archive)
   const selected = poolAward(wrappedWeekId(week), workspaceId)
-  if (cached && cached.selected === selected && cached.roster === eligibleMembers && cached.memberships === memberships) return cached.awards
+  if (!priorRecords && cached && cached.selected === selected && cached.roster === eligibleMembers && cached.memberships === memberships) return cached.awards
   const scores = new Map<WrappedAwardId, WrappedWinner>()
   const weekId = wrappedWeekId(week)
   const newRules = weekId >= FIRST_WORDS_AND_DOORZETTER_WEEK_ID
@@ -294,7 +294,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
       || weeklyTieBreak(winner.login, best.login)
     if (delta > 0 || (delta === 0 && tieBreak() > 0)) scores.set(id, winner)
   }
-  const records = new Map<string, number>()
+  const records = new Map<string, number>(priorRecords)
   for (const [, past] of pastHistory(archive, week.start)) {
     for (const [login, person] of past.people) records.set(login, Math.max(person.ms, records.get(login) ?? 0))
   }
@@ -372,7 +372,7 @@ function awardsFor(current: WeeklyMeasurement, previous: WeeklyMeasurement, arch
     const winner = scores.get(id)
     return winner ? [{ id, winner }] : []
   })
-  byArchive.set(archive, { selected, roster: eligibleMembers, memberships, awards })
+  if (!priorRecords) byArchive.set(archive, { selected, roster: eligibleMembers, memberships, awards })
   return awards
 }
 
@@ -413,6 +413,7 @@ interface WrappedInput {
   zone: string; week: WrappedWeek; verified: boolean
   eligibleMembers?: ReadonlySet<string>
   memberships?: MembershipHistory
+  priorRecords?: ReadonlyMap<string, number>
 }
 function recapMeasurements({ entries, timers, now, zone, week, verified }: WrappedInput) {
   const latest = publishedStudyWeek(now, zone)
@@ -449,7 +450,7 @@ export function verifiedWeeklyWrappedAwards(input: WrappedInput): readonly Wrapp
   const { archive, current, previous, priorAvailable, availability } = recapMeasurements(input)
   if (availability === 'empty') return noAwards
   return availability === 'ready'
-    ? awardsFor(current, previous, archive, input.week, input.zone, priorAvailable, input.workspaceId, input.eligibleMembers, input.memberships)
+    ? awardsFor(current, previous, archive, input.week, input.zone, priorAvailable, input.workspaceId, input.eligibleMembers, input.memberships, input.priorRecords)
     : null
 }
 export function weeklyWrapped(input: WrappedInput & { login: string }) {

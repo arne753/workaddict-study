@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { Spinner } from '../components/bits'
+import { labMode, cloudOrigin } from '../features/data/cloud'
 import { useAuth } from '../features/auth/AuthContext'
 import { GitHubSignInPage } from '../features/auth/GitHubSignInPage'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -53,6 +54,12 @@ export function App() {
 
   if (state.status === 'loading') return <Spinner label={t('common.loading')} />
 
+  if (labMode && state.status !== 'ready') return <main className="ob-main">
+    <h1>Study sandbox</h1>
+    <p>The synthetic workspace is disconnected. Your data stays in Cloudflare D1.</p>
+    <button className="btn btn-primary" onClick={() => location.reload()}>Reconnect</button>
+  </main>
+
   return (
     <HashRouter>
       <HelpOverlayProvider signedIn={state.status !== 'loggedOut'}>
@@ -61,14 +68,16 @@ export function App() {
         <Suspense fallback={<Spinner label={t('common.loading')} />}>
         {state.status === 'loggedOut' ? (
           <Routes>
-            <Route path="setup" element={<SetupPage />} />
-            <Route path="join" element={<JoinPage />} />
+            {!cloudOrigin && <>
+              <Route path="setup" element={<SetupPage />} />
+              <Route path="join" element={<JoinPage />} />
+            </>}
             <Route path="help" element={<PublicHelp />} />
             <Route path="help/:topic" element={<PublicHelp />} />
             <Route path="token-help" element={<Navigate to="/help/token" replace />} />
             <Route path="fix" element={<FixPage />} />
-            <Route path="approve" element={<ApprovePage />} />
-            <Route path="add-project" element={<AddProjectPage />} />
+            {!cloudOrigin && <Route path="approve" element={<ApprovePage />} />}
+            {!cloudOrigin && <Route path="add-project" element={<AddProjectPage />} />}
             <Route path="replace-token" element={<ReplaceTokenPage />} />
             <Route path="login" element={<SignInPage />} />
             <Route path="github" element={<GitHubSignInPage />} />
@@ -76,6 +85,8 @@ export function App() {
           </Routes>
         ) : (
           <Routes>
+            {!labMode && <>
+            {!cloudOrigin && <>
             {/* Owners open the link from a member while signed in; the page has no app chrome. */}
             <Route path="approve" element={<ApprovePage />} />
             {/* Adding a project or replacing a token keeps the current profile signed in. */}
@@ -83,12 +94,14 @@ export function App() {
             {/* Setting up or joining another repository adds it as a workspace. */}
             <Route path="setup" element={<SetupPage />} />
             <Route path="join" element={<JoinPage />} />
+            </>}
             <Route path="replace-token" element={<ReplaceTokenPage />} />
             <Route path="fix" element={<FixPage />} />
             {/* Finishes "Sign in with GitHub" for another workspace or a new token. */}
             <Route path="github" element={<GitHubSignInPage />} />
             {/* The public start page, for signed-in users; it has no app chrome. */}
             <Route path="start" element={<StartPage />} />
+            </>}
             <Route
               element={
                 <ZoneScope>

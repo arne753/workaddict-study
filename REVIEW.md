@@ -1,5 +1,12 @@
 # Workaddict Study: external reviewer log
 
+## 2026-12-29 · Cloudflare migration candidate
+
+- Branch `codex/d1-study` based on `a1df02f`. [Design and measurements](docs/cloudflare-study.md) and [cutover checklist](DEPLOYMENT.md#cloudflare-d1-cutover). All evidence here concerns synthetic data.
+- The independent source review and follow-ups identified identity replacement, assignment, weekly eligibility, revision and messaging fence issues, shared IP limits and rollup attribution. Fixed those paths and added regression checks. An additional review covers the final delta.
+- Exercised a locked remote D1 import twice, compared its export with the fixture, and rehearsed backup, decrypt, Git ref and SQL restore, plus reverse export after new work. The separate public lab served D1 and WebSockets to isolated Chromium and WebKit contexts. Desktop immediate close and mobile interrupted delivery with retry each yielded one correct session. Initial browser assertions also matched hidden mobile descriptions or finished activity. The check now selects running rows and independently inspects persisted records.
+- The source PR carries exact candidate and CI evidence. Production and live two-account D1 authorization remain unverified. Earlier owner reports concern the GitHub-backed release only. No production changes, paid services or repository access changes are included.
+
 **The owner reports that production is working and the earlier two-account sandbox acceptance passed.** This is the shared record for the owner, Codex and the external ChatGPT reviewer. Add dated decisions and sanitized evidence here. Never paste credentials, authorization URLs containing callback codes, production data repository links, or study records.
 
 Record workflow changes, benchmark runs and release verification using the [concise verification ledger](docs/development-workflow.md#verification-ledger). The source PR is the evidence record for each exact candidate.

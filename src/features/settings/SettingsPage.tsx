@@ -35,6 +35,7 @@ import { ShiftEntriesModal } from './ShiftEntries'
 import { RoleBadge } from '../workgroups/RoleBadge'
 import { GitHubApiUsageSection } from './GitHubApiUsageSection'
 import { WorkspaceDiagnostics } from './WorkspaceDiagnostics'
+import { cloudOrigin, labMode } from '../data/cloud'
 import { PrivateCacheSection } from './PrivateCacheSection'
 import { TimeZoneSection } from './TimeZoneSection'
 import { DisplayNameEditor } from './DisplayNameEditor'
@@ -162,10 +163,11 @@ export default function SettingsPage() {
                 </div>
               ) : (
                 <div className="settings-row">
+                  {cloudOrigin ? <><span>Cloudflare D1</span><code>{session.repo}</code></> : <>
                   <span>{t('settings.repo')}</span>
                   <a href={`https://github.com/${session.repo}`} target="_blank" rel="noreferrer">
                     <code>{session.repo}</code>
-                  </a>
+                  </a></>}
                 </div>
               )}
               {session.mode === 'github' && tokenKind(session.token) === 'classic' && (
@@ -196,10 +198,10 @@ export default function SettingsPage() {
               </div>
             </div>
             {!adapter.readOnly && roster.data && <DisplayNameEditor key={user.login} member={member} />}
-            <ProfilesSection />
+            {!labMode && <ProfilesSection />}
           </section>
           {apiUsage && <><GitHubApiUsageSection usage={apiUsage} /><WorkspaceDiagnostics /></>}
-          {session.mode === 'github' && <PrivateCacheSection />}
+          {!labMode && session.mode === 'github' && <PrivateCacheSection />}
         </div>
       </div>
 
@@ -230,7 +232,7 @@ export default function SettingsPage() {
                   {t('settings.recoveryGuide')} ↗
                 </a>
               </div>
-              {!adapter.readOnly && access.can('import') && (
+              {!labMode && !adapter.readOnly && access.can('import') && (!cloudOrigin || repoEmpty) && (
                 <div className="settings-row">
                   <span className="muted small" style={{ flex: '1 1 260px' }}>
                     {t('import.settingsHint')}

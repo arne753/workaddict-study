@@ -22,6 +22,7 @@ import { createPrivateStudyCache, purgePrivateStudyCache } from '../profiles/pri
 import {
   emptyVault,
   mostRecentProfile,
+  profileForRepo,
   removeProfile as removeFromVault,
   replaceToken,
   saveProfile,
@@ -35,6 +36,7 @@ import {
 import { getVault, VaultLockedError, type VaultStore } from '../profiles/vaultStore'
 import { VAULT_KEY } from '../profiles/vaultSync'
 import { onAuthExpired } from './authEvents'
+import { cloudAdapter, cloudOrigin, labMode, labSession, logoutCloud } from '../data/cloud'
 import { createDemoAdapter } from './demoData'
 import {
   clearLegacySession,
@@ -105,9 +107,15 @@ export const AuthContext = createContext<AuthContextValue | null>(null)
 const studyCaches = new WeakMap<StorageAdapter, ReturnType<typeof createPrivateStudyCache>>()
 
 function createAdapter(session: Session, requireExistingBranch: boolean): StorageAdapter {
+  if (labMode && session.mode === 'demo') throw new Error('D1 sandbox requires a fixture account')
   if (session.mode === 'demo') return createDemoAdapter()
-  const repo = parseRepo(session.repo)!
   const cache = createPrivateStudyCache()
+  if (cloudOrigin) {
+    const adapter = cloudAdapter(session, cache)
+    studyCaches.set(adapter, cache)
+    return adapter
+  }
+  const repo = parseRepo(session.repo)!
   const adapter = createGitHubAdapter({
     token: session.token,
     ...repo,
@@ -141,7 +149,7 @@ async function completeSavedSession(ready: ReadyState, profileId: string, vault:
   }
   if (!current() || !saved()) return false
   let operationAllowsCache = current
-  if (cache && !adapter.readOnly && hasValidatedPrivateHistoryAccess(adapter)) {
+  if (cache && !adapter.readOnly && (cloudOrigin || hasValidatedPrivateHistoryAccess(adapter))) {
     await cache.activate({ identity, allowed: () => saved() && operationAllowsCache(),
       seal: (context, text) => vault.sealStudyCache(context, text),
       open: (context, ciphertext) => vault.openStudyCache(context, ciphertext),
@@ -183,7 +191,7 @@ function tokenEntry(session: Extract<Session, { mode: 'github' }>, login: string
 
 function hasStoredSession(): boolean {
   try {
-    return !!(loadTabSession() ?? loadLegacySession() ?? localStorage.getItem(VAULT_KEY))
+    return labMode || !!(loadTabSession() ?? loadLegacySession() ?? localStorage.getItem(VAULT_KEY))
   } catch {
     return false
   }
@@ -212,6 +220,18 @@ function profileApply(
   const token = tokenEntry(session, login)
   const result = { profileId: replaceProfileId ?? '' }
   const apply = (d: VaultData): VaultData => {
+    if (cloudOrigin) {
+      // saveProfile also replaces by repository on ordinary saved sign-in.
+      // Check inside the vault update so a concurrent profile change is seen.
+      const expected = replaceProfileId
+        ? d.profiles.find((p) => p.id === replaceProfileId)
+        : profileForRepo(d, session.repo)
+      if ((replaceProfileId && !expected) || (expected && (
+        expected.repo.toLowerCase() !== session.repo.toLowerCase() ||
+        expected.branch !== session.branch ||
+        tokenOf(d, expected)?.login.toLowerCase() !== login.toLowerCase()
+      ))) throw new Error('Workspace identity changed')
+    }
     if (replaceProfileId) return replaceToken(d, replaceProfileId, token)
     const [data, id] = saveProfile(
       d,
@@ -303,7 +323,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const operation = beginSessionChange()
     const current = () => !cancelled && operation()
     void (async () => {
-      const tab = loadTabSession()
+      const tab = labMode ? labSession() : loadTabSession()
       await vault.init()
       const snap = vault.getSnapshot()
       const legacy = snap.status === 'none' ? loadLegacySession() : null
@@ -432,6 +452,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (reason?: 'sessionExpired') => {
       const s = stateRef.current
       clearTabSession()
+      if (s.status === 'ready') logoutCloud(s.adapter)
       if (s.status === 'ready' && s.legacy) clearLegacySession()
       signOutTab(reason)
       await clearBlobCache()
@@ -442,10 +463,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // GitHub rejected the token during use.
   useEffect(
     () =>
-      onAuthExpired((adapter) => {
+      onAuthExpired((adapter, workspaceRevoked) => {
         const s = stateRef.current
         if (s.status !== 'ready' || (adapter && adapter !== s.adapter)) return
-        if (s.profileId && s.session.mode === 'github') {
+        if (!workspaceRevoked && s.profileId && s.session.mode === 'github') {
           const token = s.session.token
           signOutTab('tokenRejected')
           void vault.update((d) => setRejected(d, token, true)).catch(() => {})
@@ -478,6 +499,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const target = saved ? { ...session, repo: saved.repo, branch: saved.branch } : session
       const next = await open(target, Boolean(saved))
       if (!current()) return
+      if (cloudOrigin && next.user.login.toLowerCase() !== save.login.toLowerCase()) throw new Error('Workspace identity changed')
       const { apply, result } = profileApply(target, save.login, save.replaceProfileId)
       try {
         await saveToVault(apply)

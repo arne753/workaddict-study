@@ -2,6 +2,10 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Cloudflare migration draft
+
+The [public D1 sandbox](https://workaddict-study-d1-lab.arne753.workers.dev/#/dashboard) is shared and synthetic. The current production deployment remains GitHub-backed. See [measurements and architecture](docs/cloudflare-study.md) and [approval, release and rollback](DEPLOYMENT.md#cloudflare-d1-cutover). Keep the source PR in draft. No production authorization, private identity mapping, two-account App acceptance for D1 or production backup has been recorded. Do not mix the public fixture service, locked rehearsal, synthetic-only CI preview and production bindings.
+
 ## W53 award pool
 
 - W53 always selects De 9 to 5'er. W01 (published 11 January 2027) starts the 50/50 draw. The versioned pool in `src/domain/wrappedAwardIds.ts` uses the GitHub repository ID, exact branch and ISO week. The in-memory demo has its own constant identity. Append future versions with a new start week and version. Keep prior versions and hashing unchanged. No draw requests or draw writes are needed.

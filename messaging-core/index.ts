@@ -7,12 +7,13 @@ export interface Statement {
 
 export interface Env {
   DB: { prepare(sql: string): Statement }
+  READ_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> }
   INGRESS?: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 
 export type Account = { id: string; login: string }
 export type Member = { workspace: string; login: string } & (
-  { hash: string } | { expiresAt: number; accounts: readonly Account[] }
+  { hash: string } | { expiresAt: number; accounts: readonly Account[]; studyFence?: boolean }
 )
 type Message = {
   id: string; sender: string; recipient: string; body: string
@@ -32,6 +33,14 @@ const actor = 'EXISTS (SELECT 1 FROM members WHERE workspace = ? AND login = ? A
 const eligible = 'EXISTS (SELECT 1 FROM members WHERE workspace = ? AND login = ? AND enabled = 1)'
 
 function authorization(member: Member, peer: string) {
+  if ('accounts' in member && member.studyFence) {
+    return {
+      actor: `? > ${instant} AND EXISTS (SELECT 1 FROM control WHERE singleton=1 AND phase='live')
+        AND EXISTS (SELECT 1 FROM people WHERE account=? AND enabled=1)`,
+      eligible: 'EXISTS (SELECT 1 FROM people WHERE account=? AND enabled=1)',
+      actorArgs: [member.expiresAt, member.login], peerArgs: [peer],
+    }
+  }
   return 'hash' in member
     ? { actor, eligible, actorArgs: [member.workspace, member.login, member.hash], peerArgs: [member.workspace, peer] }
     : { actor: `? > ${instant}`, eligible: '1', actorArgs: [member.expiresAt], peerArgs: [] }
@@ -166,7 +175,7 @@ async function markRead(db: Env['DB'], member: Member, peer: string,
   return json(200, { ok: true })
 }
 
-async function route(request: Request, { DB: db, INGRESS }: Env, authenticate: () => Promise<Member | null>, testClock: number | null) {
+async function route(request: Request, { DB: db, INGRESS, READ_LIMIT }: Env, authenticate: () => Promise<Member | null>, testClock: number | null) {
   const url = new URL(request.url)
   const path = url.pathname
   const reading = request.method === 'GET'
@@ -181,7 +190,10 @@ async function route(request: Request, { DB: db, INGRESS }: Env, authenticate: (
   const member = await authenticate()
   if (!member) return reject(401, 'not_authenticated')
   const now = testClock ?? Date.now()
-  if (!await allow(db, member, sending ? 'send' : 'inbox', sending ? 12 : 60, now)) {
+  const allowed = reading && READ_LIMIT
+    ? (await READ_LIMIT.limit({ key: JSON.stringify([member.workspace, member.login]) })).success
+    : await allow(db, member, sending ? 'send' : 'inbox', sending ? 12 : 60, now)
+  if (!allowed) {
     return reject(429, 'slow_down')
   }
   if (path === `${api}/inbox`) return inbox(db, member, testClock)

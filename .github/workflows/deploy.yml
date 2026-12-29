@@ -40,6 +40,7 @@ jobs:
           VITE_GITHUB_APP_CLIENT_ID: ${{ vars.VITE_GITHUB_APP_CLIENT_ID }}
           VITE_GITHUB_APP_SLUG: ${{ vars.VITE_GITHUB_APP_SLUG }}
           VITE_LOGIN_HELPER_URL: ${{ vars.VITE_LOGIN_HELPER_URL }}
+          VITE_STUDY_D1: ${{ vars.VITE_STUDY_D1 }}
           VITE_TIMER_ORIGIN: ${{ vars.VITE_TIMER_ORIGIN }}
           VITE_MESSAGING_ORIGIN: ${{ vars.VITE_MESSAGING_ORIGIN }}
         run: |

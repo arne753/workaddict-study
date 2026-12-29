@@ -1,0 +1,52 @@
+name = "workaddict-study-data"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = false
+[vars]
+MODE = "production"
+EXPECTED_WORKSPACE = "REPLACE_WITH_REPO_ID:BRANCH"
+SERVICE = "https://workaddict-study-data.arne753.workers.dev"
+APP = "https://arne753.github.io"
+
+[[services]]
+binding = "IDENTITY"
+service = "workaddict-study-login"
+entrypoint = "StudyIdentity"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "workaddict-study-data"
+database_id = "REPLACE_WITH_APPROVED_ID"
+
+[[durable_objects.bindings]]
+name = "SPACE"
+class_name = "StudySpace"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["StudySpace"]
+
+[[ratelimits]]
+name = "INGRESS"
+namespace_id = "17172061"
+simple = { limit = 240, period = 60 }
+[[ratelimits]]
+name = "LOGIN"
+namespace_id = "17172062"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "17172063"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "NETWORK"
+namespace_id = "17172064"
+simple = { limit = 1800, period = 60 }
+
+[triggers]
+crons = ["17 */6 * * *"]
