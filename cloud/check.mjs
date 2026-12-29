@@ -5,9 +5,21 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { database, bundle, synthetic, importSql, verify, extract } from './tools.mjs'
+import {
+  database,
+  bundle,
+  synthetic,
+  importSql,
+  importBudget,
+  fitsBudget,
+  verify,
+  extract,
+} from './tools.mjs'
 import {
   checkMessageBinding,
+  gateSql,
+  admissionCheck,
+  reconcileStops,
   protectMirror,
   capture,
   rollbackTree,
@@ -77,8 +89,33 @@ function create(seed = sql) {
       cmd: (cmd, operation = randomUUID()) => invoke('command', { cmd, operation }),
     }
   }
-  return { db, client, api, env, local }
+  return { db, client, api, env, local, state }
 }
+
+test('import allowance includes indexes, rejects incomplete, stale and oversubscribed account readings', () => {
+  const db = database()
+  db.raw.exec(importSql(synthetic(10, 180, 1)))
+  const need = importBudget(db)
+  assert.ok(need.writes > 10430 && need.bytes > 1060864)
+  const reserve = {
+    workers: 30000,
+    reads: 750000,
+    writes: 30000,
+    objects: 15000,
+    seconds: 6000,
+    objectReads: 30000,
+    objectWrites: 2000,
+    bytes: 5000000,
+  }
+  const now = Date.UTC(2026, 11, 29, 12)
+  const usage = { observedAt: new Date(now).toISOString(), used: { ...reserve }, reserve }
+  fitsBudget(need, usage, now)
+  assert.throws(() => fitsBudget(need, usage, now + 900001))
+  assert.throws(() => fitsBudget(need, { ...usage, reserve: {} }, now))
+  for (const key of Object.keys(reserve))
+    assert.throws(() => fitsBudget(need, { ...usage, used: { ...reserve, [key]: 1e10 } }, now))
+  db.raw.close()
+})
 
 test('migration round trip is exact and repeatable, cannot overwrite a live target', async () => {
   const db = database()
@@ -142,9 +179,36 @@ test('verified encrypted full Git history, frozen snapshot and independent rollb
   ].join('\n')
   const cipher = seal(Buffer.from(dump), key)
   assert.throws(() => open(cipher, randomBytes(32)))
+  const stopped = Object.entries(fixture.files).find(([key]) =>
+    key.startsWith('entries/you/'),
+  )[1][0]
+  const drain = {
+    gitReadOnly: true,
+    legacyIngressClosed: true,
+    messagesFrozen: true,
+    unresolvedDevices: 0,
+    pendingWrites: 0,
+    pendingAlarms: 0,
+    running: Object.entries(fixture.files)
+      .filter(([key]) => key.startsWith('timers/'))
+      .map(([, row]) => row),
+    completed: [{ ...stopped, timerId: stopped.id, operation: randomUUID() }],
+  }
+  for (const failure of [
+    { pendingWrites: 1 },
+    { pendingAlarms: 1 },
+    { unresolvedDevices: 1 },
+    { gitReadOnly: false },
+    { legacyIngressClosed: false },
+    { messagesFrozen: false },
+    { running: drain.running.slice(1) },
+    { completed: [{ ...drain.completed[0], end: 'wrong' }] },
+  ]) {
+    assert.throws(() => reconcileStops(fixture.files, { ...drain, ...failure }))
+  }
   const frozen = capture(
     restored,
-    { ...fixture, head: git('rev-parse', 'HEAD') },
+    { ...fixture, drain, head: git('rev-parse', 'HEAD') },
     open(cipher, key).toString(),
   )
   const db = database()
@@ -279,10 +343,210 @@ test('Pages exchange shares one lease, respects workspace and revocation without
   await Promise.all([adapter.init(), adapter.getCurrentUser()])
   assert.equal(calls, 2)
   assert.equal(db.prepare('SELECT count(*) n FROM leases').first().n, 1)
+  // A renewed App exchange must never substitute another enabled account
+  // into an existing browser session, even on a failed lease retry.
+  db.raw.exec("UPDATE people SET account='777' WHERE login='sam'; UPDATE leases SET expires=0")
+  const original = env.IDENTITY
+  env.IDENTITY = { verify: async () => 777 }
+  await assert.rejects(adapter.setProjectFavorite('subject-0', true), { kind: 'forbidden' })
+  assert.equal(db.prepare('SELECT count(*) n FROM receipts').first().n, 0)
+  env.IDENTITY = original
   db.raw.exec("UPDATE people SET enabled=0 WHERE account='123'")
   await assert.rejects(adapter.setProjectFavorite('subject-0', true))
   env.NETWORK.limit = async () => ({ success: false })
   assert.equal((await api('session', token)).status, 429)
+})
+
+test('owner-first acceptance requires distinct confirmed enabled accounts and never grants data access', async () => {
+  const { db, env, api } = create()
+  const origin = 'https://arne753.github.io'
+  const service = 'https://workaddict-study-data.arne753.workers.dev'
+  const binding = { ...snapshot.binding, synthetic: 0, app: origin, service }
+  const ownerId = '234',
+    memberId = '345'
+  const people = [
+    { account: ownerId, enabled: true, admin: true },
+    { account: memberId, enabled: true, admin: false },
+  ]
+  const config = { binding, people, ownerId, memberId }
+  assert.throws(() => gateSql({ ...config, memberId: ownerId }))
+  assert.throws(() => gateSql({ ...config, ownerId: memberId, memberId: ownerId }))
+  assert.throws(() => gateSql({ ...config, binding: snapshot.binding }))
+  const owner = 'ghu_' + 'a'.repeat(30),
+    member = 'ghu_' + 'b'.repeat(30),
+    stranger = 'ghu_' + 'c'.repeat(30)
+  const ids = new Map([
+    [owner, 234],
+    [member, 345],
+    [stranger, 456],
+  ])
+  env.IDENTITY = {
+    verify: (token) =>
+      identity(token, { CLIENT_ID: 'app', CLIENT_SECRET: 'synthetic' }, async (url, init) => {
+        assert.equal(url, 'https://api.github.com/applications/app/token')
+        const id = ids.get(JSON.parse(init.body).access_token)
+        return id
+          ? Response.json({ app: { client_id: 'app' }, user: { id } })
+          : new Response(null, { status: 404 })
+      }),
+  }
+  env.MODE = 'production'
+  env.APP = origin
+  env.SERVICE = service
+  env.EXPECTED_WORKSPACE = '10001:main'
+  db.raw.exec('DELETE FROM control')
+  db.raw.exec(gateSql(config))
+  const probe = (token, slot) => api('acceptance', token, { slot })
+  assert.equal((await api('session', owner)).status, 503)
+  assert.equal((await api('acceptance', owner, { slot: 'owner' }, base)).status, 403)
+  assert.equal((await probe('fixture-you', 'owner')).status, 401)
+  assert.equal((await probe(member, 'member')).status, 403)
+  assert.equal((await probe(stranger, 'owner')).status, 403)
+  assert.equal((await probe(owner, 'member')).status, 403)
+  env.EXPECTED_WORKSPACE = '10001:else'
+  assert.equal((await probe(owner, 'owner')).status, 403)
+  env.EXPECTED_WORKSPACE = '10001:main'
+  assert.deepEqual(await probe(owner, 'owner'), { status: 200, slot: 'owner' })
+  assert.equal((await probe(owner, 'member')).status, 403)
+  assert.equal((await api('session', member)).status, 503)
+  db.raw.exec('UPDATE admission SET checked=1')
+  assert.equal((await probe(member, 'member')).status, 403)
+  await probe(owner, 'owner')
+  assert.deepEqual(await probe(member, 'member'), { status: 200, slot: 'member' })
+  assert.equal(db.prepare('SELECT count(*) n FROM leases').first().n, 0)
+  db.prepare("INSERT INTO control VALUES(1,?,?,0,10001,'main',0,1,'locked','test')")
+    .bind(service, origin)
+    .run()
+  db.raw.exec(
+    "UPDATE people SET account='234' WHERE login='you';UPDATE people SET account='345' WHERE login='sam'",
+  )
+  const ready = () => !!db.prepare('SELECT 1 FROM control WHERE ' + admissionCheck).first()
+  assert.ok(ready())
+  db.raw.exec("UPDATE people SET enabled=0 WHERE account='345'")
+  assert.ok(!ready())
+  db.raw.exec(
+    "UPDATE people SET enabled=1 WHERE account='345'; UPDATE control SET phase='trial',revision=2; UPDATE people SET account='456' WHERE login='kim'",
+  )
+  assert.equal((await api('session', member)).status, 503)
+  assert.equal((await api('session', stranger)).status, 503)
+  const ownerRead = await api('session', owner)
+  assert.equal(ownerRead.login, 'you')
+  assert.equal((await api('session', member)).status, 503)
+  assert.equal((await api('sync', ownerRead.lease, { since: 0 })).status, 200)
+  const memberRead = await api('session', member)
+  assert.equal(memberRead.login, 'sam')
+  assert.equal((await api('sync', memberRead.lease, { since: 0 })).status, 200)
+  for (const key of [ownerRead.lease, memberRead.lease]) {
+    assert.equal(
+      (await api('command', key, { cmd: ['setRole', 'kim', 'worker'], operation: randomUUID() }))
+        .status,
+      503,
+    )
+    assert.equal((await api('messages/thread', key)).status, 503)
+    assert.equal((await api('events', key)).status, 503)
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM admission WHERE tested IS NOT NULL').first().n, 2)
+  assert.equal(db.prepare('SELECT count(*) n FROM receipts').first().n, 0)
+  db.raw.exec("UPDATE control SET phase='locked'")
+  assert.equal((await api('sync', memberRead.lease, { since: 0 })).status, 503)
+  db.raw.exec(
+    "UPDATE people SET account='999' WHERE account='456'; UPDATE control SET phase='live',revision=3",
+  )
+  for (const key of [ownerRead.lease, memberRead.lease]) {
+    assert.equal(
+      (await api('command', key, { cmd: ['setRole', 'kim', 'worker'], operation: randomUUID() }))
+        .status,
+      401,
+    )
+    assert.equal((await api('messages/thread', key)).status, 401)
+    assert.equal((await api('sync', key, { since: 0 })).status, 401)
+  }
+  assert.equal((await api('acceptance', owner, { slot: 'owner' })).status, 401)
+  const a = await api('session', owner),
+    b = await api('session', member)
+  assert.equal(a.login, 'you')
+  assert.equal(b.login, 'sam')
+  assert.notEqual(a.lease, b.lease)
+  assert.equal((await api('session', stranger)).status, 403)
+  const cmd = (key, action, operation = randomUUID()) =>
+    api('command', key, { cmd: action, operation })
+  const op = randomUUID(),
+    action = ['setRole', 'kim', 'worker']
+  assert.equal((await cmd(a.lease, action, op)).status, 200)
+  assert.equal((await cmd(b.lease, action, op)).status, 409)
+  assert.equal((await cmd(b.lease, ['setRole', 'kim', 'leader'])).status, 403)
+  assert.equal((await cmd(b.lease, ['getWrappedAnalytics'])).status, 403)
+  assert.equal((await cmd(b.lease, ['writeMany'])).status, 403)
+  await api('logout', a.lease)
+  assert.equal((await api('sync', a.lease, { since: 0 })).status, 401)
+  assert.equal((await api('sync', b.lease, { since: 0 })).status, 200)
+  ids.delete(member)
+  assert.equal((await api('session', member)).status, 401)
+  db.raw.exec('UPDATE leases SET expires=0')
+  assert.equal((await api('sync', b.lease, { since: 0 })).status, 401)
+  ids.set(member, 345)
+  const renewed = await api('session', member)
+  db.raw.exec("UPDATE people SET enabled=0 WHERE account='345'")
+  assert.equal((await api('sync', renewed.lease, { since: 0 })).status, 401)
+  assert.equal((await api('session', member)).status, 403)
+})
+
+test('production-shaped CLI activation requires two fresh proofs at verification and execution', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'study-activation-'))
+  const sample = synthetic(10, 45)
+  const binding = {
+    ...sample.binding,
+    synthetic: 0,
+    service: 'https://workaddict-study-data.arne753.workers.dev',
+    app: 'https://arne753.github.io',
+  }
+  const people = sample.people.map((person, i) => ({ ...person, account: String(i + 100) }))
+  const manifest = { binding, people, ownerId: '100', memberId: '101' }
+  const expected = { ...sample, binding, people }
+  const prefix = join(temp, 'safe')
+  const json = prefix + '.json',
+    sql = prefix + '.sql'
+  const cli = (...args) =>
+    execFileSync(process.execPath, ['cloud/migrate.mjs', ...args], {
+      windowsHide: true,
+      stdio: 'pipe',
+    })
+  writeFileSync(json, JSON.stringify(manifest))
+  cli('gate', json, prefix + '.gate.sql')
+  const seed = readFileSync(prefix + '.gate.sql', 'utf8') + importSql(expected)
+  writeFileSync(json, JSON.stringify(expected))
+  writeFileSync(sql, seed)
+  assert.throws(() => cli('verify', json, sql, prefix))
+  const preflight = 'UPDATE admission SET checked=unixepoch()*1000;'
+  writeFileSync(sql, seed + '\n' + preflight)
+  cli('verify', json, sql, prefix)
+  const activate = readFileSync(prefix + '.activate.sql', 'utf8')
+  const trial = readFileSync(prefix + '.trial.sql', 'utf8')
+  const db = database()
+  db.raw.exec(seed)
+  for (const denial of [
+    'UPDATE admission SET checked=1',
+    "UPDATE admission SET workspace='10001:wrong'",
+    "UPDATE people SET enabled=0 WHERE account='101'",
+    "UPDATE admission SET checked=checked-1000 WHERE slot='member'",
+    "DELETE FROM admission WHERE slot='owner'",
+  ]) {
+    db.raw.exec('SAVEPOINT change;' + preflight + denial + ';' + trial + activate)
+    assert.equal(db.prepare('SELECT phase FROM control').first().phase, 'locked')
+    db.raw.exec('ROLLBACK TO change; RELEASE change;')
+  }
+  db.raw.exec(preflight + trial + activate)
+  const phase = () => db.prepare('SELECT phase FROM control').first().phase
+  assert.equal(phase(), 'trial')
+  db.raw.exec("UPDATE admission SET tested=unixepoch()*1000 WHERE slot='owner';" + activate)
+  assert.equal(phase(), 'trial')
+  db.raw.exec("UPDATE admission SET tested=1 WHERE slot='member';" + activate)
+  assert.equal(phase(), 'trial')
+  db.raw.exec('UPDATE admission SET tested=unixepoch()*1000;' + activate)
+  assert.equal(db.prepare("SELECT revision FROM control WHERE phase='live'").first().revision, 3)
+  db.raw.exec("UPDATE control SET phase='locked';" + activate)
+  assert.equal(db.prepare('SELECT phase FROM control').first().phase, 'locked')
+  db.raw.close()
 })
 
 test('messages are private, idempotent and fenced at the final write', async () => {
@@ -317,6 +581,156 @@ test('messages are private, idempotent and fenced at the final write', async () 
   })
   assert.equal(response.status, 409)
   assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE sender='you'").first().n, 1)
+})
+
+test('stale proof is retried from fresh inputs and push reaches only current leases', async () => {
+  const { client, api, state, db } = create()
+  const actor = await client('you')
+  const { lease } = await api('session', 'fixture-kim')
+  const { hash } = await import('./tools.mjs')
+  const digest = hash(lease)
+  const sent = []
+  let closed = 0
+  state.getWebSockets = () => [
+    {
+      send: (text) => sent.push(text),
+      close: () => closed++,
+      deserializeAttachment: () => ({
+        account: 'kim',
+        digest,
+        expires: Date.now() + 10000,
+        push: true,
+      }),
+    },
+  ]
+  const { revision } = await actor.sync()
+  const start = new Date(Date.now() - 120000).toISOString()
+  const timer = (
+    await actor.cmd([
+      'startTimer',
+      { description: 'Lecture', projectId: 'subject-6', tagIds: [] },
+      start,
+    ])
+  ).result.timer
+  const stale = await actor.cmd(['getWrappedTrophies', '2026-W52', revision])
+  assert.equal(stale.status, 200)
+  assert.equal(stale.stale, true)
+  assert.equal(stale.revision, revision + 1)
+  assert.equal(db.prepare('SELECT revision FROM control').first().revision, revision + 1)
+  assert.equal(
+    (
+      await actor.cmd([
+        'stopTimer',
+        new Date().toISOString(),
+        { login: 'you', timerId: timer.id },
+        null,
+        { originalStart: start },
+      ])
+    ).status,
+    200,
+  )
+  const [first, second] = sent.map(JSON.parse)
+  assert.equal(first.event, 'timers')
+  assert.equal(second.event, 'history')
+  assert.equal(first.revision + 1, second.revision)
+  assert.equal(second.files.find((f) => f[0].startsWith('entries/'))[2].add[0].id, timer.id)
+  assert.ok(second.files.every(([key]) => /^(entries|timers)\//.test(key)))
+  await actor.cmd(['setProjectFavorite', 'subject-0', true])
+  assert.equal(sent.at(-1), 'settings')
+  await api('logout', lease)
+  await actor.cmd([
+    'startTimer',
+    { description: 'private', projectId: 'subject-6', tagIds: [] },
+    start,
+  ])
+  assert.equal(closed, 1)
+  assert.equal(sent.length, 3)
+})
+
+test('a later history group conflicts with a concurrent edit and recovers without refetching completed groups', async (t) => {
+  const { client, api } = create()
+  const actor = await client('you')
+  const { cloudAdapter } = await bundle('src/features/data/cloud.ts', { MODE: 'study-d1' })
+  let conflict = 0,
+    calls = 0
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.ok(url.startsWith(base + '/api/'))
+    const body = JSON.parse(init.body)
+    const path = url.split('/api/')[1]
+    if (path === 'history' && ++calls === 2) {
+      const target = body.keys.find(([key]) => snapshot.files[key]?.length)?.[0]
+      const e = snapshot.files[target][0]
+      const updated = await actor.cmd([
+        'saveEntry',
+        { ...e, description: 'Concurrent change' },
+        e.start,
+      ])
+      assert.equal(updated.status, 200)
+    }
+    const result = await api(path, init.headers.Authorization.slice(7), body)
+    if (result.status === 409) conflict++
+    return Response.json(result, { status: result.status })
+  })
+  const adapter = cloudAdapter({
+    mode: 'github',
+    token: 'fixture-you',
+    repo: 'synthetic/study',
+    branch: 'main',
+  })
+  await adapter.init()
+  const history = await adapter.listStudyHistory()
+  assert.equal(conflict, 1)
+  const sourceIds = Object.entries(snapshot.files)
+    .filter(([path]) => path.startsWith('entries/'))
+    .flatMap(([, rows]) => rows.map((e) => e.id))
+    .sort()
+  assert.equal(history.entries.length, sourceIds.length)
+  assert.ok(
+    history.entries
+      .map((e) => e.id)
+      .sort()
+      .every((id, i) => sourceIds[i] === id),
+  )
+  assert.equal(history.entries.filter((e) => e.description === 'Concurrent change').length, 1)
+  assert.ok(calls <= 6)
+})
+
+test('frozen active timers keep their IDs through activation, old receipt retry and reverse export', async (t) => {
+  const instant = Date.UTC(2026, 11, 30, 0, 20)
+  t.mock.method(Date, 'now', () => instant)
+  const source = synthetic(10, 45, 1, instant - 3600000)
+  const sam = source.files['timers/sam.json']
+  const kim = source.files['timers/kim.json']
+  const { client, db } = create(importSql(source))
+  const actor = await client('sam')
+  const end = new Date(instant - 1000).toISOString()
+  const operation = randomUUID()
+  const stop = [
+    'stopTimer',
+    end,
+    { timerId: sam.id, login: 'sam' },
+    null,
+    { originalStart: sam.start, observedVersion: 'old-git-version' },
+  ]
+  const first = await actor.cmd(stop, operation)
+  assert.equal(first.status, 200)
+  assert.equal(first.result.id, sam.id)
+  assert.equal(first.result.start, sam.start)
+  assert.equal(first.result.end, end)
+  db.raw.exec('DELETE FROM receipts')
+  const retry = await actor.cmd(stop, operation)
+  assert.deepEqual(retry.result, first.result)
+  db.raw.exec("UPDATE control SET phase='locked'")
+  const frozen = await extract(db)
+  const history = Object.entries(frozen.files)
+    .filter(([key]) => key.startsWith('entries/'))
+    .flatMap(([, rows]) => rows)
+  assert.equal(history.filter((row) => row.id === sam.id).length, 1)
+  assert.deepEqual(frozen.files['timers/kim.json'], kim)
+  assert.deepEqual(frozen.files['wrapped/awards.json'], source.files['wrapped/awards.json'])
+  const rebuilt = database()
+  rebuilt.raw.exec(importSql(frozen))
+  await verify(rebuilt, frozen, true)
 })
 
 test('one atomic stop, dropped reply, race, stale click, interrupted SQL and retry', async () => {

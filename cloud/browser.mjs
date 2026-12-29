@@ -22,7 +22,11 @@ async function check(engine, mobile) {
       if (!req.url().startsWith(base + '/') && !/^(data|blob):/.test(req.url()))
         failures.push('foreign origin')
     })
-    page.on('websocket', (ws) => ws.on('framereceived', (m) => frames.push(m.payload)))
+    page.on('websocket', (ws) =>
+      ws.on('framereceived', (m) =>
+        frames.push(m.payload.startsWith('{') ? JSON.parse(m.payload).event : m.payload),
+      ),
+    )
     page.on('response', (r) => {
       const path = new URL(r.url()).pathname
       if (path.startsWith('/api/')) {

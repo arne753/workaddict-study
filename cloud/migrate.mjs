@@ -1,13 +1,36 @@
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { database, importSql, verify, extract, ensure, hash } from './tools.mjs'
-import { protectMirror, capture, rollbackTree, seal, open, save, parseRecord } from './recovery.mjs'
+import {
+  database,
+  importSql,
+  importBudget,
+  fitsBudget,
+  verify,
+  extract,
+  ensure,
+  hash,
+} from './tools.mjs'
+import {
+  gateSql,
+  admissionCheck,
+  trialCheck,
+  protectMirror,
+  capture,
+  rollbackTree,
+  seal,
+  open,
+  save,
+  parseRecord,
+} from './recovery.mjs'
 
 const [command, ...args] = process.argv.slice(2)
 const readJson = (file) => parseRecord(readFileSync(file, 'utf8'))
 const db = database()
 async function main() {
   switch (command) {
+    case 'gate':
+      save(args[1], gateSql(readJson(args[0])))
+      break
     case 'key':
       save(args[0], randomBytes(32))
       break
@@ -38,6 +61,14 @@ async function main() {
       await verify(db, snapshot, true)
       save(args[3] + '.json', JSON.stringify(snapshot))
       save(args[3] + '.sql', sql)
+      save(args[3] + '.budget.json', JSON.stringify(importBudget(db)))
+      break
+    }
+    case 'budget': {
+      const expected = readJson(args[0])
+      db.raw.exec(importSql(expected))
+      await verify(db, expected, true)
+      fitsBudget(importBudget(db), readJson(args[1]))
       break
     }
     case 'verify':
@@ -46,18 +77,31 @@ async function main() {
       await verify(db, snapshot, true)
       if (args[2]) {
         const { repo, branch, repo_id, synthetic } = snapshot.binding
+        if (!synthetic)
+          ensure(
+            db.prepare('SELECT 1 FROM control WHERE ' + admissionCheck).first(),
+            'incomplete authentication',
+          )
         const scope = hash(JSON.stringify([repo.toLowerCase(), branch]))
         const source = hash(JSON.stringify(snapshot))
         save(args[2] + '.scope', scope)
+        const guard =
+          `singleton=1 AND source_hash='${source}' AND repo_id=${repo_id} AND synthetic=${Number(synthetic)}` +
+          (synthetic ? '' : ' AND ' + admissionCheck)
+        const update = (phase, where) =>
+          `UPDATE control SET phase='${phase}', revision=revision+1 WHERE ${guard} AND ${where};\n`
+        const locked = "revision=1 AND phase='locked'"
+        if (!synthetic)
+          save(
+            args[2] + '.trial.sql',
+            update(
+              'trial',
+              locked + ' AND NOT EXISTS(SELECT 1 FROM admission WHERE tested IS NOT NULL)',
+            ),
+          )
         save(
           args[2] + '.activate.sql',
-          "UPDATE control SET phase='live', revision=revision+1 WHERE singleton=1 AND revision=1 AND phase='locked' AND source_hash='" +
-            source +
-            "' AND repo_id=" +
-            repo_id +
-            ' AND synthetic=' +
-            Number(synthetic) +
-            ';\n',
+          update('live', synthetic ? locked : "revision=2 AND phase='trial' AND " + trialCheck),
         )
       }
       break

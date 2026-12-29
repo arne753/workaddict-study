@@ -50,6 +50,24 @@ function version(part: Part) {
 export class Catalog {
   readonly verified = new Set<string>()
   private cold?: ColdMonths
+  // Bound memory independently of the size of the archive. One cold browser
+  // can populate recent months for other devices without rewriting SQLite.
+  private recent = new Map<string, { version: string; rows: TimeEntry[]; size: number }>()
+  private size = 0
+  private remember(path: string, version: string, rows: TimeEntry[]) {
+    if (this.cold?.eligible(path, version)) return
+    const size = json(rows).length
+    if (size > 150000) return
+    const previous = this.recent.get(path)
+    if (previous) this.size -= previous.size
+    this.size += size
+    this.recent.set(path, { version, rows, size })
+    while (this.size > 5000000 || this.recent.size > 480) {
+      const oldest = this.recent.keys().next().value!
+      this.size -= this.recent.get(oldest)!.size
+      this.recent.delete(oldest)
+    }
+  }
   constructor(sql?: LocalSql) {
     if (sql) this.cold = new ColdMonths(sql)
   }
@@ -123,6 +141,10 @@ export class Catalog {
     const batch = remaining.slice(0, 40)
     const versions = new Map(batch.map((path) => [path, version(this.docs.get(path)!.part)]))
     const cached = (await this.cold?.read(versions)) ?? new Map<string, TimeEntry[]>()
+    for (const [path, v] of versions) {
+      const hit = this.recent.get(path)
+      if (hit?.version === v) cached.set(path, hit.rows)
+    }
     const missing = batch.filter((path) => !cached.has(path))
     const rows = missing.length
       ? (
@@ -154,8 +176,10 @@ export class Catalog {
         break
       }
       entries.push(...part)
-      if (this.cold && !offset && !cached.has(path))
-        writes.push(this.cold.save(path, versions.get(path)!, part))
+      if (!offset && !cached.has(path)) {
+        this.remember(path, versions.get(path)!, part)
+        if (this.cold) writes.push(this.cold.save(path, versions.get(path)!, part))
+      }
       if (path === batch.at(-1) && remaining.length > batch.length)
         next = [path, Number.MAX_SAFE_INTEGER]
     }
@@ -169,6 +193,31 @@ export class Catalog {
 export class Transaction implements FileStore {
   readonly files = new Map<string, string>()
   readonly pending = new Map<string, unknown>()
+  readonly stream: [string, string | null, unknown][] = []
+  // Encode the smallest contiguous replacement in a changed month. The
+  // client may apply it only to the exact preceding version and revision.
+  private splice(path: string, before: TimeEntry[], after: TimeEntry[]) {
+    const old = this.catalog.docs.get(path)?.part
+    let first = 0,
+      tail = 0
+    while (
+      first < before.length &&
+      first < after.length &&
+      json(before[first]) === json(after[first])
+    )
+      first++
+    while (
+      tail < Math.min(before.length, after.length) - first &&
+      json(before.at(-tail - 1)) === json(after.at(-tail - 1))
+    )
+      tail++
+    return {
+      base: old && old.extra !== null ? version(old) : null,
+      first,
+      remove: before.length - first - tail,
+      add: after.slice(first, after.length - tail),
+    }
+  }
   readonly loaded = new Map<string, unknown>()
   constructor(
     readonly db: DB,
@@ -280,11 +329,20 @@ export class Transaction implements FileStore {
               ),
             ),
           )
+        this.stream.push([
+          path,
+          next === undefined ? null : String(header.args[2]),
+          this.splice(path, (previous ?? []) as TimeEntry[], entries),
+        ])
         updates.push(
           ...rows,
           ...weekChanges(path, (previous ?? []) as TimeEntry[], entries, zone, oldZone),
         )
-      } else updates.push(...rows)
+      } else {
+        if (path.startsWith('timers/'))
+          this.stream.push([path, next === undefined ? null : String(catalog.revision + 1), next])
+        updates.push(...rows)
+      }
     }
     if (!updates.length) return false
     // A failed guard violates CHECK(revision>0), rolling back the whole D1 batch.

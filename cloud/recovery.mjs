@@ -4,9 +4,57 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ensure, database, bundle, importSql } from './tools.mjs'
+import { ensure, database, bundle, importSql, schema } from './tools.mjs'
 const { kind } = await bundle('cloud/src/records.ts')
 
+export function gateSql({ binding, people, ownerId, memberId }) {
+  ensure(
+    binding.synthetic === 0 &&
+      binding.service === 'https://workaddict-study-data.arne753.workers.dev' &&
+      binding.app === 'https://arne753.github.io' &&
+      Number.isSafeInteger(binding.repo_id) &&
+      binding.repo_id > 0 &&
+      typeof binding.branch === 'string' &&
+      /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,127}$/.test(binding.branch),
+    'wrong production scope',
+  )
+  ensure(ownerId !== memberId, 'independent accounts required')
+  const workspace = binding.repo_id + ':' + binding.branch
+  const rows = [
+    ['owner', ownerId],
+    ['member', memberId],
+  ].map(([slot, account]) => {
+    ensure(
+      typeof account === 'string' &&
+        /^[1-9]\d*$/.test(account) &&
+        Number.isSafeInteger(Number(account)),
+      'bad account',
+    )
+    const matches = people.filter((p) => p.account === account)
+    ensure(
+      matches.length === 1 &&
+        matches[0].enabled === true &&
+        matches[0].admin === (slot === 'owner'),
+      'incorrect access',
+    )
+    return "('" + slot + "','" + account + "','" + workspace + "')"
+  })
+  return schema + '\nINSERT INTO admission(slot,account,workspace) VALUES ' + rows.join(',') + ';\n'
+}
+// This predicate runs inside the final UPDATE, so a failed preflight never
+// enables a live target. The two identities must still match the imported roster.
+export const admissionCheck = `EXISTS (
+ SELECT 1 FROM admission AS a JOIN people AS p ON a.account=p.account
+ JOIN admission AS b ON a.workspace=b.workspace JOIN people AS q ON b.account=q.account
+ WHERE a.slot='owner' AND p.enabled=1 AND p.admin=1 AND b.slot='member' AND q.enabled=1 AND q.admin=0
+ AND a.workspace=control.repo_id||':'||control.branch AND a.account<>b.account
+ AND a.checked BETWEEN unixepoch()*1000-86400000 AND unixepoch()*1000+1000
+ AND b.checked BETWEEN a.checked AND unixepoch()*1000+1000)`
+export const trialCheck = `EXISTS (
+ SELECT 1 FROM admission a JOIN admission b ON a.workspace=b.workspace
+ WHERE a.slot='owner' AND b.slot='member' AND a.tested>=a.checked AND b.tested>=b.checked
+ AND a.tested BETWEEN unixepoch()*1000-3600000 AND unixepoch()*1000+1000
+ AND b.tested BETWEEN a.tested AND unixepoch()*1000+1000)`
 const format = Buffer.from('workaddict-backup-v1\n')
 export function seal(bytes, key) {
   const iv = randomBytes(12)
@@ -94,6 +142,69 @@ export function checkMessageBinding(db, binding) {
     'wrong messaging origin',
   )
 }
+// The operator inventories device journals and accepted operations separately
+// from the frozen tree. A missing device or an unknown outcome is a hard stop.
+export function reconcileStops(files, drain) {
+  ensure(
+    drain?.gitReadOnly === true &&
+      drain.legacyIngressClosed === true &&
+      drain.messagesFrozen === true &&
+      drain.unresolvedDevices === 0 &&
+      drain.pendingWrites === 0 &&
+      drain.pendingAlarms === 0 &&
+      Array.isArray(drain.running) &&
+      Array.isArray(drain.completed),
+    'unresolved write fence',
+  )
+  const live = new Map()
+  const saved = new Map()
+  for (const [path, data] of Object.entries(files)) {
+    if (kind(path) === 'timers' && data) {
+      ensure(
+        !live.has(data.id) && path === 'timers/' + data.login + '.json',
+        'wrong timer identity',
+      )
+      live.set(data.id, data)
+    }
+    if (kind(path) === 'sessions')
+      for (const entry of data) {
+        ensure(!saved.has(entry.id), 'duplicate entry')
+        saved.set(entry.id, entry)
+      }
+  }
+  for (const [id] of live) ensure(!saved.has(id), 'running and saved')
+  for (const timer of drain.running) {
+    const row = live.get(timer.id)
+    ensure(
+      row &&
+        row.login === timer.login &&
+        row.start === timer.start &&
+        row.projectId === timer.projectId &&
+        row.description === timer.description,
+      'timer changed',
+    )
+    live.delete(timer.id)
+  }
+  ensure(!live.size, 'unaccounted running timer')
+  const operations = new Set()
+  for (const stop of drain.completed) {
+    const row = saved.get(stop.timerId)
+    ensure(
+      typeof stop.operation === 'string' &&
+        stop.operation.length > 0 &&
+        !operations.has(stop.operation) &&
+        row &&
+        row.login === stop.login &&
+        row.start === stop.start &&
+        row.end === stop.end &&
+        row.projectId === stop.projectId &&
+        row.description === stop.description &&
+        (row.stoppedBy ?? null) === (stop.stoppedBy ?? null),
+      'unreconciled stop',
+    )
+    operations.add(stop.operation)
+  }
+}
 export function capture(source, manifest, messageDump) {
   const { binding, people, head } = manifest
   ensure(/^[0-9a-f]{40}$/.test(head) && typeof binding.branch === 'string', 'frozen head required')
@@ -124,6 +235,7 @@ export function capture(source, manifest, messageDump) {
       files[path] = data
     }
   }
+  reconcileStops(files, manifest.drain)
   const db = database()
   db.raw.exec(messageDump)
   checkMessageBinding(db, binding)

@@ -1,5 +1,9 @@
 # Workaddict Study: external reviewer log
 
+## 2026-12-29 · Exam-day and conflict follow-up
+
+The owner approved the hosted lab UI. The follow-up changes the transport, offline safeguards and test coverage. The first PR build passed [CI](https://github.com/arne753/workaddict-study/actions/runs/52591332792) on `693c6bf`. A stale background Wrapped confirmation could return 409 during concurrent work. The server now declines the stale confirmation without changing the ledger. A separate cold-history race deliberately forces a conflict on page two and verifies the recovered ID set. Timer and entry changes now reach validated socket leases directly, with resync for missed revisions. The [capacity report](docs/cloudflare-study.md#twelve-hour-exam-day) covers two devices per member. The owner requested controlled real acceptance after authorization using the existing GitHub App. Browser tests use an intercepted HTTP redirect and mocked helper, with state and PKCE checks. The independent review found a callback interception issue and a trial lease boundary. The harness now catches HTTP redirects and trial credentials cannot access sockets or authorize live requests. CLI regression tests deny expired, mismatched and out-of-order proofs. The production trial requires two real account checks. The final checks passed with 573 focused application tests, 16 offline migration and API tests and the mocked browser sign-in. Independent follow-up cleared the legacy drain and quota changes. Each of the four hosted D1 runs matched the original stop time and returned no HTTP errors. No real D1 OAuth result is claimed.
+
 ## 2026-12-29 · Cloudflare migration candidate
 
 - Branch `codex/d1-study` based on `a1df02f`. [Design and measurements](docs/cloudflare-study.md) and [cutover checklist](DEPLOYMENT.md#cloudflare-d1-cutover). All evidence here concerns synthetic data.

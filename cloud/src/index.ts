@@ -31,9 +31,10 @@ interface State {
   getWebSockets(tag?: string): WebSocket[]
   waitUntil(task: Promise<unknown>): void
 }
+type Connection = { expires: number; account: string; digest: string; push: boolean }
 type Socket = WebSocket & {
-  serializeAttachment(data: number): void
-  deserializeAttachment(): number
+  serializeAttachment(data: Connection): void
+  deserializeAttachment(): Connection | number
 }
 declare const WebSocketPair: new () => [WebSocket, Socket]
 
@@ -42,7 +43,8 @@ const production = 'https://workaddict-study-data.arne753.workers.dev'
 function bound(c: Control, env: Env) {
   return (
     c &&
-    c.phase === 'live' &&
+    (c.phase === 'live' ||
+      (env.MODE === 'production' && c.phase === 'trial' && c.revision === 2)) &&
     c.service === env.SERVICE &&
     c.app === env.APP &&
     ((env.MODE === 'sandbox' &&
@@ -64,9 +66,14 @@ const hex = (bytes: ArrayBuffer) =>
 const sha = async (s: string) =>
   hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
 const ttl = 30 * 60 * 1000
+// A credential issued during a read-only trial can never authorize live access,
+// even if the App exchange completes concurrently with activation.
+const leaseDigest = (control: Control, lease: string) =>
+  sha(control.phase === 'trial' ? 'trial:' + lease : lease)
+
 async function signIn(env: Env, control: Control, token: string) {
   let account: string
-  if (control.synthetic) {
+  if (control.synthetic === 1) {
     // Public, disposable fixtures. No outbound calls or real credentials.
     const match = /^fixture-(you|sam|kim|alex)$/.exec(token)
     if (!match) return reject(401, 'auth')
@@ -82,9 +89,11 @@ async function signIn(env: Env, control: Control, token: string) {
     .bind(account)
     .first<{ login: string }>()
   if (!person) return reject(403, 'notFound')
+  if (control.phase === 'trial' && !(await trialAccess(env.DB, account)))
+    return reject(503, 'unavailable')
   const lease = hex(crypto.getRandomValues(new Uint8Array(32)).buffer)
   await env.DB.prepare('INSERT INTO leases VALUES(?,?,?)')
-    .bind(await sha(lease), account, Date.now() + ttl)
+    .bind(await leaseDigest(control, lease), account, Date.now() + ttl)
     .run()
   return reply(200, {
     lease,
@@ -94,6 +103,63 @@ async function signIn(env: Env, control: Control, token: string) {
     branch: control.branch,
     id: control.repo_id,
   })
+}
+
+// Pre-cutover authentication only. An empty target can record two named
+// identities in order. Never issue a lease, return records, or accept a fixture.
+async function admission(request: Request, env: Env, token: string, db: DB) {
+  if (
+    env.MODE !== 'production' ||
+    env.APP !== 'https://arne753.github.io' ||
+    env.SERVICE !== production ||
+    !env.EXPECTED_WORKSPACE ||
+    !env.IDENTITY ||
+    request.method !== 'POST'
+  )
+    return reject(403, 'forbidden')
+  if (!/^ghu_[a-zA-Z0-9_]{20,250}$/.test(token)) return reject(401, 'auth')
+  const body = await input(request, 512)
+  const slot = body?.slot
+  if (slot !== 'owner' && slot !== 'member') return reject(400, 'invalid')
+  const id = await env.IDENTITY.verify(token)
+  if (!id) return reject(401, 'auth')
+  const now = Date.now()
+  const accepted = await db
+    .prepare(
+      `UPDATE admission SET checked=?
+    WHERE slot=? AND account=? AND workspace=? AND NOT EXISTS(SELECT 1 FROM control)
+    AND (slot='owner' OR EXISTS(SELECT 1 FROM admission AS prior
+      WHERE prior.slot='owner' AND prior.checked BETWEEN ? AND ? AND prior.workspace=?))
+    RETURNING slot`,
+    )
+    .bind(
+      now,
+      slot,
+      String(id),
+      env.EXPECTED_WORKSPACE,
+      now - 86400000,
+      now,
+      env.EXPECTED_WORKSPACE,
+    )
+    .first()
+  return accepted ? reply(200, { slot }) : reject(403, 'forbidden')
+}
+
+// Trial leases can only read the migrated manifest and history. The second
+// participant cannot sign in until the owner actually synchronizes.
+async function trialAccess(db: DB, account: string) {
+  return db
+    .prepare(
+      `SELECT 1 FROM admission a JOIN control c
+    ON a.workspace=c.repo_id||':'||c.branch JOIN people p ON p.account=a.account
+    WHERE a.account=? AND p.enabled=1 AND c.phase='trial' AND c.revision=2
+    AND a.checked BETWEEN unixepoch()*1000-86400000 AND unixepoch()*1000+1000
+    AND ((a.slot='owner' AND p.admin=1) OR (a.slot='member' AND p.admin=0 AND EXISTS(
+      SELECT 1 FROM admission b WHERE b.slot='owner' AND b.workspace=a.workspace
+      AND b.tested BETWEEN unixepoch()*1000-3600000 AND unixepoch()*1000+1000)))`,
+    )
+    .bind(account)
+    .first()
 }
 
 export class StudySpace {
@@ -134,10 +200,53 @@ export class StudySpace {
   private notify(event: string, tag?: string) {
     for (const ws of this.state.getWebSockets(tag) as Socket[]) {
       try {
-        if (ws.deserializeAttachment() <= Date.now()) ws.close(1000)
+        const auth = ws.deserializeAttachment()
+        if (typeof auth === 'number' || auth.expires <= Date.now()) ws.close(1000)
         else ws.send(event)
       } catch {
         /* a reconnect always reads fresh state */
+      }
+    }
+  }
+  private async publish(db: DB, event: string, tx: Transaction, revision: number) {
+    // Older clients receive only invalidations. Only public calendar history
+    // and timer files can use the push protocol. Never send message bodies,
+    // settings or private preferences in a WebSocket payload.
+    if (event === 'settings') return this.notify(event)
+    const sockets = this.state.getWebSockets() as Socket[]
+    if (!sockets.length) return
+    const packet = json({ event, revision, files: tx.stream })
+    if (packet.length > 64000) return this.notify(event)
+    const recipients = new Map<Socket, Connection>()
+    for (const ws of sockets) {
+      try {
+        const auth = ws.deserializeAttachment()
+        if (typeof auth === 'number' || auth.expires <= Date.now()) ws.close(1000)
+        else if (!auth.push) ws.send(event)
+        else recipients.set(ws, auth)
+      } catch {
+        /* already disconnected */
+      }
+    }
+    if (!recipients.size) return
+    // Re-check the actual socket leases and enabled identities after commit.
+    const digests = [...new Set([...recipients.values()].map(({ digest }) => digest))]
+    const { results } = await db
+      .prepare(
+        `SELECT l.digest,l.account FROM leases l JOIN people p ON p.account=l.account
+      WHERE p.enabled=1 AND l.expires>? AND l.digest IN (SELECT value FROM json_each(?))
+      AND EXISTS(SELECT 1 FROM control WHERE singleton=1 AND phase='live' AND revision=?)`,
+      )
+      .bind(Date.now(), json(digests), revision)
+      .all<{ digest: string; account: string }>()
+    const active = new Map(results.map((l) => [l.digest, l.account]))
+    for (const [socket, auth] of recipients) {
+      try {
+        if (active.get(auth.digest) === auth.account && auth.expires > Date.now())
+          socket.send(packet)
+        else socket.close(1000)
+      } catch {
+        /* disconnected, reconcile on reconnect */
       }
     }
   }
@@ -154,9 +263,10 @@ export class StudySpace {
   private async route(request: Request, db: DB): Promise<Response> {
     const path = new URL(request.url).pathname
     const control = await db.prepare('SELECT * FROM control WHERE singleton=1').first<Control>()
-    if (!control || !bound(control, this.env)) return reject(503, 'unavailable')
     const authorization = request.headers.get('Authorization') ?? ''
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
+    if (path === '/api/acceptance' && !control) return admission(request, this.env, token, db)
+    if (!control || !bound(control, this.env)) return reject(503, 'unavailable')
     if (path === '/api/session' && request.method === 'POST')
       return signIn({ ...this.env, DB: db }, control, token)
     const socket =
@@ -165,7 +275,7 @@ export class StudySpace {
       ? request.headers.get('Sec-WebSocket-Protocol')?.split(',')[1]?.trim()
       : token
     if (!lease || !/^[a-f0-9]{64}$/.test(lease)) return reject(401, 'auth')
-    const digest = await sha(lease)
+    const digest = await leaseDigest(control, lease)
     const user = await db
       .prepare(
         `SELECT p.login,p.account,l.expires FROM leases l JOIN people p ON l.account=p.account
@@ -174,14 +284,22 @@ export class StudySpace {
       .bind(digest, Date.now())
       .first<{ login: string; account: string; expires: number }>()
     if (!user) return reject(401, 'auth')
+    if (
+      control.phase === 'trial' &&
+      (!(await trialAccess(db, user.account)) ||
+        !['/api/sync', '/api/history', '/api/logout'].includes(path))
+    )
+      return reject(503, 'unavailable')
     if (socket) {
       const [client, server] = new WebSocketPair()
       this.state.acceptWebSocket(server, [user.account])
-      server.serializeAttachment(user.expires)
+      const push =
+        request.headers.get('Sec-WebSocket-Protocol')?.split(',')[0]?.trim() === 'study-v2'
+      server.serializeAttachment({ account: user.account, expires: user.expires, digest, push })
       return new Response(null, {
         status: 101,
         webSocket: client,
-        headers: { 'Sec-WebSocket-Protocol': 'study-v1' },
+        headers: { 'Sec-WebSocket-Protocol': push ? 'study-v2' : 'study-v1' },
       } as ResponseInit)
     }
     if (path === '/api/logout' && request.method === 'POST') {
@@ -228,7 +346,18 @@ export class StudySpace {
               admin,
             }))
           : undefined
-      return reply(200, { ...this.catalog.sync(since, user.login), people })
+      const data = { ...this.catalog.sync(since, user.login), people }
+      if (control.phase === 'trial' && since === 0) {
+        await db
+          .prepare(
+            `UPDATE admission SET tested=? WHERE account=?
+          AND (tested IS NULL OR tested<unixepoch()*1000-3600000)
+          AND EXISTS(SELECT 1 FROM control WHERE phase='trial' AND revision=2)`,
+          )
+          .bind(Date.now(), user.account)
+          .run()
+      }
+      return reply(200, data)
     }
     if (path === '/api/history') {
       return reply(
@@ -244,7 +373,10 @@ export class StudySpace {
     const { operation, cmd } = body
     check(typeof operation === 'string' && /^[a-f0-9-]{36}$/.test(operation) && Array.isArray(cmd))
     if (cmd[0] === 'getWrappedTrophies') {
-      if (cmd[2] !== control.revision) conflict()
+      // Concurrent activity can make an otherwise valid confirmation stale.
+      // Return the new revision without confirming or writing against old inputs.
+      if (cmd[2] !== control.revision)
+        return reply(200, { stale: true, revision: control.revision })
       if (this.catalog.verified.has(cmd[1]))
         return reply(200, { result: null, revision: control.revision })
     }
@@ -276,13 +408,13 @@ export class StudySpace {
     }
     if (changed) {
       const paths = [...tx.pending.keys()]
-      this.notify(
-        paths.every((p) => p.startsWith('timers/'))
-          ? 'timers'
-          : paths.every((p) => /^(entries|timers)\//.test(p))
-            ? 'history'
-            : 'settings',
-      )
+      const event = paths.every((p) => p.startsWith('timers/'))
+        ? 'timers'
+        : paths.every((p) => /^(entries|timers)\//.test(p))
+          ? 'history'
+          : 'settings'
+      // The write is already durable. Notification failure cannot reject it.
+      await this.publish(db, event, tx, control.revision + 1).catch(() => this.notify(event))
     }
     return reply(200, { result, revision: control.revision + Number(changed) })
   }
@@ -307,7 +439,7 @@ export default {
       'X-Content-Type-Options': 'nosniff',
     })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-    const login = url.pathname === '/api/session'
+    const login = url.pathname === '/api/session' || url.pathname === '/api/acceptance'
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
     // Bound forged lease traffic even when every request supplies a new random digest.
     if (!(await env.NETWORK.limit({ key: ip })).success)
@@ -327,7 +459,7 @@ export default {
   },
   async scheduled(_event: unknown, env: Env) {
     const c = await env.DB.prepare('SELECT * FROM control WHERE singleton=1').first<Control>()
-    if (!c || !bound(c, env)) return
+    if (!c || !bound(c, env) || c.phase !== 'live') return
     const now = Date.now()
     await cleanup(env, now)
     await env.DB.batch(

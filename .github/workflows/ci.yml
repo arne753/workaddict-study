@@ -62,6 +62,7 @@ jobs:
 
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node cloud/accept-auth.mjs --mock
       - name: Build credential-free app
         run: npm run build
       - name: Verify mobile app geometry and navigation

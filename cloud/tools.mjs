@@ -80,6 +80,7 @@ function* statements(snapshot) {
     binding &&
       Number.isSafeInteger(binding.repo_id) &&
       binding.repo_id > 0 &&
+      [0, 1].includes(binding.synthetic) &&
       binding.branch &&
       binding.repo &&
       binding.service.startsWith('https://') &&
@@ -109,7 +110,7 @@ function* statements(snapshot) {
   for (const { account, login, admin, enabled, ...extra } of people) {
     ensure(
       typeof account === 'string' &&
-        (binding.synthetic || /^[1-9]\d*$/.test(account)) &&
+        (binding.synthetic === 1 || /^[1-9]\d*$/.test(account)) &&
         /^[a-z0-9][a-z0-9-]{0,38}$/i.test(login) &&
         typeof admin === 'boolean' &&
         typeof enabled === 'boolean',
@@ -181,6 +182,57 @@ const allowed = new Set([
   'messages',
   'archives',
 ])
+// Conservative single-pass allowance. Count each table row and each index
+// entry, including implicit indexes. Round up for metadata and control changes.
+// Re-check actual account counters before any retry or separate bulk operation.
+export function importBudget(db) {
+  let records = 0,
+    indexed = 0
+  for (const name of allowed) {
+    const count = db.prepare('SELECT count(*) n FROM ' + name).first().n
+    const indexes = db.prepare('PRAGMA index_list(' + name + ')').all().results.length
+    records += count
+    indexed += count * (1 + indexes)
+  }
+  const bytes =
+    db.prepare('PRAGMA page_count').first().page_count *
+    db.prepare('PRAGMA page_size').first().page_size
+  return {
+    bytes: Math.ceil(bytes * 1.25),
+    reads: records * 20 + 1000,
+    writes: Math.ceil(indexed * 1.25) + 500,
+  }
+}
+export function fitsBudget(needed, usage, now = Date.now()) {
+  const observed = Date.parse(usage?.observedAt)
+  ensure(
+    Number.isFinite(observed) &&
+      observed <= now &&
+      now - observed <= 900000 &&
+      Math.floor(observed / 86400000) === Math.floor(now / 86400000),
+    'stale quota reading',
+  )
+  for (const [name, limit] of Object.entries({
+    workers: 100000,
+    reads: 5000000,
+    writes: 100000,
+    objects: 100000,
+    seconds: 13000,
+    objectReads: 5000000,
+    objectWrites: 100000,
+    bytes: 5000000000,
+  })) {
+    const used = usage.used?.[name],
+      reserve = usage.reserve?.[name]
+    ensure(
+      Number.isFinite(used) && used >= 0 && Number.isFinite(reserve) && reserve > 0,
+      'missing quota',
+    )
+    ensure(used + reserve + (needed[name] ?? 0) <= limit, 'insufficient quota')
+  }
+  ensure(needed.bytes <= 500000000, 'target exceeds free storage')
+}
+
 export function importSql(snapshot) {
   const out = [schema]
   for (const { sql, args } of statements(snapshot)) {

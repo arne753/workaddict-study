@@ -46,7 +46,7 @@ simple = { limit = 60, period = 60 }
 [[ratelimits]]
 name = "NETWORK"
 namespace_id = "17172064"
-simple = { limit = 1800, period = 60 }
+simple = { limit = 6000, period = 60 }
 
 [triggers]
 crons = ["17 */6 * * *"]

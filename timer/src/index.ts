@@ -31,6 +31,7 @@ export interface Storage {
 export interface Env {
   WORKSPACES: string
   STOP_KEY: string
+  DRAIN_ONLY?: string
   INGRESS: { limit(input: { key: string }): Promise<{ success: boolean }> }
   STOPS: { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
 }
@@ -135,6 +136,10 @@ export class TimerStop {
     try {
       const current = await this.storage.get('operation')
       if (current) return reply(current.status === 'accepted' ? 202 : 200, current.status)
+      // During an approved cutover, allow authenticated receipt retries
+      // and existing alarms, but never accept a new background Git writer.
+      // A retryable response keeps the original stop journal on its device.
+      if (this.env.DRAIN_ONLY === '1') return reply(503)
       const job = await req.json() as Job
       const { adapter, target } = await authorized(job)
       const version = await adapter.observeTimerStop(target)

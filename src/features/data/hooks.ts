@@ -58,7 +58,7 @@ export const keys = {
 }
 
 export const TIMER_POLL_MS = 8_000
-const HISTORY_POLL_MS = cloudOrigin ? 120_000 : 30_000
+const HISTORY_POLL_MS = cloudOrigin ? 600_000 : 30_000
 
 export function livePollInterval(failureCount: number, error: unknown, interval: number) {
   const reset = error instanceof StorageError ? error.resetAt?.getTime() : undefined
@@ -70,7 +70,7 @@ export function livePollInterval(failureCount: number, error: unknown, interval:
 export function useWorkspace() {
   const { adapter } = useSessionData()
   return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace(),
-    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 120_000 : 60_000) })
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 600_000 : 60_000) })
 }
 
 export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
@@ -150,7 +150,7 @@ export function useAllEntries({ enabled = true, live = false, observeSuggestions
       ? (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS)
       : false,
     refetchIntervalInBackground: false,
-    retry: live ? false : undefined,
+    retry: live ? (cloudOrigin ? (count, error) => count < 2 && error instanceof StorageError && error.kind === 'conflict' : false) : undefined,
   })
   return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch,
     historyRevision: query.data?.historyRevision, preferenceRevision: query.data?.preferenceRevision,
@@ -204,12 +204,13 @@ export function useTimers() {
       qc.setQueryData(keys.timerSync, Date.now())
       confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
       if (disappeared.length) {
-        adapter.invalidateEntrySnapshot()
+        // A D1 timer disappearance and the matching entry arrive at one revision.
+        if (!cloudOrigin) adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
       return timers
     },
-    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 120_000 : TIMER_POLL_MS),
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 600_000 : TIMER_POLL_MS),
     staleTime: TIMER_POLL_MS,
     retry: false,
     refetchIntervalInBackground: false,

@@ -109,6 +109,9 @@ export async function messagingLease(session: object) {
   if (!state) throw new StorageError('auth')
   return (await state.auth()).lease
 }
+export function cloudConnected(session: object) {
+  return sessions.get(session)?.isConnected() ?? false
+}
 export function watchCloud(adapter: StorageAdapter, client: QueryClient) {
   return adapters.get(adapter)?.watch(client)
 }
@@ -119,6 +122,7 @@ export function logoutCloud(adapter: StorageAdapter) {
 // Read-through view only. There is deliberately no public file write endpoint.
 class Projection implements FileStore {
   revision = 0
+  historyEpoch = 0
   recovery = new Set<string>()
   scope: Scope = { files: new Map(), data: new Map() }
   snapshots = new WeakMap<Map<string, string>, Scope>()
@@ -126,6 +130,10 @@ class Projection implements FileStore {
   identity?: Lease
   private renewal?: Promise<Lease>
   private connected = false
+  private pushedUntil = 0
+  isConnected() {
+    return this.connected
+  }
   private expires = 0
   private validUntil = 0
   private rosterUntil = 0
@@ -193,11 +201,13 @@ class Projection implements FileStore {
     return person
   }
   invalidate() {
+    this.pushedUntil = 0
     this.validUntil = 0
     this.generation++
   }
   async listFiles(fresh = false): Promise<Map<string, string>> {
-    if (!fresh && this.validUntil > Date.now()) return this.scope.files
+    if ((!fresh && this.validUntil > Date.now()) || this.pushedUntil > Date.now())
+      return this.scope.files
     if (!this.refresh) {
       const current = this.generation
       this.refresh = this.call<Sync>('sync', {
@@ -205,6 +215,8 @@ class Projection implements FileStore {
         roster: this.rosterUntil < Date.now(),
       })
         .then((update) => {
+          // A WebSocket delta may have overtaken this HTTP response.
+          if (update.revision < this.revision) return this.scope.files
           const { files, data } = this.scope
           if (update.recovery) this.recovery = new Set(update.recovery)
           if (update.people) {
@@ -214,6 +226,7 @@ class Projection implements FileStore {
           if (update.files.length) {
             const scope = { files: new Map(files), data: new Map(data) }
             for (const [path, version, value] of update.files) {
+              if (path.startsWith('entries/')) this.historyEpoch++
               scope.data.delete(path)
               if (version === null) scope.files.delete(path)
               else {
@@ -246,17 +259,20 @@ class Projection implements FileStore {
           queueMicrotask(() => void this.load(scope))
         }
         this.queue.get(scope)!.set(path, resolve)
-      }).catch((e) => {
-        scope.data.delete(path)
-        throw e
       })
       scope.data.set(path, promise)
     }
     const item = scope.data.get(path)
     try {
-      return ((await item) ?? null) as T | null
+      const resolved = await item
+      if (item instanceof Promise)
+        for (const view of [scope, this.scope]) {
+          if (view.data.get(path) === item) view.data.set(path, resolved)
+        }
+      return (resolved ?? null) as T | null
     } catch (error) {
-      if (scope.data.get(path) === item) scope.data.delete(path)
+      for (const view of [scope, this.scope])
+        if (view.data.get(path) === item) view.data.delete(path)
       throw error
     }
   }
@@ -296,6 +312,11 @@ class Projection implements FileStore {
             cursor ??= ['', -1]
           }
         } while (cursor)
+        // Keep completed batches for a retry if a later group conflicts.
+        for (const [path] of group) {
+          waiting.get(path!)!(parts.get(path!)!)
+          waiting.delete(path!)
+        }
       }
       if (this.cache)
         for (const [path, version] of keys) {
@@ -321,13 +342,51 @@ class Projection implements FileStore {
     throw new StorageError('forbidden')
   }
   async command<T>(cmd: unknown[], operation: string = crypto.randomUUID()): Promise<T> {
-    const response = await this.call<{ result: T; revision: number }>(
+    const response = await this.call<{ result: T; revision: number; stale?: boolean }>(
       'command',
       { cmd, operation },
       cmd[0] === 'stopTimer',
     )
     if (response.revision > this.revision) this.invalidate()
+    if (response.stale) {
+      await this.listFiles(true)
+      throw new StorageError('conflict')
+    }
     return response.result
+  }
+  private push(packet: Sync & { event: string }) {
+    if (!this.revision || packet.revision !== this.revision + 1 || !packet.files.length)
+      return false
+    const scope = { files: new Map(this.scope.files), data: new Map(this.scope.data) }
+    for (const [path, version, value] of packet.files) {
+      const previous = scope.files.get(path) ?? null
+      if (path.startsWith('entries/')) {
+        const { base, first, remove, add } = value as {
+          base: string | null
+          first: number
+          remove: number
+          add: TimeEntry[]
+        }
+        if (previous !== base) return false
+        const rows = previous === null ? [] : scope.data.get(path)
+        if (Array.isArray(rows)) {
+          if (first < 0 || remove < 0 || first + remove > rows.length) return false
+          scope.data.set(path, [...rows.slice(0, first), ...add, ...rows.slice(first + remove)])
+        } else scope.data.delete(path) // uncached month, fetch only on demand
+      } else if (path.startsWith('timers/')) scope.data.set(path, value)
+      else return false
+      if (version === null) {
+        scope.files.delete(path)
+        scope.data.delete(path)
+      } else scope.files.set(path, version)
+    }
+    if (packet.event === 'history') this.historyEpoch++
+    this.scope = scope
+    this.snapshots.set(scope.files, scope)
+    this.revision = packet.revision
+    this.validUntil = Date.now() + 15000
+    this.pushedUntil = Date.now() + 1000
+    return true
   }
   watch(client: QueryClient) {
     let ws: WebSocket | undefined,
@@ -335,11 +394,32 @@ class Projection implements FileStore {
       delay = 1000
     let retry: ReturnType<typeof setTimeout>, renew: ReturnType<typeof setTimeout>
     const update = (event: string) => {
+      if (disposed) return
+      let delivered = false
+      if (event.startsWith('{')) {
+        try {
+          const packet = JSON.parse(event)
+          if (packet.revision === this.revision) {
+            event = packet.event
+            delivered = true
+          } else {
+            delivered = this.push(packet)
+            event = delivered ? packet.event : 'settings'
+          }
+        } catch {
+          event = 'settings'
+        }
+      }
       if (event === 'messages') {
         window.dispatchEvent(new Event('study-message'))
         return
       }
-      this.invalidate()
+      if (!delivered) {
+        // A gap or a large event can overtake the initial paged fetch.
+        // Mark that read obsolete even if React Query coalesces the refresh.
+        if (event === 'history' || event === 'settings') this.historyEpoch++
+        this.invalidate()
+      }
       const keys =
         event === 'timers'
           ? ['timers']
@@ -369,7 +449,7 @@ class Projection implements FileStore {
         const { lease } = await this.auth()
         if (disposed) return
         ws = new WebSocket(cloudOrigin!.replace('https:', 'wss:') + '/api/events', [
-          'study-v1',
+          'study-v2',
           lease,
         ])
         ws.onopen = () => {
@@ -381,6 +461,7 @@ class Projection implements FileStore {
         ws.onmessage = (e) => update(e.data)
         ws.onclose = () => {
           this.connected = false
+          this.invalidate()
           reconnect()
         }
         renew = setTimeout(() => ws?.close(), Math.max(1000, this.expires - Date.now() - 45000))
@@ -389,8 +470,17 @@ class Projection implements FileStore {
       }
     }
     void connect()
+    // Some networks block upgrades. Reconcile independently of the already
+    // scheduled long poll until the socket succeeds.
+    const fallback = setInterval(() => {
+      if (!this.connected && document.visibilityState === 'visible') {
+        update('settings')
+        update('messages')
+      }
+    }, 60000)
     return () => {
       disposed = true
+      clearInterval(fallback)
       clearTimeout(retry)
       clearTimeout(renew)
       ws?.close()
@@ -415,7 +505,28 @@ export function cloudAdapter(session: Login, cache?: BlobCache): StorageAdapter 
   adapters.set(adapter, store)
   const localTrophies = adapter.getWrappedTrophies.bind(adapter)
   const confirmed = new Map<string, string>()
+  const history = adapter.listStudyHistory.bind(adapter)
+  const list = adapter.listEntries.bind(adapter)
+  const all = adapter.listAllEntries.bind(adapter)
+  async function consistent<T>(read: () => Promise<T>, fresh = false) {
+    for (let attempt = 0; ; attempt++) {
+      await store.listFiles(fresh || attempt > 0)
+      const epoch = store.historyEpoch
+      try {
+        const result = await read()
+        if (epoch === store.historyEpoch) return result
+        throw new StorageError('conflict')
+      } catch (error) {
+        if (attempt >= 3 || !(error instanceof StorageError) || error.kind !== 'conflict')
+          throw error
+        store.invalidate()
+      }
+    }
+  }
   const overrides: Partial<StorageAdapter> = {
+    listStudyHistory: (fresh) => consistent(() => history(false), fresh),
+    listEntries: (range) => consistent(() => list(range)),
+    listAllEntries: () => consistent(all),
     async updateWorkspace(fn) {
       const current = await adapter.getWorkspace()
       return store.command(['updateWorkspace', fn(current), store.scope.files.get(PATHS.workspace)])
@@ -424,16 +535,25 @@ export function cloudAdapter(session: Login, cache?: BlobCache): StorageAdapter 
       const revision = store.revision
       const local = await localTrophies(false, undefined, week)
       if (!local || !confirm || !store.recovery.has(local.weekId)) return local
-      const key = [local.weekId, store.scope.files.get(PATHS.workspace), local.rosterRevision].join(
-        ':',
-      )
+      const key = [
+        local.weekId,
+        store.scope.files.get(PATHS.workspace),
+        local.rosterRevision,
+        store.scope.files.get(PATHS.wrappedAwards),
+      ].join(':')
       if (key === confirmed.get(local.weekId)) return local
       if (store.revision !== revision) return null
-      const result = await store.command<WrappedTrophySnapshot | null>([
-        'getWrappedTrophies',
-        local.weekId,
-        revision,
-      ])
+      let result: WrappedTrophySnapshot | null
+      try {
+        result = await store.command<WrappedTrophySnapshot | null>([
+          'getWrappedTrophies',
+          local.weekId,
+          revision,
+        ])
+      } catch (error) {
+        if (error instanceof StorageError && error.kind === 'conflict') return null
+        throw error
+      }
       if (store.revision !== revision) return null
       if (!result) {
         confirmed.set(local.weekId, key)

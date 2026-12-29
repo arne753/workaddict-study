@@ -1,9 +1,13 @@
 -- One binding and one immutable source identity per database. Messages use
 -- the existing messaging/migrations/0001_messages.sql schema alongside this.
+CREATE TABLE IF NOT EXISTS admission (
+  slot TEXT PRIMARY KEY CHECK(slot IN ('owner','member')),
+  account TEXT UNIQUE NOT NULL, workspace TEXT NOT NULL, checked INTEGER, tested INTEGER
+) STRICT;
 CREATE TABLE IF NOT EXISTS control (
   singleton INTEGER PRIMARY KEY CHECK(singleton=1), service TEXT NOT NULL, app TEXT NOT NULL,
   repo TEXT NOT NULL, repo_id INTEGER NOT NULL, branch TEXT NOT NULL, synthetic INTEGER NOT NULL,
-  revision INTEGER NOT NULL CHECK(revision>0), phase TEXT NOT NULL CHECK(phase IN ('loading','locked','live')),
+  revision INTEGER NOT NULL CHECK(revision>0), phase TEXT NOT NULL CHECK(phase IN ('loading','locked','trial','live')),
   source_hash TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS people (

@@ -4,7 +4,7 @@ Development and release verification: [focused synthetic checks, Linux parity an
 
 ## Cloudflare migration draft
 
-The [public D1 sandbox](https://workaddict-study-d1-lab.arne753.workers.dev/#/dashboard) is shared and synthetic. The current production deployment remains GitHub-backed. See [measurements and architecture](docs/cloudflare-study.md) and [approval, release and rollback](DEPLOYMENT.md#cloudflare-d1-cutover). Keep the source PR in draft. No production authorization, private identity mapping, two-account App acceptance for D1 or production backup has been recorded. Do not mix the public fixture service, locked rehearsal, synthetic-only CI preview and production bindings.
+The [public D1 sandbox](https://workaddict-study-d1-lab.arne753.workers.dev/#/dashboard) is shared and synthetic. The current production deployment remains GitHub-backed. See [measurements and architecture](docs/cloudflare-study.md) and [approval, release and rollback](DEPLOYMENT.md#cloudflare-d1-cutover). Keep [source PR #51](https://github.com/arne753/workaddict-study/pull/51) in draft. Use its release ledger for the candidate checks and matched preview. The owner approved the sandbox UI. All sign-in tests here are mocked. After authorization, require the existing App owner and a distinct enabled member before freezing Git, then verify both on the read-only Pages trial before releasing writes. No separate test App is planned. No production authorization, private identity mapping, two-account App acceptance for D1 or production backup has been recorded. Do not mix the public fixture service, locked rehearsal, synthetic-only CI preview and production bindings.
 
 ## W53 award pool
 

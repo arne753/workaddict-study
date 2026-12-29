@@ -3,6 +3,8 @@
 ## Unreleased Cloudflare migration
 
 - Added an opt-in D1 backend, isolated synthetic workspace, server-checked commands, incremental sync and live notifications. Timer stops commit the session and remove its timer together.
+- Reduced repeat history loads and polling. A concurrent change during trophy confirmation now prompts a refresh, leaving the ledger intact.
+- Added a controlled two-account sign-in check and read-only trial, a legacy stop drain mode, and a pre-import quota check.
 - Preserved the existing historical and award formats and added offline migration, encrypted backup, integrity checks and rollback export. The current release continues using GitHub storage.
 
 ## Weekly award pool from 2026-W53
