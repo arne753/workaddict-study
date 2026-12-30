@@ -2,6 +2,7 @@
 
 ## Unreleased Cloudflare migration
 
+- Fixed the private GitHub App identity check on Cloudflare Workers. The sign-in check now reports HTTP statuses without exposing credentials.
 - Added an opt-in D1 backend, isolated synthetic workspace, server-checked commands, incremental sync and live notifications. Timer stops commit the session and remove its timer together.
 - Reduced repeat history loads and polling. A concurrent change during trophy confirmation now prompts a refresh, leaving the ledger intact.
 - Added a controlled two-account sign-in check and read-only trial, a legacy stop drain mode, and a pre-import quota check.

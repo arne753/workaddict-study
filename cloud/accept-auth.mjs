@@ -20,30 +20,38 @@ async function exercise(slot, scenario) {
   const built = await build({
     stdin: {
       contents: `
-      import {prepareGitHubSignIn,takeGitHubCallback,consumeGitHubCallback,completeGitHubSignIn} from './src/features/auth/githubSignIn'
+      import {startGitHubSignIn,takeGitHubCallback,finishGitHubSignIn,clearGitHubSignInResult} from './src/features/auth/githubSignIn'
+      import {parseOAuthIssue} from './src/features/auth/oauthIssues'
       const button=document.querySelector('button')
-      function finish(ok) {
-        document.body.textContent=ok?'Identity confirmed':'Check failed'
+      function finish(ok,issue) {
+        clearGitHubSignInResult()
+        document.body.textContent=ok?'Identity confirmed':'Check failed · '+(parseOAuthIssue(issue) ?? 'github_identity_failed')
         document.body.dataset.result=ok?'passed':'failed'
       }
       async function run(){
+        // This check is one explicit sign-in. Installation callbacks can restart
+        // the normal app flow, but cannot start another attempt here.
+        const installation=new URLSearchParams(location.search).has('setup_action')
         if(!takeGitHubCallback()){
           button.onclick=async()=>{
             button.disabled=true
-            try {location.assign(await prepareGitHubSignIn({from:'start'}))}
-            catch {finish(false)}
+            try {await startGitHubSignIn({from:'start'})}
+            catch {finish(false,'oauth_start_failed')}
           }
           return
         }
         button.remove()
-        const result=await completeGitHubSignIn(consumeGitHubCallback(),{go:()=>{throw Error()}})
-        if(result.kind!=='token'||!/^ghu_[a-zA-Z0-9_]{20,250}$/.test(result.token)) return finish(false)
+        if(installation) return finish(false,'oauth_authorization_failed')
+        const result=await finishGitHubSignIn()
+        if(result?.kind!=='token') return finish(false,result?.kind==='denied'?'access_denied':result?.reason)
+        if(!/^ghu_[a-zA-Z0-9_]{20,250}$/.test(result.token)) return finish(false,'github_token_rejected')
         const response=await fetch('${service}/api/acceptance',{
           method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
           headers:{Authorization:'Bearer '+result.token,'Content-Type':'application/json'},
           body:JSON.stringify({slot:'${slot}'})
         })
-        finish(response.status===200 && (await response.json()).slot==='${slot}')
+        finish(response.status===200 && (await response.json()).slot==='${slot}',
+          response.status===401?'github_token_rejected':response.status===429?'github_api_rate_limited':'github_identity_failed')
       }
       run().catch(()=>finish(false))
     `,
@@ -71,9 +79,15 @@ async function exercise(slot, scenario) {
     // In real use no GitHub, helper or data-service request is intercepted.
     const session = await context.newCDPSession(page)
     let challenge,
-      callbacks = 0,
-      exchanges = 0,
-      probes = 0
+      callbacks = 0
+    // Observe both modes without reading headers, bodies, callback queries or credentials.
+    const exchanges = []
+    const probes = []
+    page.on('response', (response) => {
+      if (response.request().method() !== 'POST') return
+      if (response.url() === helper + '/token') exchanges.push(response.status())
+      if (response.url() === service + '/api/acceptance') probes.push(response.status())
+    })
     await session.send('Fetch.enable', {
       patterns: [
         { urlPattern: mock ? '*' : 'https://arne753.github.io/*', requestStage: 'Request' },
@@ -112,7 +126,10 @@ async function exercise(slot, scenario) {
               return abort()
             challenge = q.get('code_challenge')
             const state = scenario === 'state' ? 'invalid' : q.get('state')
-            const callback = pages + '?code=mock&state=' + encodeURIComponent(state)
+            const callback =
+              scenario === 'install'
+                ? pages + '?code=mock&setup_action=install'
+                : pages + '?code=mock&state=' + encodeURIComponent(state)
             return fulfill({ status: 302, headers: { Location: callback }, body: '' })
           }
           const headers = {
@@ -131,7 +148,8 @@ async function exercise(slot, scenario) {
               createHash('sha256').update(body.code_verifier).digest('base64url') !== challenge
             )
               return abort()
-            exchanges++
+            if (scenario === 'exchange')
+              return fulfill({ headers, status: 400, json: { error: 'bad_verification_code' } })
             return fulfill({ headers, json: { access_token: token } })
           }
           if (
@@ -139,11 +157,10 @@ async function exercise(slot, scenario) {
             body.slot === slot &&
             (req.headers.Authorization ?? req.headers.authorization) === 'Bearer ' + token
           ) {
-            probes++
             return fulfill({
               headers,
-              status: scenario === 'denied' ? 403 : 200,
-              json: { slot },
+              status: scenario === 'denied' ? 403 : scenario === 'unavailable' ? 503 : 200,
+              json: { slot: scenario === 'wrong-slot' ? 'owner' : slot },
             })
           }
           return abort()
@@ -154,7 +171,7 @@ async function exercise(slot, scenario) {
           url.origin + url.pathname !== pages
         )
           return abort()
-        if (url.search) callbacks++
+        if (url.search && ++callbacks !== 1) return abort()
         return fulfill({
           contentType: 'text/html',
           headers: {
@@ -177,10 +194,23 @@ async function exercise(slot, scenario) {
     const status = await page
       .locator('body[data-result]')
       .getAttribute('data-result', { timeout: 30000 })
+    if (!mock)
+      console.log(
+        JSON.stringify({ callbacks, helperPostStatus: exchanges, admissionPostStatus: probes }),
+      )
     assert.equal(callbacks, 1)
     if (mock) {
-      assert.equal(exchanges, scenario === 'state' ? 0 : 1)
-      assert.equal(probes, exchanges)
+      const noExchange = ['state', 'install'].includes(scenario)
+      assert.deepEqual(exchanges, noExchange ? [] : [scenario === 'exchange' ? 400 : 200])
+      assert.deepEqual(
+        probes,
+        noExchange || scenario === 'exchange'
+          ? []
+          : [scenario === 'denied' ? 403 : scenario === 'unavailable' ? 503 : 200],
+      )
+    } else {
+      assert.deepEqual(exchanges, [200])
+      assert.deepEqual(probes, [200])
     }
     assert.equal(status, scenario ? 'failed' : 'passed')
   } finally {
@@ -192,7 +222,11 @@ try {
     await exercise('owner')
     await exercise('member')
     await exercise('member', 'state')
+    await exercise('member', 'install')
+    await exercise('member', 'exchange')
     await exercise('member', 'denied')
+    await exercise('member', 'unavailable')
+    await exercise('member', 'wrong-slot')
     console.log('Offline sign-in simulations passed.')
   } else {
     assert.equal(process.argv[3], '--approved-preflight')

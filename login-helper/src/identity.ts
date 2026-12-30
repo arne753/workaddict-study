@@ -10,7 +10,9 @@ export async function identity(token: string, env: Env, send = fetch): Promise<n
     {
       method: 'POST',
       signal: AbortSignal.timeout(6000),
-      redirect: 'error',
+      // Workers rejects "error" before dispatch. Never follow a redirect with
+      // the App credentials or user token. The status check below rejects 3xx.
+      redirect: 'manual',
       headers: {
         Authorization: 'Basic ' + btoa(env.CLIENT_ID + ':' + env.CLIENT_SECRET.trim()),
         Accept: 'application/vnd.github+json',

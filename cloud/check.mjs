@@ -943,12 +943,24 @@ test('Study App token verified only by helper, no repository check', async () =>
   const token = 'ghu_' + 'a'.repeat(30)
   const verify = async (url, init) => {
     assert.equal(url, 'https://api.github.com/applications/synthetic/token')
+    assert.equal(init.redirect, 'manual')
+    assert.equal(init.method, 'POST')
     assert.equal(JSON.parse(init.body).access_token, token)
     return Response.json({ app: { client_id: 'synthetic' }, user: { id: 123 } })
   }
   assert.equal(await identity(token, env, verify), 123)
   assert.equal(await identity('other', env, verify), null)
   assert.equal(await identity(token, env, async () => new Response(null, { status: 404 })), null)
+  let calls = 0
+  await assert.rejects(
+    identity(token, env, async (url, init) => {
+      calls++
+      assert.equal(init.redirect, 'manual')
+      return Response.redirect('https://untrusted.invalid/', 307)
+    }),
+    /Identity check unavailable/,
+  )
+  assert.equal(calls, 1)
   await assert.rejects(identity(token, env, async () => new Response(null, { status: 503 })))
   await assert.rejects(
     identity(token, env, async () =>
