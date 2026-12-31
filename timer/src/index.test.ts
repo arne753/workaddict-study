@@ -79,6 +79,26 @@ it('survives browser closure, duplicate delivery, object eviction and a Git conf
   expect(f.state()).toBeUndefined()
 })
 
+it('drains existing operations without accepting a new background stop', async () => {
+  const prior = fixture()
+  expect((await prior.request()).status).toBe(202)
+  prior.env.DRAIN_ONLY = '1'
+  expect(await (await prior.request()).text()).toBe('accepted')
+  await prior.alarm()
+  expect(await (await prior.request()).text()).toBe('saved')
+  expect(prior.read(month)).toEqual([expect.objectContaining({ id: timer.id, end })])
+
+  const later = fixture()
+  later.env.DRAIN_ONLY = '1'
+  expect((await later.request()).status).toBe(503)
+  expect(later.state()).toBeUndefined()
+  expect(later.wake()).toBe(0)
+  expect(later.github.log).toHaveLength(0)
+  expect(later.read(path)).toEqual(timer)
+  delete later.env.DRAIN_ONLY
+  expect((await later.request()).status).toBe(202)
+})
+
 it('recovers rate limits, offline writes and a lost PATCH acknowledgement without duplication', async () => {
   const f = fixture()
   await f.request()

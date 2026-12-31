@@ -27,7 +27,18 @@ function studyCsp(mode: string, isBuild: boolean): string {
   }
   const timer = timerOrigin(mode, env.VITE_TIMER_ORIGIN)
   if (env.VITE_TIMER_ORIGIN && (!timer || !app.loginHelperUrl.startsWith('https://'))) throw new Error('Invalid timer configuration')
-  return buildCsp(app.loginHelperUrl || null, messaging, timer)
+  const csp = buildCsp(app.loginHelperUrl || null, messaging, timer)
+  if (mode === 'study-d1') {
+    if (Object.values(env).some(Boolean)) throw new Error('D1 sandbox must be built without VITE variables')
+    return csp.replace(/connect-src [^;]+/, "connect-src 'self' wss://workaddict-study-d1-lab.arne753.workers.dev")
+      .replace(' https://avatars.githubusercontent.com', '')
+  }
+  if (env.VITE_STUDY_D1) {
+    if (!/^[a-f0-9]{64}$/.test(env.VITE_STUDY_D1) || mode !== 'production' || !app.loginHelperUrl || timer || messaging)
+      throw new Error('D1 requires GitHub sign-in with legacy service endpoints disabled')
+    return csp.replace('connect-src ', 'connect-src https://workaddict-study-data.arne753.workers.dev wss://workaddict-study-data.arne753.workers.dev ')
+  }
+  return csp
 }
 
 export default defineConfig(({ mode, command }) => ({

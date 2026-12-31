@@ -19,6 +19,8 @@ export type TimerFields = Pick<RunningTimer, 'description' | 'projectId' | 'tagI
 export type TimerPatch = Partial<TimerFields & Pick<RunningTimer, 'start'>>
 export type TimerStopEdits = Pick<RunningTimer, 'start' | 'projectId'>
 export interface TimerStopOptions {
+  /** Stable browser journal identifier for an atomic Cloudflare stop. */
+  operation?: string
   /** Applies a corrected start and project in the same commit that saves the entry. */
   edits?: TimerStopEdits
   /** Allows a retry to identify an already saved entry after a lost response. */
@@ -147,6 +149,7 @@ export interface StorageAdapter {
   startTimer(
     fields: TimerFields,
     now?: Date,
+    observedTimerId?: string,
   ): Promise<{ timer: RunningTimer; stopped: TimeEntry | null }>
   updateTimer(patch: TimerPatch, expectedId?: string): Promise<RunningTimer | null>
   /**

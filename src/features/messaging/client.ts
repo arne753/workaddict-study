@@ -1,8 +1,9 @@
+import { cloudConnected, cloudOrigin, messagingLease } from '../data/cloud'
 import { configuredMessagingOrigin } from '../../config/messaging'
 
 export const messagingPreviewMode = import.meta.env.MODE === 'study-preview' ? 'simulated'
   : import.meta.env.MODE === 'study-messaging-test' ? 'backend' : null
-export const messagingOrigin = configuredMessagingOrigin(import.meta.env.MODE, import.meta.env.VITE_MESSAGING_ORIGIN)
+export const messagingOrigin = cloudOrigin ?? configuredMessagingOrigin(import.meta.env.MODE, import.meta.env.VITE_MESSAGING_ORIGIN)
 
 const retention = 7 * 24 * 60 * 60 * 1000
 const storageKey = 'workaddict.syntheticMessaging.v1'
@@ -91,6 +92,11 @@ export function backendClient(testKey: string): MessagingClient {
 
 export function sessionMessagingClient(session: { token: string; repo: string; branch: string }, login: string): MessagingClient | null {
   if (!messagingOrigin) return null
+  if (cloudOrigin) {
+    const client = clientFrom(async (path, body, signal) =>
+      requestJson(cloudOrigin!, path, await messagingLease(session), body, signal))
+    return { ...client, pollDelay: (interval) => interval < 10_000 ? 30_000 : cloudConnected(session) ? 600_000 : 120_000 }
+  }
   const base = messagingOrigin
   type Lease = { session: string; expiresAt: number }
   let lease: Lease | undefined

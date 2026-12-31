@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { cloudAdapter, cloudOrigin } from '../data/cloud'
 import { isStorageError } from '../../storage'
 import { decodeBase64 } from '../../storage/github/base64'
 import { GitHubClient } from '../../storage/github/client'
@@ -34,6 +35,12 @@ export async function hasRunningTimer(
   const id = `${target.repo.toLowerCase()}|${target.login.toLowerCase()}|${target.token}`
   const hit = cache.get(id)
   if (hit && now - hit.at < TTL_MS) return hit.running
+  if (cloudOrigin) {
+    const adapter = cloudAdapter({ mode: 'github', ...target })
+    const running = (await adapter.getTimer())?.login === target.login
+    cache.set(id, { at: now, running })
+    return running
+  }
   const parsed = parseRepo(target.repo)
   if (!parsed) return false
   const client = new GitHubClient({ token: target.token, fetchFn })

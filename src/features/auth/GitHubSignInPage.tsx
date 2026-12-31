@@ -4,6 +4,7 @@ import { Spinner } from '../../components/bits'
 import { Icon } from '../../components/Icon'
 import { SiteFooter } from '../../components/SiteFooter'
 import { useI18n } from '../../i18n'
+import { cloudLogin, cloudOrigin } from '../data/cloud'
 import { listAppRepositories, type ReachableRepo } from '../../storage'
 import { GitHubClient } from '../../storage/github/client'
 import { profileForRepo, tokenOf, type VaultData } from '../profiles/vault'
@@ -105,6 +106,11 @@ function useReachable(token: string | undefined): Loaded {
     void (async () => {
       let stage: 'identity' | 'repositories' = 'identity'
       try {
+        if (cloudOrigin) {
+          const { user, repo } = await cloudLogin(token)
+          if (live) setState({ token, loaded: { kind: 'ready', login: user.login, repos: [repo] } })
+          return
+        }
         const client = new GitHubClient({ token })
         const user = await client.get<{ login: string }>('/user')
         if (!user?.login || typeof user.login !== 'string') throw new Error('Missing GitHub login')

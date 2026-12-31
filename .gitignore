@@ -32,4 +32,9 @@ timer/wrangler.*.local.toml
 timer/.local/
 dist-messaging-acceptance/
 dist-messaging-test/
-dist-preview/
+dist-d1/
+cloud/.wrangler/
+cloud/*.local.toml
+cloud/.local/
+cloud/.dev.vars*
+login-helper/wrangler.*.local.toml

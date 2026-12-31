@@ -156,6 +156,8 @@ function viaClient(store: FileStore, client: string): FileStore {
 }
 
 export interface RepoAdapterOptions {
+  /** Server-side totals from older completed weeks, when only recent sessions are loaded. */
+  priorRecords?: ReadonlyMap<string, number>
   wrappedWorkspaceId?: () => string
   /**
    * Name of the AI assistant writing through this adapter (MCP `clientInfo.name`). Every commit
@@ -200,6 +202,7 @@ export class RepoAdapter implements StorageAdapter {
   private deletion?: { plan?: Awaited<ReturnType<typeof planProjectDeletion>> }
 
   private readonly store: FileStore
+  private readonly priorRecords?: ReadonlyMap<string, number>
   private readonly workspaceIdentity?: () => string
   get wrappedWorkspaceId() { return this.workspaceIdentity?.() }
   private readonly client: string | undefined
@@ -209,6 +212,7 @@ export class RepoAdapter implements StorageAdapter {
     private readonly identity: Identity,
     opts: RepoAdapterOptions = {},
   ) {
+    this.priorRecords = opts.priorRecords
     this.workspaceIdentity = opts.wrappedWorkspaceId
     this.client = opts.client
     this.store = opts.client ? viaClient(baseStore, opts.client) : baseStore
@@ -531,7 +535,7 @@ export class RepoAdapter implements StorageAdapter {
         this.entriesAt(files), this.readWrappedAwardFile(files), import('../domain/weeklyWrapped'),
       ])
       if (!ledger || this.hasWrappedInputProblems(false)) throw new StorageError('corruptData', 'Wrapped history cannot be verified')
-      const awards = verifiedWeeklyWrappedAwards({ workspaceId: this.wrappedWorkspaceId, entries, timers: [], week, zone, now: Date.now(),
+      const awards = verifiedWeeklyWrappedAwards({ priorRecords: this.priorRecords, workspaceId: this.wrappedWorkspaceId, entries, timers: [], week, zone, now: Date.now(),
         verified: true, eligibleMembers: roster, memberships: ledger.memberships })
       const own = awards?.filter(({ winner }) => winner.login.toLowerCase() === login)
       const expected = wrappedOpeningProof(week, own?.map(({ id }) => id) ?? [])
@@ -628,7 +632,7 @@ export class RepoAdapter implements StorageAdapter {
     const ledger = membershipChecked ? await this.readWrappedAwardFile(files) : undefined
     if (membershipChecked && !ledger) return null
     const { weeklyWrappedAwards } = await import('../domain/weeklyWrapped')
-    const awards = weeklyWrappedAwards({ workspaceId: this.wrappedWorkspaceId, entries, timers: completedOnly ? [] : timers!.timers, week, zone, now, verified: true, eligibleMembers: roster,
+    const awards = weeklyWrappedAwards({ priorRecords: this.priorRecords, workspaceId: this.wrappedWorkspaceId, entries, timers: completedOnly ? [] : timers!.timers, week, zone, now, verified: true, eligibleMembers: roster,
       memberships: rosterVerified ? ledger?.memberships : undefined })
       .filter(({ winner }) => roster.has(winner.login.toLowerCase()))
     if (rosterRevision !== this.studyRosterRevision || history.historyRevision !== this.studyHistorySnapshot?.historyRevision ||

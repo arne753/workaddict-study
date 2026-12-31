@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { cloudLogin, cloudOrigin } from '../data/cloud'
 import { checkLogin } from '../../storage'
 import { useAuth } from './AuthContext'
 import { clearGitHubSignInResult } from './githubSignIn'
@@ -64,8 +65,9 @@ export function useSignIn() {
       setBusy(true)
       let failure: LoginFailure
       try {
-        const res = await checkLogin({ token: input.token, repo: input.repo })
+        const res = cloudOrigin ? await cloudLogin(input.token.trim()) : await checkLogin({ token: input.token, repo: input.repo })
         if (res.ok) {
+          if (cloudOrigin && input.repo.trim().toLowerCase() !== res.repo.full_name.toLowerCase()) throw new Error('Wrong workspace')
           await login(
             {
               mode: 'github',

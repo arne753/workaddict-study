@@ -2,6 +2,10 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Cloudflare migration draft
+
+The [public D1 sandbox](https://workaddict-study-d1-lab.arne753.workers.dev/#/dashboard) is shared and synthetic. The current production deployment remains GitHub-backed. See [measurements and architecture](docs/cloudflare-study.md) and [approval, release and rollback](DEPLOYMENT.md#cloudflare-d1-cutover). Keep [source PR #51](https://github.com/arne753/workaddict-study/pull/51) in draft until the release checks pass. Use its release ledger for the candidate checks and matched preview. The owner approved the sandbox UI and controlled cutover. Keep the approved identity map and restore-tested backups private. Capture fresh backups after fencing. The private identity check now uses the same redirect policy as the public exchange. Require both real App proofs in order before freezing Git, then verify both on the read-only Pages trial before releasing writes. Do not mix the public fixture service, locked rehearsal, synthetic-only CI preview and production bindings.
+
 ## W53 award pool
 
 - W53 always selects De 9 to 5'er. W01 (published 11 January 2027) starts the 50/50 draw. The versioned pool in `src/domain/wrappedAwardIds.ts` uses the GitHub repository ID, exact branch and ISO week. The in-memory demo has its own constant identity. Append future versions with a new start week and version. Keep prior versions and hashing unchanged. No draw requests or draw writes are needed.

@@ -4,6 +4,7 @@ import { CopyText } from '../../components/CopyText'
 import { Icon } from '../../components/Icon'
 import { useI18n } from '../../i18n'
 import { parseRepo, type ReachableRepo } from '../../storage'
+import { cloudOrigin } from '../data/cloud'
 import { useAppInstallLink } from '../onboarding/appInstall'
 import { githubLinks, ownerPageLink } from '../onboarding/githubLinks'
 import { appOwnerMessage } from '../onboarding/messages'
@@ -51,7 +52,7 @@ export function RepoPicker({
   const [step, setStep] = useState<'pick' | 'unlock'>('pick')
   const wantsSave = savesProfile({ save, from }, signedIn)
   const hint = preselect ? parseRepo(preselect) : null
-  const installLink = useAppInstallLink(hint?.owner ?? login)
+  const installLink = useAppInstallLink(cloudOrigin ? undefined : hint?.owner ?? login)
 
   const run = () => void submit({ token, repo: chosen, save: wantsSave, from })
 
@@ -77,7 +78,7 @@ export function RepoPicker({
     />
   )
 
-  const links = (
+  const links = !cloudOrigin && (
     <div className="stack picker-links" style={{ gap: 4 }}>
       <a className="small" href={installLink} target="_blank" rel="noreferrer">
         {t('github.installOther')} ↗
@@ -109,6 +110,7 @@ export function RepoPicker({
     )
   }
 
+  if (cloudOrigin && repos.length === 0) return <p>{t('github.allAdded')}</p>
   if (repos.length === 0) {
     return (
       <div className="card task-card stack" role="region" aria-labelledby={listId}>
@@ -130,7 +132,7 @@ export function RepoPicker({
   return (
     <form className="card task-card stack" onSubmit={onSubmit}>
       {header}
-      {preselect && !hinted && (
+      {!cloudOrigin && preselect && !hinted && (
         <div className="banner banner-warning stack" style={{ gap: 8 }} role="note">
           <span>
             {t('github.hintMissing', { repo: preselect, owner: hint?.owner ?? preselect })}

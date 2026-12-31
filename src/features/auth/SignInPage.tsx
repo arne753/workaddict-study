@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { SiteFooter } from '../../components/SiteFooter'
+import { cloudOrigin } from '../data/cloud'
 import { githubAppEnabled } from '../../config/github'
 import { useI18n } from '../../i18n'
 import { BrowserResetDialog } from '../profiles/BrowserResetDialog'
@@ -91,9 +92,9 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
 
   const footer = (
     <>
-      <p className="small">
+      {!cloudOrigin && <p className="small">
         {t('login.setupPrompt')} <Link to="/setup">{t('login.setupLink')}</Link>
-      </p>
+      </p>}
       {(vaultStatus === 'none' || vaultStatus === 'unreadable') && (
         <p className="small">
           {t('profiles.importPrompt')}{' '}
@@ -123,7 +124,7 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
             {header}
             <GitHubSignInButton context={{ from: 'start' }} />
             <p className="muted small">{t('github.signInHint')}</p>
-            <button
+            {!cloudOrigin && <button
               type="button"
               className="link-btn signin-token-toggle"
               aria-expanded={showToken}
@@ -131,8 +132,8 @@ export function SignInPage({ notice }: { notice?: 'invalidInvite' }) {
               onClick={() => setShowToken((v) => !v)}
             >
               {t('github.tokenInstead')}
-            </button>
-            {showToken && (
+            </button>}
+            {!cloudOrigin && showToken && (
               <SignInForm
                 id="token-sign-in"
                 className="stack"

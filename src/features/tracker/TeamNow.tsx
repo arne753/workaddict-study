@@ -54,6 +54,7 @@ import { LifetimeTrophies, WrappedTrophies } from '../wrapped/WrappedTrophies'
 import type { LifetimeTrophyCounts } from '../../domain/lifetimeTrophies'
 import type { WrappedTrophyAward } from '../../domain/weeklyWrapped'
 import { weeklyWrappedEnabled } from '../wrapped/visibility'
+import { labMode } from '../data/cloud'
 import { MESSAGING_APP_ORIGIN } from '../../config/messaging'
 import { tokenKind } from '../auth/session'
 import { messagingPreviewMode, sessionMessagingClient } from '../messaging/client'
@@ -66,8 +67,8 @@ import './teamNow.css'
 export function DashboardPage() {
   const { session, user } = useSessionData()
   const access = useAccess({ enabled: false })
-  const liveClient = useMemo(() => session?.mode === 'github' && tokenKind(session.token) === 'app' &&
-    window.location.origin === MESSAGING_APP_ORIGIN ? sessionMessagingClient(session, user.login) : null, [session, user.login])
+  const liveClient = useMemo(() => session?.mode === 'github' && (labMode || tokenKind(session.token) === 'app' &&
+    window.location.origin === MESSAGING_APP_ORIGIN) ? sessionMessagingClient(session, user.login) : null, [session, user.login])
   const denied = isStorageError(access.error) && ['auth', 'forbidden', 'notFound', 'publicRepo'].includes(access.error.kind)
   if (liveClient && !denied) return <MessagePreview liveClient={liveClient} simulated={false}>
     {(messages) => <TeamNow showPageHeader messages={messages} />}

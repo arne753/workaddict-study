@@ -9,6 +9,7 @@ import { MemberFilter } from './MemberFilter'
 import { TimerBar } from './TimerBar'
 import { usePref } from '../../prefs'
 import { UtcZoneNotice } from './UtcZoneNotice'
+import { cloudOrigin } from '../data/cloud'
 import { GitHubAppNotice } from './GitHubAppNotice'
 import { FirstSteps } from '../help/FirstSteps'
 
@@ -105,7 +106,7 @@ export function TrackerPage() {
   return (
     <>
       <UtcZoneNotice />
-      <GitHubAppNotice />
+      {!cloudOrigin && <GitHubAppNotice />}
       {!query.isPending && (
         <FirstSteps hasOwnEntry={(all ?? []).some((e) => e.login === user.login)} />
       )}

@@ -70,9 +70,11 @@ export function useMessagePoll(
       }
     }
 
+    window.addEventListener('study-message', wake)
     refresh.current = wake
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
+      window.removeEventListener('study-message', wake)
       disposed = true
       refresh.current = null
       clearTimeout(timer)

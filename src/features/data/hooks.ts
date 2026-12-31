@@ -30,6 +30,7 @@ import { StorageError } from '../../storage/errors'
 type StartTimerResult = Awaited<ReturnType<StorageAdapter['startTimer']>>
 import { useSessionData } from '../auth/AuthContext'
 import { recordTimerStart, timerDeviceKey } from '../tracker/stopOnClose'
+import { cloudOrigin } from './cloud'
 import { cloudStop } from '../tracker/cloudStop'
 import { newId } from '../../domain/ids'
 import { stopJournal, type StopRequest, type StopRequestState } from '../tracker/stopRequest'
@@ -57,7 +58,7 @@ export const keys = {
 }
 
 export const TIMER_POLL_MS = 8_000
-const HISTORY_POLL_MS = 30_000
+const HISTORY_POLL_MS = cloudOrigin ? 600_000 : 30_000
 
 export function livePollInterval(failureCount: number, error: unknown, interval: number) {
   const reset = error instanceof StorageError ? error.resetAt?.getTime() : undefined
@@ -69,7 +70,7 @@ export function livePollInterval(failureCount: number, error: unknown, interval:
 export function useWorkspace() {
   const { adapter } = useSessionData()
   return useQuery({ queryKey: keys.workspace, queryFn: () => adapter.getWorkspace(),
-    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, 60_000) })
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 600_000 : 60_000) })
 }
 
 export function useMembers({ enabled = true }: { enabled?: boolean } = {}) {
@@ -149,7 +150,7 @@ export function useAllEntries({ enabled = true, live = false, observeSuggestions
       ? (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, HISTORY_POLL_MS)
       : false,
     refetchIntervalInBackground: false,
-    retry: live ? false : undefined,
+    retry: live ? (cloudOrigin ? (count, error) => count < 2 && error instanceof StorageError && error.kind === 'conflict' : false) : undefined,
   })
   return { ...query, data: query.data?.entries, timerRevision: query.data?.timerRevision, timerEpoch: query.data?.timerEpoch,
     historyRevision: query.data?.historyRevision, preferenceRevision: query.data?.preferenceRevision,
@@ -170,7 +171,7 @@ export function useHasAllEntries() {
 
 type TimerPatchWrite = { kind: 'patch'; timerId?: string; patch: TimerPatch }
 type TimerWrite = TimerPatchWrite |
-  { kind: 'start'; timer: RunningTimer } |
+  { kind: 'start'; timer: RunningTimer; observed?: string } |
   ({ kind: 'stop' } & StopRequest) |
   { kind: 'discard'; timerId: string }
 
@@ -203,12 +204,13 @@ export function useTimers() {
       qc.setQueryData(keys.timerSync, Date.now())
       confirmedTimerPolls.set(qc, timers.map(({ login, id, start }) => ({ login, id, start })))
       if (disappeared.length) {
-        adapter.invalidateEntrySnapshot()
+        // A D1 timer disappearance and the matching entry arrive at one revision.
+        if (!cloudOrigin) adapter.invalidateEntrySnapshot()
         void qc.invalidateQueries(entryQueries(disappeared.map(({ start }) => start)))
       }
       return timers
     },
-    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, TIMER_POLL_MS),
+    refetchInterval: (query) => livePollInterval(query.state.fetchFailureCount, query.state.error, cloudOrigin ? 600_000 : TIMER_POLL_MS),
     staleTime: TIMER_POLL_MS,
     retry: false,
     refetchIntervalInBackground: false,
@@ -437,7 +439,9 @@ export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
   const { mutate } = useMutation({
     mutationKey: keys.timerTransition,
     scope: timerScope(user.login),
-    mutationFn: ({ timer }: Extract<TimerWrite, { kind: 'start' }>) => adapter.startTimer(timer, new Date(timer.start)),
+    mutationFn: ({ timer, observed }: Extract<TimerWrite, { kind: 'start' }>) => cloudOrigin
+      ? adapter.startTimer(timer, new Date(timer.start), observed)
+      : adapter.startTimer(timer, new Date(timer.start)),
     onSuccess: async (res) => {
       await qc.cancelQueries({ queryKey: keys.timers })
       recordTimerStart(timerDeviceKey(session), res.timer.id)
@@ -455,7 +459,8 @@ export function useStartTimer(feedback?: MutationFeedback<StartTimerResult>) {
     const stop = qc.getQueryData<StopRequestState | null>(stopStateKey)
     if (qc.isMutating({ mutationKey: keys.timerTransition }) || stop ||
         (session.mode === 'github' && stop === undefined)) return
-    mutate({ kind: 'start', timer: { ...fields, id: 'pending', login: user.login, start: new Date().toISOString() } })
+    const observed = qc.getQueryData<RunningTimer[]>(keys.timers)?.find((item) => item.login === user.login)?.id
+    mutate({ kind: 'start', observed, timer: { ...fields, id: 'pending', login: user.login, start: new Date().toISOString() } })
   }, [mutate, qc, session.mode, user.login])
 }
 
@@ -546,7 +551,7 @@ export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null> & { o
     networkMode: 'always',
     mutationFn: async (request: Extract<TimerWrite, { kind: 'stop' }>) => {
       const { end, timerId, description, edits, start, observedVersion, targetLogin } = request
-      const result = await cloudStop(session, user.login, request, async () => {
+      const result = cloudOrigin ? 'direct' : await cloudStop(session, user.login, request, async () => {
         if (hasCompletedStop(qc, targetLogin ?? user.login, timerId)) return
         const accepted: StopRequestState = { request: { ...request, accepted: true }, status: 'accepted' }
         qc.setQueryData(stateKey, accepted)
@@ -554,7 +559,7 @@ export function useStopTimer(feedback?: MutationFeedback<TimeEntry | null> & { o
       })
       if (result !== 'direct') return result
       return adapter.stopTimer(new Date(end), { login: targetLogin ?? user.login, timerId }, description,
-        { edits, originalStart: targetLogin ? undefined : start, ownerLookupStart: targetLogin ? start : undefined, observedVersion })
+        { ...(cloudOrigin && { operation: request.id }), edits, originalStart: targetLogin ? undefined : start, ownerLookupStart: targetLogin ? start : undefined, observedVersion })
     },
     onSuccess: async (result, request) => {
       if (result === 'delayed' || result === 'failed') {

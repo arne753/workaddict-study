@@ -3,6 +3,7 @@ import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { useAuth } from '../features/auth/AuthContext'
 import { reportError } from '../features/auth/authEvents'
 import type { StorageAdapter } from '../storage'
+import { watchCloud } from '../features/data/cloud'
 import { appQueryClient } from './queryClient'
 
 const scopeIds = new WeakMap<StorageAdapter, number>()
@@ -24,8 +25,9 @@ function IsolatedQueries({ adapter, children }: { adapter: StorageAdapter; child
   })
   useLayoutEffect(() => {
     scope.setActive(true)
-    return () => { scope.setActive(false) }
-  }, [scope])
+    const unsubscribe = watchCloud(adapter, scope.client)
+    return () => { unsubscribe?.(); scope.setActive(false) }
+  }, [scope, adapter])
   return <QueryClientProvider client={scope.client}>{children}</QueryClientProvider>
 }
 

@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { SiteFooter } from '../../components/SiteFooter'
+import { cloudOrigin } from '../data/cloud'
 import { githubAppEnabled } from '../../config/github'
 import { useI18n } from '../../i18n'
 import { AppRepoList, GitHubSignInButton } from '../auth/GitHubSignInPage'
@@ -203,16 +204,16 @@ export function ReplaceTokenPage() {
           <p>{t('profiles.unlockToSave')}</p>
           <UnlockForm onUnlock={(p) => vault.unlock(p)} />
         </div>
-      ) : profile && viaApp && !useToken ? (
+      ) : profile && (cloudOrigin || (viaApp && !useToken)) ? (
         <div className="card task-card stack">
           <p>{t('github.replaceText')}</p>
           <GitHubSignInButton
             context={{ from: 'profile', profileId: profile.id, repoHint: profile.repo }}
             label={t('github.signInAgain')}
           />
-          <button type="button" className="link-btn" onClick={() => setUseToken(true)}>
+          {!cloudOrigin && <button type="button" className="link-btn" onClick={() => setUseToken(true)}>
             {t('github.tokenInstead')}
-          </button>
+          </button>}
         </div>
       ) : profile ? (
         <SignInForm

@@ -35,6 +35,10 @@ jobs:
       - run: npm exec -- tsc --project messaging-test/tsconfig.json
       - run: npm exec -- tsc --project messaging/tsconfig.json
       - run: npm exec -- tsc --project timer/tsconfig.json
+      - run: npm exec -- tsc --project login-helper/tsconfig.json
+      - run: npm exec -- tsc --project cloud/tsconfig.json
+      - run: npm run test:cloud
+      - run: npm run build:lab
       # MCP tests also run in the full Vitest suite above.
       - run: npm run typecheck -w mcp
       - run: npm run build -w mcp
@@ -58,6 +62,7 @@ jobs:
 
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node cloud/accept-auth.mjs --mock
       - name: Build credential-free app
         run: npm run build
       - name: Verify mobile app geometry and navigation

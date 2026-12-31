@@ -20,6 +20,7 @@ import { useTimerActions } from '../features/tracker/useTimerActions'
 import { preloadWorkspacePage } from './workspacePages'
 import { DataProblemsNotice } from '../features/data/DataProblemsNotice'
 import { useAccess, useMembers } from '../features/data/hooks'
+import { cloudOrigin, labMode } from '../features/data/cloud'
 import { useSyncDiagnostics } from '../features/settings/syncDiagnostics'
 import { RoleBadge } from '../features/workgroups/RoleBadge'
 import { fixPathForProfile } from '../features/profiles/profileNav'
@@ -232,17 +233,19 @@ function UserMenu() {
               })}
             </>
           )}
-          {session.mode === 'github' && (
+          {labMode && ['you', 'sam', 'kim', 'alex'].map((actor) =>
+            <a className="menu-item" role="menuitem" key={actor} href={`?as=${actor}#/dashboard`}>{actor}</a>)}
+          {!cloudOrigin && session.mode === 'github' && (
             <Link className="menu-item" role="menuitem" to="/add-project" onClick={close}>
               <Icon name="plus" size={16} />
               {t('profiles.add')}
             </Link>
           )}
           <div className="menu-divider" />
-          <Link className="menu-item" role="menuitem" to="/start" onClick={close}>
+          {!labMode && <Link className="menu-item" role="menuitem" to="/start" onClick={close}>
             <Icon name="home" size={16} />
             {t('nav.startPage')}
-          </Link>
+          </Link>}
           <Link className="menu-item" role="menuitem" to="/settings" onClick={close}>
             <Icon name="settings" size={16} />
             {t('nav.settings')}
@@ -286,7 +289,7 @@ function UserMenu() {
 
 export function Layout() {
   const { t } = useI18n()
-  const { adapter, session } = useSessionData()
+  const { adapter, session, user } = useSessionData()
   const { pathname } = useLocation()
   const access = useAccess()
   const manage = access.can('manageWorkspace')
@@ -320,6 +323,9 @@ export function Layout() {
       </nav>
 
       <main className="main" data-page={pathname === '/' ? 'tracker' : pathname.split('/')[1]}>
+        {labMode && <div className="banner banner-warning" role="note">
+          Public Cloudflare sandbox · Signed in as {user.login}. Use fictional data only. Anyone can view or change it.
+        </div>}
         {adapter.readOnly && <div className="banner banner-warning">{t('readOnly')}</div>}
         <NotSavedNotice />
         <PasswordQuestion />
