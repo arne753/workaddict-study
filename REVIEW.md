@@ -1,5 +1,12 @@
 # Workaddict Study: external reviewer log
 
+## Exam schedule
+
+- January 2, 2027 · Isolated candidate on the source tree merged in #51. Local D1 tests apply the additive migration twice to an existing synthetic workspace and verify its original data. They exercise server-side assignment, ownership, stale edits, disabled accounts, duplicate and invalid dates, same-day ordering, unavailable subjects, notification content and Brussels midnight on a DST transition.
+- The separate [exam sandbox](https://workaddict-study-exams.arne753.workers.dev/#/dashboard) serves fictional data without production credentials. Hosted API checks used four fixtures. Alex could neither request another account’s list nor modify or delete its records. Chromium and WebKit exercised 1440px and 390px layouts in light and dark modes, keyboard and touch disclosure, a failed save and retry, and two-window synchronization after add, edit and delete. Also inspected German dark mode at 320px.
+- Independent fresh-context review led to fixes for offline retry, unintended Enter submission in search, invalid legacy time zones, a timer push overtaking the midnight summary and private recovery exports. Re-review found no remaining blockers.
+- Release gates remain open for sandbox approval and successful D1 cutover confirmation. No production operation was performed. See the draft PR for the source revision, CI and review disposition.
+
 ## 2026-12-30 · Private sign-in verification
 
 The private identity request in `8fb4e61` used an unsupported redirect option. In local workerd with the deployed compatibility dates, the original request failed with a TypeError before any outbound call. The API returned 400. Manual redirect handling now rejects every redirect and sends a single request to GitHub's token check endpoint. In an isolated Workers, service binding, Durable Object and D1 test with mocked GitHub responses, both expected identities passed in order with zero leases. Wrong accounts, wrong App, revocation, redirects and upstream failure were denied.

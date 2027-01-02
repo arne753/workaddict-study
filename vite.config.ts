@@ -28,9 +28,10 @@ function studyCsp(mode: string, isBuild: boolean): string {
   const timer = timerOrigin(mode, env.VITE_TIMER_ORIGIN)
   if (env.VITE_TIMER_ORIGIN && (!timer || !app.loginHelperUrl.startsWith('https://'))) throw new Error('Invalid timer configuration')
   const csp = buildCsp(app.loginHelperUrl || null, messaging, timer)
-  if (mode === 'study-d1') {
+  if (mode === 'study-d1' || mode === 'study-d1-exams') {
     if (Object.values(env).some(Boolean)) throw new Error('D1 sandbox must be built without VITE variables')
-    return csp.replace(/connect-src [^;]+/, "connect-src 'self' wss://workaddict-study-d1-lab.arne753.workers.dev")
+    const worker = mode === 'study-d1-exams' ? 'workaddict-study-exams' : 'workaddict-study-d1-lab'
+    return csp.replace(/connect-src [^;]+/, `connect-src 'self' wss://${worker}.arne753.workers.dev`)
       .replace(' https://avatars.githubusercontent.com', '')
   }
   if (env.VITE_STUDY_D1) {

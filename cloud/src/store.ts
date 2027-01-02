@@ -1,3 +1,4 @@
+import { schedule } from './exams'
 import type { Collaborator, FileStore } from '../../src/storage/types'
 import { gitBlobSha } from '../../src/storage/github/githubStore'
 import { ColdMonths, type LocalSql } from './cold'
@@ -6,6 +7,7 @@ import { monthKey } from '../../src/domain/month'
 import type { TimeEntry, Workspace } from '../../src/domain/types'
 import { StorageError } from '../../src/storage/errors'
 import {
+  type Change,
   type DB,
   type Document,
   type Part,
@@ -193,6 +195,8 @@ export class Catalog {
 export class Transaction implements FileStore {
   readonly files = new Map<string, string>()
   readonly pending = new Map<string, unknown>()
+  readonly examSchedule: FileStore['examSchedule']
+  examChange?: Change
   readonly stream: [string, string | null, unknown][] = []
   // Encode the smallest contiguous replacement in a changed month. The
   // client may apply it only to the exact preceding version and revision.
@@ -222,7 +226,29 @@ export class Transaction implements FileStore {
   constructor(
     readonly db: DB,
     readonly catalog: Catalog,
+    account: string,
   ) {
+    this.examSchedule = {
+      list: () => schedule(db, account),
+      stage: (before, after) => {
+        if (after) {
+          this.examChange = before
+            ? {
+                sql: 'UPDATE exams SET day=?,project=? WHERE account=? AND id=?',
+                args: [after.date, after.projectId, account, before.id],
+              }
+            : {
+                sql: 'INSERT INTO exams(account,id,project,day) VALUES(?,?,?,?)',
+                args: [account, after.id, after.projectId, after.date],
+              }
+        } else if (before) {
+          this.examChange = {
+            sql: 'DELETE FROM exams WHERE account=? AND id=?',
+            args: [account, before.id],
+          }
+        }
+      },
+    }
     for (const [path, { part, data }] of catalog.docs)
       if (part.extra !== null) {
         this.files.set(path, version(part))
@@ -297,7 +323,7 @@ export class Transaction implements FileStore {
   }
   async commit(actor: Actor, operation: string, fingerprint: string, result: unknown) {
     const { db, catalog } = this
-    const updates = []
+    const updates: Change[] = this.examChange ? [this.examChange] : []
     const oldZone = (this.loaded.get('workspace.json') as Workspace)?.timeZone ?? 'UTC'
     const zone = (await this.read<Workspace>('workspace.json'))?.timeZone ?? 'UTC'
     if (oldZone !== zone) {

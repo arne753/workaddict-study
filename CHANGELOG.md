@@ -1,5 +1,10 @@
 # Study edition changelog
 
+## Unreleased · Exam schedule (D1)
+
+- Add, edit and remove personal exam dates from **My exams** on the Dashboard. Older exams stay in a collapsed list.
+- See each member’s next exam, including your own. Select **+N** for other subjects that day. The date changes at midnight in the workspace time zone, independently of the study period.
+
 ## Unreleased Cloudflare migration
 
 - Fixed the private GitHub App identity check on Cloudflare Workers. The sign-in check now reports HTTP statuses without exposing credentials.

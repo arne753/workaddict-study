@@ -23,19 +23,21 @@ export function ProjectPicker({
   onChange,
   disabled,
   selectedProject,
+  requiredLabel,
 }: {
   projects: Project[]
   value: string | null
   onChange: (id: string | null) => void
   disabled?: boolean
   selectedProject?: Project
+  requiredLabel?: string
 }) {
   const { t } = useTranslation()
   const selected = selectedProject ?? projects.find((p) => p.id === value)
 
   return (
     <Popover
-      label={t('stats.project')}
+      label={requiredLabel ?? t('stats.project')}
       hasValue={!!selected}
       disabled={disabled}
       hasPopup="dialog"
@@ -48,16 +50,17 @@ export function ProjectPicker({
           ) : (
             <Icon name="folder" size={16} />
           )}
-          <span>{selected ? selected.name : t('stats.project')}</span>
+          <span>{selected ? selected.name : requiredLabel ?? t('stats.project')}</span>
         </>
       }
     >
-      {(close) => <ProjectOptions projects={projects} value={value} onChange={onChange} close={close} />}
+      {(close) => <ProjectOptions requiredLabel={requiredLabel} projects={projects} value={value} onChange={onChange} close={close} />}
     </Popover>
   )
 }
 
-function ProjectOptions({ projects, value, onChange, close }: {
+function ProjectOptions({ projects, value, onChange, close, requiredLabel }: {
+  requiredLabel?: string
   projects: Project[]
   value: string | null
   onChange: (id: string | null) => void
@@ -90,6 +93,12 @@ function ProjectOptions({ projects, value, onChange, close }: {
   }
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>) {
+    // The search field can sit inside a form with a valid previous selection.
+    // Enter must never implicitly submit that selection while searching.
+    if (event.key === 'Enter' && event.target === search.current) {
+      event.preventDefault()
+      return
+    }
     if (event.key === 'Escape') {
       event.stopPropagation()
       close()
@@ -128,16 +137,16 @@ function ProjectOptions({ projects, value, onChange, close }: {
   }
 
   return (
-    <div role="dialog" aria-label={t('stats.project')} onKeyDown={handleKey} ref={panel}>
+    <div role="dialog" aria-label={requiredLabel ?? t('stats.project')} onKeyDown={handleKey} ref={panel}>
       <input className="input" autoFocus ref={search} placeholder={t('common.search')} aria-label={t('common.search')}
         value={query} onChange={(event) => setQuery(event.target.value)} />
       {favorites.loadFailed && <div className="project-favorites-error small" role="status">
         {t('favorites.loadFailed')} <button type="button" className="btn btn-ghost" onClick={favorites.retry}>{t('favorites.retry')}</button>
       </div>}
       <div className="picker-list project-picker-list">
-        <button type="button" className="picker-option" data-project-option aria-pressed={value === null} onClick={() => choose(null)}>
+        {!requiredLabel && <button type="button" className="picker-option" data-project-option aria-pressed={value === null} onClick={() => choose(null)}>
           <span className="dot" /><span className="muted">{t('common.noProject')}</span>
-        </button>
+        </button>}
         {[
           starred.length > 0 && <p className="project-picker-label" key="favorites-heading">{t('favorites.title')}</p>,
           ...starred.map(row),

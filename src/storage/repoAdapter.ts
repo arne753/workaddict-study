@@ -1,3 +1,4 @@
+import { validExam, type ExamChange } from '../domain/exams'
 import { newId } from '../domain/ids'
 import { displayNameKey, normalizeDisplayName } from '../domain/displayName'
 import { isSuggestionReaction, suggestionDescriptionMax, suggestionNameMax, type FeatureSuggestion, type SuggestionReaction } from '../domain/featureSuggestions'
@@ -922,6 +923,34 @@ export class RepoAdapter implements StorageAdapter {
     }
     if (!inputsCurrent()) return null
     return { ...weekly, confirmedAwards, confirmedFromRevision: files.get(PATHS.wrappedAwards) ?? '', confirmationPending }
+  }
+
+  async changeExam(change: ExamChange) {
+    if (this.readOnly) throw new StorageError('readOnly')
+    const schedule = this.store.examSchedule
+    if (!schedule) throw new StorageError('forbidden')
+    if (!change || Object.keys(change).length !== 2 ||
+        (change.before === null && change.after === null) ||
+        (change.before !== null && !validExam(change.before, true)) ||
+        (change.after !== null && !validExam(change.after, false))) throw new StorageError('invalid')
+    const { before, after } = change
+    const exams = await schedule.list()
+    if (before && !exams.some((e) => e.id === before.id && e.date === before.date && e.projectId === before.projectId)) {
+      throw new StorageError('conflict')
+    }
+    if (after) {
+      const { login } = await this.getCurrentUser()
+      const current = workspaceCodec.decode(await this.store.read<unknown>(PATHS.workspace), PATHS.workspace)
+      if (current.unreadable || Object.hasOwn(current.rest.other, 'study')) throw new StorageError('corruptData')
+      if (!current.value.projects.some((p) => p.id === after.projectId && !p.archived) ||
+          !isProjectAllowed(current.value, login, after.projectId)) throw new StorageError('projectNotAssigned')
+      if (exams.some((e) => e.id !== before?.id && e.date === after.date && e.projectId === after.projectId)) {
+        throw new StorageError('examDuplicate')
+      }
+    }
+    const result = after && { ...after, id: before?.id ?? newId() }
+    schedule.stage(before, result)
+    return result
   }
 
   async setProjectFavorite(projectId: string, favorite: boolean): Promise<string[]> {

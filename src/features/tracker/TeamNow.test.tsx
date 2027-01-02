@@ -6,6 +6,8 @@ import type { Member, RunningTimer } from '../../domain/types'
 import '../../i18n'
 import { createMemoryAdapter, MemoryFileStore, StorageError } from '../../storage'
 import { renderWithSession } from '../../test/renderWithSession'
+import { setDeviceZone } from '../../timeZone'
+import { dashboardPeriodKey } from '../data/useStudyRange'
 import { keys, patchEntries, useAllEntries, useTimers } from '../data/hooks'
 import { TeamNow } from './TeamNow'
 import { TrackerPage } from './TrackerPage'
@@ -240,6 +242,35 @@ it('edits the current user’s description without replacing or stopping the tim
   fireEvent.blur(screen.getByRole('textbox', { name: 'Edit description' }))
   await waitFor(async () => expect(await adapter.listTimers()).toEqual([{ ...active, description: 'Review exercise 4' }]))
   expect(await adapter.listAllEntries()).toEqual([])
+})
+
+it('turns the signed-in exam label over at workspace midnight with a different device zone and study period', async () => {
+  const { adapter } = setup(alice, [])
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-03-28T21:59:59Z'))
+  const next = vi.fn(async (today: string) => ({
+    today,
+    members: { alice: { date: today, subjects: [today === '2027-03-28' ? 'Physics' : 'Chemistry'] } },
+  }))
+  const key = dashboardPeriodKey({ mode: 'demo' }, 'alice')
+  localStorage.setItem(key, JSON.stringify({ preset: 'thisWeek' }))
+  setDeviceZone('America/Los_Angeles')
+  const list = vi.fn(async () => [])
+  try {
+    vi.spyOn(adapter, 'getWorkspace').mockResolvedValue({ projects: [], tags: [], timeZone: 'Europe/Brussels' })
+    const view = await renderWithSession(<TeamNow showPageHeader />,
+      Object.assign(adapter, { exams: { next, list, change: vi.fn() } }))
+    expect((await screen.findByText('Physics')).closest('.next-exam')).toHaveTextContent('Today')
+    expect(next).toHaveBeenLastCalledWith('2027-03-28')
+    clock.mockReturnValue(Date.parse('2027-03-28T22:00:00Z'))
+    expect(await screen.findByText('Chemistry', {}, { timeout: 3500 })).toBeVisible()
+    expect(next).toHaveBeenLastCalledWith('2027-03-29')
+    expect(list).not.toHaveBeenCalled()
+    view.unmount()
+  } finally {
+    setDeviceZone(null)
+    clock.mockRestore()
+    localStorage.removeItem(key)
+  }
 })
 
 describe('entry list filter', () => {
