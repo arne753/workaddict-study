@@ -1,5 +1,12 @@
 # Workaddict Study: owner setup and acceptance
 
+## Exam schedule
+
+1. Review the [public fixture workspace](https://workaddict-study-exams.arne753.workers.dev/#/dashboard) with fictional data only. Require owner approval of this sandbox and confirmation that the D1 cutover succeeded before merging or releasing the feature. Retain the normal review and CI gates.
+2. Keep the exam preview isolated. Build from a clean checkout with no VITE settings using `npm exec -- vite build --mode study-d1-exams --outDir dist-d1`. For a **new, empty exam lab only**, put its newly issued D1 ID in the ignored `cloud/.local/exams-id` and run `node cloud/exams-lab.mjs`. Verify the generated configuration points exclusively to `workaddict-study-exams` and its matching synthetic database before importing `cloud/.local/exams.sql` or publishing the Worker. There is no scheduled cleanup trigger on this disposable lab. Retire the separate Worker and database after review. The browser check `node cloud/exams-browser.mjs` expects the fresh fixtures and changes Alex’s schedule temporarily.
+3. For a future authorized D1 release, first verify the target, take and restore-test a complete D1 backup and compare pre/post counts, IDs, projects and study durations. Apply only [the additive migration](cloud/migrations/0001_exams.sql) before enabling the new Worker. Verify the empty table and existing workspace, then release the Worker before Pages. The table stores account-scoped date-only exams. Preserve it in D1 backups. The offline reverse export saves nonempty schedules in a separate private `exams.json` beside the recovery tree. Keep that file encrypted and out of Git.
+4. To roll back the feature, roll back the app and Worker and leave the table intact. Older clients omit the optional summary request. Never seed or reimport a live workspace.
+
 **Routine development and deploys never touch production data.** The owner approved the December 5, 2026 cutover specifically; other production access or data changes require separate authorization. Use the [private synthetic sandbox](https://github.com/arne753/workaddict-study-sandbox) for live tests. See [REVIEW.md](REVIEW.md) for owner-reported versus independently verified results.
 
 ## Cloudflare D1 cutover

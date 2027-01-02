@@ -2,6 +2,12 @@
 
 Development and release verification: [focused synthetic checks, Linux parity and the release ledger](docs/development-workflow.md).
 
+## Exam schedule · isolated draft
+
+[Try the exam sandbox](https://workaddict-study-exams.arne753.workers.dev/#/dashboard) and [open a second window as Alex](https://workaddict-study-exams.arne753.workers.dev/?as=alex#/dashboard). No credentials are needed. Everyone can switch fixture identities, so use fictional data only. Open **My exams**, choose a subject and date, and save. Look for Sam’s **Today**, Kim’s **+1**, your own upcoming exam and Alex’s empty row. The January 2 seed includes a week of Today examples. Changes are shared.
+
+The exam branch builds on the same source tree as merged PR #51. Its separate Worker and database contain synthetic data only. The D1 cutover and the original lab are outside this work. Keep the exam PR in draft until the owner approves this sandbox and confirms a successful D1 cutover. See [release gates](DEPLOYMENT.md#exam-schedule) and [checks](REVIEW.md#exam-schedule). Earlier cutover notes below describe their original candidate.
+
 ## Cloudflare migration draft
 
 The [public D1 sandbox](https://workaddict-study-d1-lab.arne753.workers.dev/#/dashboard) is shared and synthetic. The current production deployment remains GitHub-backed. See [measurements and architecture](docs/cloudflare-study.md) and [approval, release and rollback](DEPLOYMENT.md#cloudflare-d1-cutover). Keep [source PR #51](https://github.com/arne753/workaddict-study/pull/51) in draft until the release checks pass. Use its release ledger for the candidate checks and matched preview. The owner approved the sandbox UI and controlled cutover. Keep the approved identity map and restore-tested backups private. Capture fresh backups after fencing. The private identity check now uses the same redirect policy as the public exchange. Require both real App proofs in order before freezing Git, then verify both on the read-only Pages trial before releasing writes. Do not mix the public fixture service, locked rehearsal, synthetic-only CI preview and production bindings.

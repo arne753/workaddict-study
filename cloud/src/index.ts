@@ -1,5 +1,7 @@
 import { cleanup, handleMessages, input, json as reply, reject } from '../../messaging-core'
 import { StorageError } from '../../src/storage/errors'
+import type { Workspace } from '../../src/domain/types'
+import { nextExams, schedule } from './exams'
 import type { LocalSql } from './cold'
 import { metered } from './meter'
 import { execute } from './commands'
@@ -39,6 +41,7 @@ type Socket = WebSocket & {
 declare const WebSocketPair: new () => [WebSocket, Socket]
 
 const lab = 'https://workaddict-study-d1-lab.arne753.workers.dev'
+const examLab = 'https://workaddict-study-exams.arne753.workers.dev'
 const production = 'https://workaddict-study-data.arne753.workers.dev'
 function bound(c: Control, env: Env) {
   return (
@@ -49,8 +52,8 @@ function bound(c: Control, env: Env) {
     c.app === env.APP &&
     ((env.MODE === 'sandbox' &&
       c.synthetic === 1 &&
-      c.service === lab &&
-      c.app === lab &&
+      (c.service === lab || c.service === examLab) &&
+      c.app === c.service &&
       c.repo === 'synthetic/study' &&
       c.repo_id === 10001 &&
       c.branch === 'main') ||
@@ -212,7 +215,7 @@ export class StudySpace {
     // Older clients receive only invalidations. Only public calendar history
     // and timer files can use the push protocol. Never send message bodies,
     // settings or private preferences in a WebSocket payload.
-    if (event === 'settings') return this.notify(event)
+    if (event === 'settings' || event === 'exams') return this.notify(event)
     const sockets = this.state.getWebSockets() as Socket[]
     if (!sockets.length) return
     const packet = json({ event, revision, files: tx.stream })
@@ -333,6 +336,10 @@ export class StudySpace {
     if (request.method !== 'POST') return reject(405, 'invalid')
     const body = await input(request, 1024 * 1024)
     if (!body || body.version !== 1) return reject(400, 'invalid')
+    if (path === '/api/exams') {
+      check(Object.keys(body).length === 1)
+      return reply(200, await schedule(db, user.account))
+    }
     await this.catalog.refresh(db, control.revision)
     if (path === '/api/sync') {
       const since = Number(body.since)
@@ -346,7 +353,12 @@ export class StudySpace {
               admin,
             }))
           : undefined
-      const data = { ...this.catalog.sync(since, user.login), people }
+      const workspace = this.catalog.docs.get('workspace.json')?.data as Workspace | undefined
+      const exams =
+        body.exams === true && control.phase === 'live'
+          ? await nextExams(db, workspace?.timeZone ?? 'UTC')
+          : undefined
+      const data = { ...this.catalog.sync(since, user.login), people, exams }
       if (control.phase === 'trial' && since === 0) {
         await db
           .prepare(
@@ -392,7 +404,7 @@ export class StudySpace {
     const people = await roster(db)
     const actor = people.find((p) => p.account === user.account)
     if (!actor) return reject(403, 'forbidden')
-    const tx = new Transaction(db, this.catalog)
+    const tx = new Transaction(db, this.catalog, actor.account)
     const result = await execute(tx, control, actor, people, cmd as Parameters<typeof execute>[4])
     const changed = await tx.commit(actor, operation, fingerprint, result)
     if (
@@ -408,11 +420,13 @@ export class StudySpace {
     }
     if (changed) {
       const paths = [...tx.pending.keys()]
-      const event = paths.every((p) => p.startsWith('timers/'))
-        ? 'timers'
-        : paths.every((p) => /^(entries|timers)\//.test(p))
-          ? 'history'
-          : 'settings'
+      const event = tx.examChange
+        ? 'exams'
+        : paths.every((p) => p.startsWith('timers/'))
+          ? 'timers'
+          : paths.every((p) => /^(entries|timers)\//.test(p))
+            ? 'history'
+            : 'settings'
       // The write is already durable. Notification failure cannot reject it.
       await this.publish(db, event, tx, control.revision + 1).catch(() => this.notify(event))
     }

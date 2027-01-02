@@ -9,6 +9,7 @@ import type {
   TimeEntry,
   Workspace,
 } from '../domain/types'
+import type { Exam, ExamSchedule } from '../domain/exams'
 import type { WrappedOpeningProof, WrappedViews } from '../domain/wrappedWeek'
 import type { WrappedAwardLedger } from '../domain/lifetimeTrophies'
 import type { WrappedTrophyAward } from '../domain/weeklyWrapped'
@@ -104,6 +105,7 @@ export interface WrappedAnalyticsSnapshot {
  * so a different backend can replace the implementation.
  */
 export interface StorageAdapter {
+  readonly exams?: ExamSchedule
   readonly wrappedWorkspaceId?: string
   /** True when the data was written by a newer app version; all writes then fail. */
   readonly readOnly: boolean
@@ -240,6 +242,11 @@ export interface ImportData {
 
 /** Minimal file-level store the repository adapter is built on. */
 export interface FileStore {
+  /** Available only inside a D1 command scoped to the authenticated account. */
+  readonly examSchedule?: {
+    list(): Promise<Exam[]>
+    stage(before: Exam | null, after: Exam | null): void
+  }
   /** Snapshot of all file paths → content version (blob SHA). */
   listFiles(fresh?: boolean): Promise<Map<string, string>>
   listFilesAtCurrentHead?(separateRequest?: boolean): Promise<Map<string, string>>

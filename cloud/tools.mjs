@@ -23,6 +23,7 @@ export const { weekChanges, totals } = await bundle('cloud/src/weeks.ts')
 const { changes, kind, insert, asEntry, expand } = await bundle('cloud/src/records.ts')
 export const schema =
   readFileSync('cloud/schema.sql', 'utf8') +
+  readFileSync('cloud/migrations/0001_exams.sql', 'utf8') +
   '\n' +
   readFileSync('messaging/migrations/0001_messages.sql', 'utf8').replace(
     /CREATE (TABLE|INDEX|TRIGGER) /g,
@@ -124,6 +125,9 @@ function* statements(snapshot) {
       extra: stringify(extra),
     })
   }
+  for (const { account, id, project, day } of snapshot.exams ?? []) {
+    yield insert('exams', { account, id, project, day })
+  }
   for (const [path, data] of Object.entries(files)) {
     ensure(kind(path) !== 'archive', 'unexpected application path')
     const rows = changes(path, undefined, data, 1)
@@ -180,6 +184,7 @@ const allowed = new Set([
   'openings',
   'awards',
   'messages',
+  'exams',
   'archives',
 ])
 // Conservative single-pass allowance. Count each table row and each index
@@ -290,7 +295,17 @@ export async function extract(db) {
     .prepare('SELECT * FROM messages ORDER BY id')
     .all()
     .results.map((r) => ({ ...r }))
-  return { binding, people, files, archives, messages }
+  // Pre-migration SQL backups have no exam table. Keep the legacy snapshot
+  // shape (and its source hash) when there are no exams.
+  const exams = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exams'")
+    .first()
+    ? db
+        .prepare('SELECT * FROM exams ORDER BY account,id')
+        .all()
+        .results.map((row) => ({ ...row }))
+    : []
+  return { binding, people, files, archives, messages, ...(exams.length ? { exams } : {}) }
 }
 
 export async function verify(db, snapshot, initial = false) {
@@ -317,6 +332,7 @@ export async function verify(db, snapshot, initial = false) {
     ensure(part.extra === digest, 'history digest mismatch')
   }
   const copy = await extract(db)
+  ensure(isDeepStrictEqual(copy.exams ?? [], snapshot.exams ?? []), 'round trip differs for exams')
   const weekly = new Map(
     db
       .prepare('SELECT path,login,week,ms FROM weekly')

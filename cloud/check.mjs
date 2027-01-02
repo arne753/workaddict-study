@@ -968,3 +968,163 @@ test('Study App token verified only by helper, no repository check', async () =>
     ),
   )
 })
+
+test('exams upgrade an existing synthetic workspace and expose just the local nearest day', async (t) => {
+  const migration = readFileSync('cloud/migrations/0001_exams.sql', 'utf8')
+  const { db, client, state } = create(sql.replace(migration, ''))
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='exams'").first(), null)
+  const before = await extract(db)
+  db.raw.exec(migration)
+  db.raw.exec(migration)
+  assert.deepEqual(await extract(db), before)
+
+  // Brussels jumps forward during this day. Advance across local midnight
+  // without changing the browser time zone, selected period or D1 revision.
+  let now = Date.parse('2027-03-27T23:10:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const you = await client('you')
+  const sam = await client('sam')
+  const sync = (member, since = 0) => member.invoke('sync', { since, exams: true })
+  const empty = await sync(sam)
+  assert.deepEqual(empty.exams, { today: '2027-03-28', members: {} })
+  assert.equal((await you.sync()).exams, undefined)
+  const notices = []
+  state.getWebSockets = () => [
+    {
+      deserializeAttachment: () => ({ expires: now + 10000 }),
+      send: (event) => notices.push(event),
+    },
+  ]
+  const save = (member, projectId, date, before = null, operation) =>
+    member.cmd(['changeExam', { before, after: { projectId, date } }], operation)
+  const remove = (member, before) => member.cmd(['changeExam', { before, after: null }])
+  const today = '2027-03-28'
+  const tomorrow = '2027-03-29'
+  const op = randomUUID()
+  const first = await save(you, 'subject-1', today, null, op)
+  assert.equal(first.status, 200)
+  assert.deepEqual((await save(you, 'subject-1', today, null, op)).result, first.result)
+  assert.equal((await save(you, 'subject-1', today)).error, 'examDuplicate')
+  const second = await save(you, 'subject-0', today)
+  const next = await save(you, 'subject-5', tomorrow)
+  const past = await save(you, 'subject-6', '2027-03-27')
+  const theirs = await save(sam, 'subject-4', tomorrow)
+  assert.deepEqual(notices, Array(5).fill('exams'))
+  assert.equal((await save(you, 'subject-0', today, next.result)).error, 'examDuplicate')
+  for (const bad of [
+    '2027-02-29',
+    '2027-04-31',
+    '0000-01-01',
+    '2027-3-7',
+    today + 'T00:00:00Z',
+    1,
+    null,
+  ])
+    assert.equal((await save(you, 'subject-1', bad)).status, 400)
+  for (const invalid of ['subject-3', 'subject-7', 'not-here'])
+    assert.equal((await save(you, invalid, today)).error, 'projectNotAssigned')
+  assert.equal((await save(sam, 'subject-0', tomorrow)).error, 'projectNotAssigned')
+  assert.equal((await save(sam, 'subject-5', tomorrow, first.result)).error, 'conflict')
+  assert.equal((await remove(you, theirs.result)).error, 'conflict') // even repository admins
+  assert.equal((await sam.invoke('exams', { account: 'you' })).status, 400)
+  assert.equal(
+    (
+      await sam.cmd([
+        'changeExam',
+        { before: null, after: { projectId: 'subject-5', date: tomorrow }, login: 'you' },
+      ])
+    ).status,
+    400,
+  )
+  assert.deepEqual(
+    Object.values(await sam.invoke('exams')).filter((e) => e?.id),
+    [theirs.result],
+  )
+  assert.deepEqual(
+    Object.values(await you.invoke('exams')).filter((e) => e?.id),
+    [past.result, second.result, first.result, next.result],
+  )
+  const shared = await sync(sam, empty.revision)
+  assert.deepEqual(shared.files, [])
+  assert.deepEqual(shared.exams.members, {
+    you: { date: today, subjects: ['Numerical Methods', 'Thermodynamics'] },
+    sam: { date: tomorrow, subjects: ['Physiology'] },
+  })
+  assert.deepEqual((await sync(you)).exams, shared.exams)
+  assert.equal(JSON.stringify(shared).includes(next.result.id), false)
+  const changed = await save(you, 'subject-2', tomorrow, second.result)
+  assert.equal(changed.result.id, second.result.id)
+  assert.equal((await remove(you, second.result)).error, 'conflict')
+  assert.deepEqual((await sync(sam)).exams.members.you.subjects, ['Thermodynamics'])
+  assert.equal((await remove(you, changed.result)).status, 200)
+  const frozen = await extract(db)
+  assert.equal(frozen.exams.length, 4)
+  const restored = database()
+  restored.raw.exec(importSql(frozen))
+  await verify(restored, frozen, true)
+  const dir = join(mkdtempSync(join(tmpdir(), 'exams-')), 'recovery')
+  rollbackTree(frozen, dir)
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'exams.json'), 'utf8')).exams, frozen.exams)
+  assert.throws(() => readFileSync(join(dir, 'tree', 'exams.json')), { code: 'ENOENT' })
+  restored.raw.exec('DELETE FROM exams')
+  await assert.rejects(verify(restored, frozen), /differs for exams/)
+  const rev = (await sync(you)).revision
+  now = Date.parse('2027-03-28T21:59:59.999Z')
+  const late = await client('sam')
+  assert.equal((await sync(late, rev)).exams.members.you.date, today)
+  now++
+  const rolled = await sync(late, rev)
+  assert.equal(rolled.revision, rev)
+  assert.deepEqual(rolled.exams.members.you, { date: tomorrow, subjects: ['Statistics'] })
+  const owner = await client('you')
+  assert.equal((await remove(owner, next.result)).status, 200)
+  assert.equal((await sync(late)).exams.members.you, undefined)
+  db.raw.exec("UPDATE people SET enabled=0 WHERE account='sam'")
+  assert.equal((await late.invoke('exams')).status, 401)
+  assert.equal((await remove(late, theirs.result)).status, 401)
+  assert.deepEqual((await sync(owner)).exams.members, {})
+})
+
+test('exam summary tolerates a legacy workspace with an invalid time zone', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2027-03-27T23:59:59Z'))
+  const { db, client } = create()
+  db.raw.exec(
+    `UPDATE parts SET extra=json_set(extra,'$.timeZone','Invalid/Zone') WHERE path='workspace.json'`,
+  )
+  const owner = await client('you')
+  const sync = await owner.invoke('sync', { exams: true, since: 0 })
+  assert.equal(sync.status, 200)
+  assert.equal(sync.exams.today, '2027-03-27')
+})
+
+test('archived and missing subjects remain manageable without reviving access', async () => {
+  const { db, client } = create()
+  db.raw.exec(`INSERT INTO exams VALUES ('you','old','subject-7','2099-01-01'),
+    ('you','gone','missing','2099-01-01')`)
+  const you = await client('you')
+  const peer = await client('sam')
+  const { exams } = await peer.invoke('sync', { exams: true, since: 0 })
+  assert.deepEqual(exams.members.you.subjects, [null, 'Past exams'])
+  const [gone, old] = Object.values(await you.invoke('exams')).filter((e) => e?.id)
+  assert.equal(
+    (
+      await you.cmd([
+        'changeExam',
+        { before: old, after: { projectId: 'subject-7', date: '2099-01-02' } },
+      ])
+    ).error,
+    'projectNotAssigned',
+  )
+  assert.equal(
+    (
+      await you.cmd([
+        'changeExam',
+        { before: old, after: { projectId: 'subject-6', date: '2099-01-02' } },
+      ])
+    ).status,
+    200,
+  )
+  assert.equal((await you.cmd(['changeExam', { before: gone, after: null }])).status, 200)
+  db.raw.exec("UPDATE control SET phase='locked'")
+  assert.equal((await you.invoke('exams')).status, 503)
+})

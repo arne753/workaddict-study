@@ -303,6 +303,9 @@ export function rollbackTree(snapshot, dir) {
   )
   inbox.raw.close()
   save(join(dir, 'messages.sql'), sql)
+  // Never publish private schedules in the Git rollback tree.
+  if (snapshot.exams?.length)
+    save(join(dir, 'exams.json'), JSON.stringify({ binding: snapshot.binding, exams: snapshot.exams }))
   save(
     join(dir, 'membership-and-messages.json'),
     JSON.stringify({

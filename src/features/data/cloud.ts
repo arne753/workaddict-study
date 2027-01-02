@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { BlobCache } from '../../storage/github/blobCache'
+import type { Exam, ExamSummary } from '../../domain/exams'
 import type { TimeEntry } from '../../domain/types'
 import { monthKey } from '../../domain/month'
 import type { Session } from '../auth/session'
@@ -12,9 +13,12 @@ import type {
   WrappedTrophySnapshot,
 } from '../../storage/types'
 
-export const labMode = import.meta.env.MODE === 'study-d1'
+const examLab = import.meta.env.MODE === 'study-d1-exams'
+export const labMode = import.meta.env.MODE === 'study-d1' || examLab
 export const cloudOrigin = labMode
-  ? 'https://workaddict-study-d1-lab.arne753.workers.dev'
+  ? examLab
+    ? 'https://workaddict-study-exams.arne753.workers.dev'
+    : 'https://workaddict-study-d1-lab.arne753.workers.dev'
   : import.meta.env.MODE === 'production' &&
       /^[a-f0-9]{64}$/.test(import.meta.env.VITE_STUDY_D1 ?? '')
     ? 'https://workaddict-study-data.arne753.workers.dev'
@@ -100,6 +104,7 @@ type Sync = {
   revision: number
   files: [string, string | null, unknown][]
   people?: Collaborator[]
+  exams?: ExamSummary
   recovery?: string[]
 }
 const sessions = new WeakMap<object, Projection>()
@@ -127,6 +132,8 @@ class Projection implements FileStore {
   scope: Scope = { files: new Map(), data: new Map() }
   snapshots = new WeakMap<Map<string, string>, Scope>()
   members: Collaborator[] = []
+  exams?: ExamSummary
+  private onExamSync?: (value: ExamSummary) => void
   identity?: Lease
   private renewal?: Promise<Lease>
   private connected = false
@@ -212,10 +219,14 @@ class Projection implements FileStore {
       const current = this.generation
       this.refresh = this.call<Sync>('sync', {
         since: this.revision,
+        exams: true,
         roster: this.rosterUntil < Date.now(),
       })
         .then((update) => {
-          // A WebSocket delta may have overtaken this HTTP response.
+          // Only a timer/history delta can overtake this sync. Keep the day
+          // change even when its file versions have already been superseded.
+          this.exams = update.exams
+          if (update.exams) this.onExamSync?.(update.exams)
           if (update.revision < this.revision) return this.scope.files
           const { files, data } = this.scope
           if (update.recovery) this.recovery = new Set(update.recovery)
@@ -389,6 +400,13 @@ class Projection implements FileStore {
     return true
   }
   watch(client: QueryClient) {
+    // Reconcile missed notifications during ordinary syncs as well as reconnects.
+    this.onExamSync = (summary) => {
+      client.setQueriesData(
+        { queryKey: ['next-exams', summary.today], fetchStatus: 'idle' },
+        summary,
+      )
+    }
     let ws: WebSocket | undefined,
       disposed = false,
       delay = 1000
@@ -421,20 +439,24 @@ class Projection implements FileStore {
         this.invalidate()
       }
       const keys =
-        event === 'timers'
-          ? ['timers']
-          : event === 'history'
-            ? ['timers', 'entries']
-            : [
-                'workspace',
-                'members',
-                'roles',
-                'access',
-                'entries',
-                'personal-preferences',
-                'feature-suggestions',
-                'timers',
-              ]
+        event === 'exams'
+          ? ['next-exams', 'my-exams']
+          : event === 'timers'
+            ? ['timers']
+            : event === 'history'
+              ? ['timers', 'entries']
+              : [
+                  'workspace',
+                  'members',
+                  'roles',
+                  'access',
+                  'entries',
+                  'personal-preferences',
+                  'feature-suggestions',
+                  'next-exams',
+                  'my-exams',
+                  'timers',
+                ]
       if (event === 'settings') this.rosterUntil = 0
       for (const key of keys) void client.invalidateQueries({ queryKey: [key] })
     }
@@ -480,6 +502,7 @@ class Projection implements FileStore {
     }, 60000)
     return () => {
       disposed = true
+      this.onExamSync = undefined
       clearInterval(fallback)
       clearTimeout(retry)
       clearTimeout(renew)
@@ -524,6 +547,17 @@ export function cloudAdapter(session: Login, cache?: BlobCache): StorageAdapter 
     }
   }
   const overrides: Partial<StorageAdapter> = {
+    exams: {
+      async next(today) {
+        // A day change needs a fresh projection even without a new revision.
+        // Never send the requested day to the server.
+        if (store.exams && store.exams.today !== today) store.invalidate()
+        await store.listFiles()
+        return store.exams ?? null
+      },
+      list: () => store.call<Exam[]>('exams', {}),
+      change: (change, operation) => store.command(['changeExam', change], operation),
+    },
     listStudyHistory: (fresh) => consistent(() => history(false), fresh),
     listEntries: (range) => consistent(() => list(range)),
     listAllEntries: () => consistent(all),

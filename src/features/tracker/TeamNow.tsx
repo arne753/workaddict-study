@@ -1,6 +1,6 @@
-import { format } from '../../domain/zoned'
+import { dateKey, format } from '../../domain/zoned'
 import { memo, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatDistanceStrict } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { Avatar, ProjectChip } from '../../components/bits'
@@ -62,6 +62,7 @@ import { MessagePreview, type MessageControls } from '../messaging/MessagePrevie
 import { memberName } from '../../domain/displayName'
 import { FeatureSuggestions } from '../suggestions/FeatureSuggestions'
 import { useFeatureSuggestions } from '../suggestions/useFeatureSuggestions'
+import { MyExams, NextExam } from './Exams'
 import './teamNow.css'
 
 export function DashboardPage() {
@@ -106,6 +107,15 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
   const now = useNow()
   const [period, setPeriod] = useDashboardPeriod()
   const { today, range } = useStudyRange(period, now, zone, history.data, timers.data)
+  const examDate = dateKey(now, lookups.workspace?.timeZone ?? 'UTC')
+  const schedule = adapter.exams
+  const exams = useQuery({
+    queryKey: ['next-exams', examDate],
+    placeholderData: (previous) => previous,
+    staleTime: 0,
+    enabled: Boolean(showPageHeader && schedule && lookups.workspace),
+    queryFn: () => schedule!.next(examDate),
+  }).data
   const totals = useMemo(
     () => history.data && teamHistory(history.data, range, today),
     [history.data, range, today],
@@ -230,6 +240,7 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
               lifetime={lifetime?.get(row.member.login.toLowerCase())}
               trophyWeekId={trophyWeekId}
               trophyZone={lookups.workspace?.timeZone ?? 'UTC'}
+              exam={exams && <NextExam day={exams.members[row.member.login]} today={exams.today} />}
               message={messages?.member(row.member.login, memberName(row.member))}
               onStop={teamStop ? () => toast.info(t('timer.finishTeamStop')) : setStopping}
               onDiscard={(timer) => void onDiscard(timer)}
@@ -269,6 +280,8 @@ export function TeamNow({ showPageHeader = false, messages }: { showPageHeader?:
         <h1>{t('nav.dashboard')}</h1>
         <div className="row dashboard-actions">
           {messages?.header}
+          {schedule && exams && !adapter.readOnly && lookups.workspace &&
+            <MyExams schedule={schedule} today={exams.today} workspace={lookups.workspace} />}
           {items.length > 0 && <TipButton className="btn btn-icon suggestions-jump"
             tip={unansweredCount ? t('suggestions.shortcutCount', { count: unansweredCount }) : t('suggestions.shortcut')}
             aria-controls={suggestionsHeading} onClick={jumpToSuggestions}>
@@ -308,6 +321,7 @@ function TeamNowRow({
   trophyWeekId,
   trophyZone,
   message,
+  exam,
   onStop,
   onDiscard,
 }: {
@@ -324,6 +338,7 @@ function TeamNowRow({
   trophyWeekId?: string
   trophyZone: string
   message?: ReactNode
+  exam?: ReactNode
   onStop: (timer: RunningTimer) => void
   onDiscard: (timer: RunningTimer) => void
 }) {
@@ -342,6 +357,7 @@ function TeamNowRow({
               {lifetime?.size ? <LifetimeTrophies counts={lifetime} name={memberName(member)} /> : null}
               {own && <span className="small muted">{t('study.you')}</span>}
               {message}
+              {exam}
             </div>
             {trophies && <WrappedTrophies awards={trophies} weekId={trophyWeekId} zone={trophyZone} project={project} nameOfWinner={memberName(member)} />}
           </div>

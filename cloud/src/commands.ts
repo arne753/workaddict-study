@@ -6,6 +6,7 @@ import {
   wrappedWeekFromId,
 } from '../../src/domain/wrappedWeek'
 import { PATHS, RepoAdapter } from '../../src/storage/repoAdapter'
+import type { ExamChange } from '../../src/domain/exams'
 import type { StorageAdapter } from '../../src/storage/types'
 import { StorageError } from '../../src/storage/errors'
 import { isLogin, isRunningTimer, isTimeEntry } from '../../src/storage/validate'
@@ -37,6 +38,7 @@ type Method =
   | 'getWrappedAnalytics'
 type Command =
   | { [M in Method]: [M, ...Parameters<StorageAdapter[M]>] }[Method]
+  | ['changeExam', ExamChange]
   | ['updateWorkspace', Workspace, string]
   | ['getWrappedTrophies', string?]
 
@@ -83,6 +85,9 @@ export async function execute(
     return { ...e, stoppedBy: undefined }
   }
   switch (cmd[0]) {
+    case 'changeExam':
+      check(cmd.length === 2)
+      return adapter.changeExam(cmd[1])
     case 'getWrappedAnalytics':
       return adapter.getWrappedAnalytics()
     case 'setRole':
